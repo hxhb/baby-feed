@@ -21,6 +21,8 @@ interface Props {
   mode?: 'create' | 'edit'
 }
 
+const QUICK_BREAST_DURATIONS = [5, 10, 15, 20]
+
 export default function FeedingRecordFields({
   type,
   breastMode,
@@ -28,7 +30,7 @@ export default function FeedingRecordFields({
   setters,
   mode = 'create',
 }: Props) {
-  const cardClassName = mode === 'create' ? 'rounded-2xl bg-gray-50/70 p-3' : ''
+  const cardClassName = mode === 'create' ? 'rounded-2xl bg-orange-50/40 border border-orange-100/70 p-3' : ''
   const quickAmounts = getQuickFeedingAmounts(type)
   const canSwitchBreastMode = mode !== 'edit'
 
@@ -48,7 +50,7 @@ export default function FeedingRecordFields({
     return (
       <div className="space-y-3">
         {canSwitchBreastMode && (
-          <div className="flex gap-1.5 rounded-2xl bg-gray-50 p-1">
+          <div className="flex gap-1.5 rounded-2xl bg-orange-50/70 border border-orange-100/70 p-1">
             <button
               type="button"
               onClick={() => {
@@ -58,7 +60,7 @@ export default function FeedingRecordFields({
               className={`mobile-touch-target flex-1 rounded-xl px-3 py-2 text-sm font-medium transition ${
                 breastMode === 'direct'
                   ? 'bg-pink-500 text-white shadow-sm'
-                  : 'text-gray-600 hover:bg-gray-100'
+                  : 'text-stone-600 hover:bg-white/70'
               }`}
             >
               亲喂
@@ -72,7 +74,7 @@ export default function FeedingRecordFields({
               className={`mobile-touch-target flex-1 rounded-xl px-3 py-2 text-sm font-medium transition ${
                 breastMode === 'bottle'
                   ? 'bg-pink-500 text-white shadow-sm'
-                  : 'text-gray-600 hover:bg-gray-100'
+                  : 'text-stone-600 hover:bg-white/70'
               }`}
             >
               瓶喂
@@ -86,13 +88,29 @@ export default function FeedingRecordFields({
               <label className="mb-1.5 block text-sm font-medium text-gray-700">
                 左侧（分钟）
               </label>
+              <div className="mb-2 flex flex-wrap gap-1">
+                {QUICK_BREAST_DURATIONS.map(min => (
+                  <button
+                    key={`left-${min}`}
+                    type="button"
+                    onClick={() => setters.setLeftBreastDuration(String(min))}
+                    className={`rounded-full px-2 py-1 text-[11px] font-medium transition ${
+                      values.leftBreastDuration === String(min)
+                        ? 'bg-pink-500 text-white'
+                        : 'bg-white text-stone-600 border border-orange-100 hover:bg-pink-50 hover:text-pink-700'
+                    }`}
+                  >
+                    {min}分
+                  </button>
+                ))}
+              </div>
               <input
                 type="number"
                 inputMode="numeric"
                 value={values.leftBreastDuration}
                 onChange={(e) => setters.setLeftBreastDuration(e.target.value)}
                 min="0"
-                className="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-blue-500"
+                className="w-full rounded-xl border border-orange-200/80 px-3 py-2.5 text-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
                 placeholder="10"
               />
             </div>
@@ -100,13 +118,29 @@ export default function FeedingRecordFields({
               <label className="mb-1.5 block text-sm font-medium text-gray-700">
                 右侧（分钟）
               </label>
+              <div className="mb-2 flex flex-wrap gap-1">
+                {QUICK_BREAST_DURATIONS.map(min => (
+                  <button
+                    key={`right-${min}`}
+                    type="button"
+                    onClick={() => setters.setRightBreastDuration(String(min))}
+                    className={`rounded-full px-2 py-1 text-[11px] font-medium transition ${
+                      values.rightBreastDuration === String(min)
+                        ? 'bg-pink-500 text-white'
+                        : 'bg-white text-stone-600 border border-orange-100 hover:bg-pink-50 hover:text-pink-700'
+                    }`}
+                  >
+                    {min}分
+                  </button>
+                ))}
+              </div>
               <input
                 type="number"
                 inputMode="numeric"
                 value={values.rightBreastDuration}
                 onChange={(e) => setters.setRightBreastDuration(e.target.value)}
                 min="0"
-                className="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-blue-500"
+                className="w-full rounded-xl border border-orange-200/80 px-3 py-2.5 text-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
                 placeholder="10"
               />
             </div>
@@ -140,7 +174,7 @@ export default function FeedingRecordFields({
               onChange={(e) => setters.setBreastMilkAmount(e.target.value)}
               min="0"
               step="5"
-              className="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-blue-500"
+                className="w-full rounded-xl border border-orange-200/80 px-3 py-2.5 text-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
               placeholder="例如：60"
             />
           </div>

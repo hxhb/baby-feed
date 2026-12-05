@@ -23,7 +23,7 @@ import { StatsEmptyState, StatsPanel, StatsRangePicker, StatsSegmentedTabs } fro
 import MemoSection from '@/components/MemoSection'
 import ToothGrowthStats from '@/components/ToothGrowthStats'
 import { generateWHOCurve } from '@/lib/who-growth-standards'
-import { getBeijingToday } from '@/lib/time'
+import { getBeijingToday, formatDurationChinese } from '@/lib/time'
 import { buildVaccineProgressGroups } from '@/lib/vaccine-progress'
 
 interface Baby {
@@ -596,7 +596,7 @@ export default function StatsComponent({
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+        <div className="animate-spin rounded-full h-12 w-12 border-4 border-brand-100 border-t-brand-500"></div>
       </div>
     )
   }
@@ -742,7 +742,7 @@ export default function StatsComponent({
     const hours = Math.floor(totalMinutes / 60)
     const minutes = totalMinutes % 60
     const sleepLabel = totalMinutes > 0
-      ? (hours > 0 ? (minutes > 0 ? `${hours}h${minutes}m` : `${hours}h`) : `${minutes}m`)
+      ? formatDurationChinese(totalMinutes, true)
       : ''
     return {
       date: `${parseInt(parts[1])}/${parseInt(parts[2])}`,
@@ -761,8 +761,6 @@ export default function StatsComponent({
   const sleepActiveDays = sleepChartData.filter(d => d.totalMinutes > 0).length
   const totalSleepMinutes = sleepChartData.reduce((sum, d) => sum + d.totalMinutes, 0)
   const avgSleepMinutes = sleepActiveDays > 0 ? Math.round(totalSleepMinutes / sleepActiveDays) : 0
-  const avgSleepHours = Math.floor(avgSleepMinutes / 60)
-  const avgSleepMins = avgSleepMinutes % 60
   const peakSleepDay = sleepChartData.reduce<typeof sleepChartData[number] | null>((best, d) => {
     if (!best || d.totalMinutes > best.totalMinutes) return d
     return best
@@ -1066,7 +1064,7 @@ export default function StatsComponent({
           <button
             type="button"
             onClick={() => void fetchStats()}
-            className="mt-4 min-h-11 rounded-button bg-blue-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+            className="mt-4 min-h-11 rounded-button bg-brand-500 px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
           >
             重新加载
           </button>
@@ -1107,27 +1105,48 @@ export default function StatsComponent({
               <section className="py-1">
                 <div>
                   <div className="flex items-center gap-2">
-                    <ChartColumn size={18} className="text-blue-600" />
-                    <h3 className="text-base font-bold text-slate-900">趋势工作台</h3>
+                    <ChartColumn size={18} className="text-brand-600" />
+                    <h3 className="text-base font-bold text-[#33261e]">趋势工作台</h3>
                   </div>
-                  <p className="mt-1 text-sm text-slate-500">
+                  <p className="mt-1 text-sm text-stone-500">
                     喂养、大小便与睡眠按所选周期统计；体重、身高、BMI、疫苗与牙齿展示全部历史记录。
                   </p>
                 </div>
 
                 <div className="mt-4 grid gap-4 xl:grid-cols-2">
-                  <div className="min-w-0 rounded-card border border-slate-200 bg-white p-3 shadow-card xl:col-span-2">
-                    <div className="mb-3 flex items-center justify-between gap-2">
+                  <div className="min-w-0 rounded-card border border-orange-100/90 bg-white p-3.5 shadow-card xl:col-span-2">
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <p className="text-sm font-semibold text-slate-900">喂养趋势</p>
-                        <p className="mt-1 text-xs text-slate-500">母乳亲喂 + 瓶喂母乳 + 奶粉</p>
+                        <p className="text-sm font-semibold text-[#33261e]">喂养趋势</p>
+                        <p className="mt-0.5 text-xs text-stone-500">
+                          左轴：奶量(ml) · 右轴：亲喂时长(分钟)
+                        </p>
                       </div>
+                      <span className="rounded-full bg-orange-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800/80 border border-orange-100">
+                        双轴独立量纲
+                      </span>
                     </div>
                     <StableResponsiveChart className="min-w-0 h-56 sm:h-72 -ml-2">
-                      <ComposedChart data={chartData} margin={{ top: 25, right: 5, left: -10, bottom: 0 }} style={{ outline: 'none' }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                        <XAxis dataKey="date" interval={dailyTickInterval} minTickGap={24} tick={{ fontSize: 11, fill: '#64748b' }} axisLine={{ stroke: '#cbd5e1' }} tickLine={false} />
-                        <YAxis tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                      <ComposedChart data={chartData} margin={{ top: 25, right: 8, left: 0, bottom: 0 }} style={{ outline: 'none' }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#f3e8df" />
+                        <XAxis dataKey="date" interval={dailyTickInterval} minTickGap={24} tick={{ fontSize: 11, fill: '#78716c' }} axisLine={{ stroke: '#e7d8ca' }} tickLine={false} />
+                        <YAxis
+                          yAxisId="ml"
+                          tick={{ fontSize: 11, fill: '#64748b' }}
+                          tickFormatter={(v) => `${v}ml`}
+                          axisLine={false}
+                          tickLine={false}
+                          width={48}
+                        />
+                        <YAxis
+                          yAxisId="min"
+                          orientation="right"
+                          tick={{ fontSize: 11, fill: '#be185d' }}
+                          tickFormatter={(v) => `${v}分`}
+                          axisLine={false}
+                          tickLine={false}
+                          width={40}
+                        />
                         <Tooltip content={(props) => renderTooltipWithAge(props as unknown as Parameters<typeof renderTooltipWithAge>[0], (items) => (
                           <>
                             {items.map(({ name, value }) => {
@@ -1148,21 +1167,28 @@ export default function StatsComponent({
                         <Legend wrapperStyle={{ fontSize: 12 }} />
                         {isDenseRange ? (
                           <>
-                            <Line type="monotone" dataKey="母乳时长" stroke="#db2777" strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="亲喂时长(分钟)" />
-                            <Line type="monotone" dataKey="母乳瓶喂量" stroke="#7c3aed" strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="瓶喂量(ml)" />
-                            <Line type="monotone" dataKey="奶粉量" stroke={palette.blue} strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="奶粉量(ml)" />
+                            <Line yAxisId="ml" type="monotone" dataKey="奶粉量" stroke={palette.blue} strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="奶粉量(ml)" />
+                            <Line yAxisId="ml" type="monotone" dataKey="母乳瓶喂量" stroke="#7c3aed" strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="瓶喂量(ml)" />
+                            <Line yAxisId="min" type="monotone" dataKey="母乳时长" stroke="#db2777" strokeWidth={2} strokeDasharray="4 2" dot={false} activeDot={{ r: 5 }} name="亲喂时长(分钟)" />
                           </>
                         ) : (
                           <>
-                            <Bar dataKey="母乳时长" fill="#db2777" name="亲喂时长(分钟)" radius={[2, 2, 0, 0]}>
-                              <LabelList dataKey="母乳时长" position="top" fill="#be185d" fontSize={10} fontWeight={600} />
-                            </Bar>
-                            <Bar dataKey="母乳瓶喂量" fill="#7c3aed" name="瓶喂量(ml)" radius={[2, 2, 0, 0]}>
+                            <Bar yAxisId="ml" dataKey="母乳瓶喂量" fill="#7c3aed" name="瓶喂量(ml)" radius={[3, 3, 0, 0]}>
                               <LabelList dataKey="母乳瓶喂量" position="top" fill="#6d28d9" fontSize={10} fontWeight={600} />
                             </Bar>
-                            <Bar dataKey="奶粉量" fill={palette.blue} name="奶粉量(ml)" radius={[2, 2, 0, 0]}>
+                            <Bar yAxisId="ml" dataKey="奶粉量" fill={palette.blue} name="奶粉量(ml)" radius={[3, 3, 0, 0]}>
                               <LabelList dataKey="奶粉量" position="top" fill={palette.blue} fontSize={10} fontWeight={600} />
                             </Bar>
+                            <Line
+                              yAxisId="min"
+                              type="monotone"
+                              dataKey="母乳时长"
+                              stroke="#db2777"
+                              strokeWidth={2.5}
+                              dot={{ r: 3.5, fill: '#db2777', strokeWidth: 1.5, stroke: '#ffffff' }}
+                              activeDot={{ r: 5 }}
+                              name="亲喂时长(分钟)"
+                            />
                           </>
                         )}
                       </ComposedChart>
@@ -1170,7 +1196,7 @@ export default function StatsComponent({
                   </div>
 
                   {/* Feeding heatmap */}
-                  <div className="min-w-0 rounded-card border border-slate-200 bg-white p-3 shadow-card">
+                  <div className="min-w-0 rounded-card border border-orange-100/90 bg-white p-3.5 shadow-card">
                     <div className="mb-3">
                       <p className="text-sm font-semibold text-slate-900">喂养时刻热力图</p>
                       <p className="mt-1 text-xs text-orange-700">颜色越深代表该时段喂养次数越多</p>
@@ -1318,7 +1344,7 @@ export default function StatsComponent({
                   </div>
 
                   {/* Sleep duration trend - side by side with heatmap on PC */}
-                  <div className="min-w-0 rounded-card border border-slate-200 bg-white p-3 shadow-card">
+                  <div className="min-w-0 rounded-card border border-orange-100/90 bg-white p-3.5 shadow-card">
                     <div className="mb-3 flex items-center justify-between gap-2">
                       <div>
                         <p className="text-sm font-semibold text-slate-900">每日睡眠趋势</p>
@@ -1332,14 +1358,14 @@ export default function StatsComponent({
                           <div className="flex flex-1 items-center gap-1.5 rounded-lg bg-indigo-100/60 px-2 py-1.5">
                             <p className="shrink-0 text-[10px] text-indigo-500">日均</p>
                             <p className="text-xs font-bold text-indigo-800 tabular-nums">
-                              {avgSleepHours > 0 ? `${avgSleepHours}h` : ''}{avgSleepMins > 0 ? `${avgSleepMins}m` : ''}{avgSleepMinutes === 0 ? '—' : ''}
+                              {avgSleepMinutes > 0 ? formatDurationChinese(avgSleepMinutes, true) : '—'}
                             </p>
                           </div>
                           <div className="flex flex-1 items-center gap-1.5 rounded-lg bg-indigo-100/60 px-2 py-1.5">
                             <p className="shrink-0 text-[10px] text-indigo-500">最长</p>
                             <p className="text-xs font-bold text-indigo-800 tabular-nums">
                               {peakSleepDay && peakSleepDay.totalMinutes > 0
-                                ? `${Math.floor(peakSleepDay.totalMinutes / 60)}h${peakSleepDay.totalMinutes % 60 > 0 ? `${peakSleepDay.totalMinutes % 60}m` : ''}`
+                                ? formatDurationChinese(peakSleepDay.totalMinutes, true)
                                 : '—'}
                             </p>
                           </div>
@@ -1350,15 +1376,15 @@ export default function StatsComponent({
                         </div>
                         <StableResponsiveChart className="min-w-0 h-56 sm:h-64 -ml-2">
                           <ComposedChart data={sleepChartData} margin={{ top: 22, right: 5, left: -10, bottom: 0 }} style={{ outline: 'none' }}>
-                            <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                            <XAxis dataKey="date" interval={dailyTickInterval} minTickGap={24} tick={{ fontSize: 11, fill: '#64748b' }} axisLine={{ stroke: '#cbd5e1' }} tickLine={false} />
-                            <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={(v) => `${v}h`} axisLine={false} tickLine={false} domain={[0, (dataMax: number) => Math.ceil(dataMax) + 1]} />
+                            <CartesianGrid strokeDasharray="3 3" stroke="#f3e8df" />
+                            <XAxis dataKey="date" interval={dailyTickInterval} minTickGap={24} tick={{ fontSize: 11, fill: '#78716c' }} axisLine={{ stroke: '#e7d8ca' }} tickLine={false} />
+                            <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={(v) => `${v}时`} axisLine={false} tickLine={false} domain={[0, (dataMax: number) => Math.ceil(dataMax) + 1]} />
                             <Tooltip content={({ active, payload, label }) => {
                               if (!active || !payload?.length) return null
                               const d = payload[0].payload as typeof sleepChartData[number]
-                              const durationStr = d.hours > 0
-                                ? (d.minutes > 0 ? `${d.hours}h ${d.minutes}m` : `${d.hours}h`)
-                                : (d.minutes > 0 ? `${d.minutes}m` : '无记录')
+                              const durationStr = d.totalMinutes > 0
+                                ? formatDurationChinese(d.totalMinutes)
+                                : '无记录'
                               const ageStr = d.rawDate ? formatBabyAge(d.rawDate) : null
                               return (
                                 <div className="rounded-lg border border-indigo-100 bg-white px-3 py-2 text-xs shadow-md">
@@ -1640,7 +1666,7 @@ export default function StatsComponent({
                   {[
                     { label: '喂养总次数', value: `${stats.totalStats.totalFeedings}`, unit: '次' },
                     { label: '奶量总计', value: `${totalMilkAmount}`, unit: 'ml' },
-                    { label: '日均睡眠', value: avgSleepMinutes > 0 ? `${avgSleepHours}h${avgSleepMins > 0 ? `${avgSleepMins}m` : ''}` : '-', unit: '' },
+                    { label: '日均睡眠', value: avgSleepMinutes > 0 ? formatDurationChinese(avgSleepMinutes, true) : '-', unit: '' },
                     { label: '尿布记录', value: `${totalPeeCount + totalPoopCount}`, unit: '次' },
                   ].map(item => (
                     <div key={item.label} className="min-w-0 bg-white px-3 py-3">

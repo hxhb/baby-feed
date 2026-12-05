@@ -104,8 +104,8 @@ export default function RegisterClient({ allowRegistration }: RegisterClientProp
         {/* Logo */}
         <div className="text-center">
           <Image className="mx-auto mb-3 h-14 w-14" src="/icon.svg" alt="" width={56} height={56} priority />
-          <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Baby Feed</h1>
-          <p className="text-slate-500 mt-1 text-sm mb-4">
+          <h1 className="text-2xl font-extrabold text-stone-800 tracking-tight">Baby Feed</h1>
+          <p className="text-stone-500 mt-1 text-sm mb-4">
             {inviteCode ? '通过邀请链接注册' : '创建您的账号'}
           </p>
         </div>
@@ -113,7 +113,7 @@ export default function RegisterClient({ allowRegistration }: RegisterClientProp
         {/* 表单卡片 */}
         <form
           onSubmit={handleSubmit}
-          className="bg-white p-6 sm:p-8 rounded-card shadow-card border border-blue-100/60 auth-card-animate"
+          className="bg-white/95 p-6 sm:p-8 rounded-card shadow-card border border-orange-100 auth-card-animate"
         >
           {inviteCode && (
             <div className="bg-emerald-50 border border-emerald-200 rounded-element p-3 text-sm text-emerald-700 mb-5">
@@ -123,7 +123,7 @@ export default function RegisterClient({ allowRegistration }: RegisterClientProp
 
           <div className="space-y-4">
             <div>
-              <label htmlFor="name" className="block text-sm font-medium text-slate-700 mb-1.5">
+              <label htmlFor="name" className="block text-sm font-medium text-stone-700 mb-1.5">
                 姓名
               </label>
               <input
@@ -132,14 +132,14 @@ export default function RegisterClient({ allowRegistration }: RegisterClientProp
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
-                className="w-full px-4 py-3 border border-slate-200 rounded-element bg-slate-50 text-slate-900 placeholder:text-slate-400 focus:ring-2 focus:ring-blue-400/40 focus:border-blue-400 focus:bg-white outline-none transition-all duration-200"
+                className="w-full px-4 py-3 border border-orange-100 rounded-element bg-orange-50/30 text-stone-900 placeholder:text-stone-400 focus:ring-2 focus:ring-brand-500/25 focus:border-brand-500 focus:bg-white outline-none transition-all duration-200"
                 placeholder="请输入姓名"
                 autoComplete="name"
               />
             </div>
 
             <div>
-              <label htmlFor="email" className="block text-sm font-medium text-slate-700 mb-1.5">
+              <label htmlFor="email" className="block text-sm font-medium text-stone-700 mb-1.5">
                 邮箱
               </label>
               <input
@@ -148,14 +148,14 @@ export default function RegisterClient({ allowRegistration }: RegisterClientProp
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                className="w-full px-4 py-3 border border-slate-200 rounded-element bg-slate-50 text-slate-900 placeholder:text-slate-400 focus:ring-2 focus:ring-blue-400/40 focus:border-blue-400 focus:bg-white outline-none transition-all duration-200"
+                className="w-full px-4 py-3 border border-orange-100 rounded-element bg-orange-50/30 text-stone-900 placeholder:text-stone-400 focus:ring-2 focus:ring-brand-500/25 focus:border-brand-500 focus:bg-white outline-none transition-all duration-200"
                 placeholder="请输入邮箱"
                 autoComplete="email"
               />
             </div>
 
             <div>
-              <label htmlFor="password" className="block text-sm font-medium text-slate-700 mb-1.5">
+              <label htmlFor="password" className="block text-sm font-medium text-stone-700 mb-1.5">
                 密码
               </label>
               <input
@@ -164,14 +164,14 @@ export default function RegisterClient({ allowRegistration }: RegisterClientProp
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                className="w-full px-4 py-3 border border-slate-200 rounded-element bg-slate-50 text-slate-900 placeholder:text-slate-400 focus:ring-2 focus:ring-blue-400/40 focus:border-blue-400 focus:bg-white outline-none transition-all duration-200"
-                placeholder="请输入密码（至少6位）"
+                className="w-full px-4 py-3 border border-orange-100 rounded-element bg-orange-50/30 text-stone-900 placeholder:text-stone-400 focus:ring-2 focus:ring-brand-500/25 focus:border-brand-500 focus:bg-white outline-none transition-all duration-200"
+                placeholder="至少8位，需包含字母和数字"
                 autoComplete="new-password"
               />
             </div>
 
             <div>
-              <label htmlFor="confirmPassword" className="block text-sm font-medium text-slate-700 mb-1.5">
+              <label htmlFor="confirmPassword" className="block text-sm font-medium text-stone-700 mb-1.5">
                 确认密码
               </label>
               <input
@@ -180,7 +180,7 @@ export default function RegisterClient({ allowRegistration }: RegisterClientProp
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
-                className="w-full px-4 py-3 border border-slate-200 rounded-element bg-slate-50 text-slate-900 placeholder:text-slate-400 focus:ring-2 focus:ring-blue-400/40 focus:border-blue-400 focus:bg-white outline-none transition-all duration-200"
+                className="w-full px-4 py-3 border border-orange-100 rounded-element bg-orange-50/30 text-stone-900 placeholder:text-stone-400 focus:ring-2 focus:ring-brand-500/25 focus:border-brand-500 focus:bg-white outline-none transition-all duration-200"
                 placeholder="请再次输入密码"
                 autoComplete="new-password"
               />
@@ -203,9 +203,9 @@ export default function RegisterClient({ allowRegistration }: RegisterClientProp
               {loading ? '注册中...' : '注册'}
             </button>
 
-            <p className="mt-4 text-center text-sm text-slate-500">
+            <p className="mt-4 text-center text-sm text-stone-500">
               已有账号？
-              <Link href="/login" className="text-blue-600 hover:text-blue-700 font-medium ml-1">
+              <Link href="/login" className="text-brand-600 hover:text-brand-500 font-medium ml-1">
                 立即登录
               </Link>
             </p>

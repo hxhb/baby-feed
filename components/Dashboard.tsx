@@ -1,7 +1,15 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
-import { formatBeijingTime, getBeijingToday, extractDateStr, parseDateAsBeijing } from '@/lib/time'
+import {
+  formatBeijingTime,
+  getBeijingToday,
+  extractDateStr,
+  calculateBeijingAge,
+  formatDurationChinese,
+} from '@/lib/time'
+import { splitDurationByBeijingDay } from '@/lib/api-helpers'
+import type { PrimaryToothCode } from '@/lib/tooth-eruptions'
 import { invalidateRequestCache } from '@/lib/client-request-cache'
 import Link from 'next/link'
 import {
@@ -14,7 +22,11 @@ import {
   Thermometer,
   ChevronRight,
   Ruler,
-  ClipboardList
+  ClipboardList,
+  Moon,
+  Clock,
+  Utensils,
+  SlidersHorizontal,
 } from 'lucide-react'
 import { getRecordIcon, getRecordTitle } from '@/lib/record-display'
 import type { DisplayRecord } from '@/lib/record-display'
@@ -65,6 +77,7 @@ interface HealthRecord {
   sleepStartTime?: string | null
   sleepEndTime?: string | null
   sleepQuality?: string | null
+  toothEruptions?: { toothCode: PrimaryToothCode }[]
   notes?: string | null
   recordType: 'health'
 }
@@ -76,6 +89,7 @@ interface DailyStats {
   totalBreastMilkAmount: number
   formulaCount: number
   totalFormulaAmount: number
+  solidFoodCount: number
   adGiven: boolean
   vitaminDGiven: boolean
   weight?: number
@@ -83,6 +97,10 @@ interface DailyStats {
   temperature?: number
   peeCount: number
   poopCount: number
+  sleepDurationMinutes: number
+  sleepCount: number
+  ongoingSleepStart: string | null
+  lastFeedingTime: string | null
 }
 
 interface DashboardMemo {
@@ -120,6 +138,34 @@ function buildDailyStats(feedingData: FeedingRecord[], healthData: HealthRecord[
   const latestWeightRecord = healthData.find(r => r.type === 'WEIGHT' && typeof r.weight === 'number')
   const latestHeightRecord = healthData.find(r => r.type === 'HEIGHT' && typeof r.height === 'number')
   const latestTemperatureRecord = healthData.find(r => r.type === 'TEMPERATURE' && typeof r.temperature === 'number')
+  const todayStr = getBeijingToday()
+
+  let sleepDurationMinutes = 0
+  let sleepCount = 0
+  let ongoingSleepStart: string | null = null
+
+  for (const record of healthData) {
+    if (record.type !== 'SLEEP' || !record.sleepStartTime) continue
+    if (!record.sleepEndTime) {
+      if (!ongoingSleepStart || new Date(record.sleepStartTime).getTime() > new Date(ongoingSleepStart).getTime()) {
+        ongoingSleepStart = record.sleepStartTime
+      }
+      continue
+    }
+    const startMs = new Date(record.sleepStartTime).getTime()
+    const endMs = new Date(record.sleepEndTime).getTime()
+    if (endMs > startMs) {
+      splitDurationByBeijingDay(startMs, endMs, (dayStr, minutes) => {
+        if (dayStr !== todayStr) return
+        sleepDurationMinutes += minutes
+        sleepCount += 1
+      })
+    }
+  }
+
+  const sortedMilkFeedings = feedingData
+    .filter(r => r.type === 'BREAST_MILK' || r.type === 'BREAST_MILK_BOTTLE' || r.type === 'FORMULA')
+    .sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime())
 
   return {
     breastFeedingCount: feedingData.filter(r => r.type === 'BREAST_MILK').length,
@@ -134,6 +180,7 @@ function buildDailyStats(feedingData: FeedingRecord[], healthData: HealthRecord[
     totalFormulaAmount: feedingData
       .filter(r => r.type === 'FORMULA')
       .reduce((sum, r) => sum + (r.formulaAmount || 0), 0),
+    solidFoodCount: feedingData.filter(r => r.type === 'SOLID_FOOD').length,
     adGiven: healthData.some(r => r.type === 'AD_VITAMIN' && r.adGiven),
     vitaminDGiven: healthData.some(r => r.type === 'AD_VITAMIN' && r.vitaminDGiven),
     weight: latestWeightRecord?.weight ?? undefined,
@@ -141,7 +188,21 @@ function buildDailyStats(feedingData: FeedingRecord[], healthData: HealthRecord[
     temperature: latestTemperatureRecord?.temperature ?? undefined,
     peeCount: healthData.filter(r => r.type === 'DIAPER' && (r.diaperType === 'PEE' || r.diaperType === 'BOTH')).length,
     poopCount: healthData.filter(r => r.type === 'DIAPER' && (r.diaperType === 'POOP' || r.diaperType === 'BOTH')).length,
+    sleepDurationMinutes,
+    sleepCount,
+    ongoingSleepStart,
+    lastFeedingTime: sortedMilkFeedings[0]?.startTime ?? null,
   }
+}
+
+function getBeijingDateDiffDays(targetIso: string, todayStr: string): number {
+  const targetDateStr = extractDateStr(targetIso)
+  const [ty, tm, td] = targetDateStr.split('-').map(Number)
+  const [cy, cm, cd] = todayStr.split('-').map(Number)
+  if (!ty || !cy) return 0
+  const targetUtc = Date.UTC(ty, tm - 1, td)
+  const currentUtc = Date.UTC(cy, cm - 1, cd)
+  return Math.round((targetUtc - currentUtc) / (24 * 60 * 60 * 1000))
 }
 
 export default function Dashboard({
@@ -155,7 +216,9 @@ export default function Dashboard({
 }: Props) {
   const { openComposer } = useRecordComposer()
   const [babies, setBabies] = useState<Baby[]>(initialBabies)
-  const [internalSelectedBabyId, setInternalSelectedBabyId] = useState<string | null>(initialBabies[0]?.id ?? null)
+  const [internalSelectedBabyId, setInternalSelectedBabyId] = useState<string | null>(
+    selectedBabyId ?? initialBabies[0]?.id ?? null
+  )
   const [todayRecords, setTodayRecords] = useState<FeedingRecord[]>(initialTodayRecords)
   const [todayHealthRecords, setTodayHealthRecords] = useState<HealthRecord[]>(initialTodayHealthRecords)
   const [stats, setStats] = useState<DailyStats | null>(
@@ -164,6 +227,7 @@ export default function Dashboard({
       : null,
   )
   const [loading, setLoading] = useState(initialBabies.length === 0)
+  const [nowMs, setNowMs] = useState<number | null>(null)
   const [freshFetch] = useState(() => {
     if (typeof window !== 'undefined') {
       const savedTs = window.sessionStorage.getItem('record_saved_ts')
@@ -175,8 +239,16 @@ export default function Dashboard({
   })
   const preloadedBabyIdRef = useRef<string | null>(selectedBabyId ?? initialBabies[0]?.id ?? null)
 
-  const resolvedSelectedBabyId = selectedBabyId ?? internalSelectedBabyId
+  const resolvedSelectedBabyId = onSelectBaby
+    ? (selectedBabyId ?? internalSelectedBabyId)
+    : internalSelectedBabyId
   const hasInitialTodayData = !freshFetch && (initialTodayRecords.length > 0 || initialTodayHealthRecords.length > 0)
+
+  useEffect(() => {
+    setNowMs(Date.now())
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   const openQuickRecord = (key: QuickRecordKey) => {
     if (key === 'GROUP_FEEDING') {
@@ -245,23 +317,22 @@ export default function Dashboard({
     
     try {
       const today = getBeijingToday()
-      
-      const feedingResponse = await fetch(
-        `/api/feeding?babyId=${resolvedSelectedBabyId}&date=${today}`
-      )
+
+      const [feedingResponse, healthResponse] = await Promise.all([
+        fetch(`/api/feeding?babyId=${resolvedSelectedBabyId}&date=${today}`),
+        fetch(`/api/health?babyId=${resolvedSelectedBabyId}&date=${today}`),
+      ])
+
       const feedingDataRaw = feedingResponse.ok ? await feedingResponse.json() : []
       const feedingData: FeedingRecord[] = Array.isArray(feedingDataRaw)
         ? feedingDataRaw.map(r => ({ ...r, recordType: 'feeding' as const }))
         : []
-      setTodayRecords(feedingData)
-
-      const healthResponse = await fetch(
-        `/api/health?babyId=${resolvedSelectedBabyId}&date=${today}`
-      )
       const healthDataRaw = healthResponse.ok ? await healthResponse.json() : []
       const healthData: HealthRecord[] = Array.isArray(healthDataRaw)
         ? healthDataRaw.map(r => ({ ...r, recordType: 'health' as const }))
         : []
+
+      setTodayRecords(feedingData)
       setTodayHealthRecords(healthData)
       setStats(buildDailyStats(feedingData, healthData))
     } catch (error) {
@@ -285,28 +356,6 @@ export default function Dashboard({
   useEffect(() => {
     fetchTodayData()
   }, [fetchTodayData])
-
-  const calculateAge = (birthDate: string) => {
-    const birth = parseDateAsBeijing(birthDate)
-    const now = new Date()
-    const diffTime = now.getTime() - birth.getTime()
-    const totalDays = Math.floor(diffTime / (1000 * 60 * 60 * 24))
-    
-    let months = (now.getFullYear() - birth.getFullYear()) * 12 + 
-                 (now.getMonth() - birth.getMonth())
-    let days = now.getDate() - birth.getDate()
-    
-    if (days < 0) {
-      months -= 1
-      const prevMonth = new Date(now.getFullYear(), now.getMonth(), 0)
-      days += prevMonth.getDate()
-    }
-    
-    if (months <= 0) {
-      return `${totalDays + 1}天`
-    }
-    return `${months}月${days}天·第${totalDays + 1}天`
-  }
 
   const sortedTodayRecords = useMemo(() => {
     return [...todayRecords, ...todayHealthRecords]
@@ -348,122 +397,230 @@ export default function Dashboard({
   }
 
   const selectedBaby = babies.find(b => b.id === resolvedSelectedBabyId)
+  const todayDateStr = getBeijingToday()
+
+  const ongoingSleepMinutes = stats?.ongoingSleepStart && nowMs
+    ? Math.max(1, Math.floor((nowMs - new Date(stats.ongoingSleepStart).getTime()) / 60_000))
+    : null
+
+  const lastFeedElapsedMinutes = stats?.lastFeedingTime && nowMs
+    ? Math.max(0, Math.floor((nowMs - new Date(stats.lastFeedingTime).getTime()) / 60_000))
+    : null
 
   return (
-    <div className="max-w-4xl mx-auto px-3 sm:px-4 py-4 space-y-4">
+    <div className="max-w-4xl mx-auto px-3 sm:px-4 py-3.5 space-y-3.5">
 
       {selectedBaby && (
-        <div className="bg-white rounded-card p-4 sm:p-6 shadow-card border border-blue-50">
+        <div className="bg-gradient-to-br from-white via-[#fffaf5] to-[#fff2ea] rounded-card p-4 shadow-card border border-orange-100/90">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 sm:w-14 sm:h-14 bg-gradient-to-br from-pink-100 to-blue-100 rounded-full flex items-center justify-center flex-shrink-0">
-              <BabyIcon size={24} className="text-blue-600 sm:hidden" />
-              <BabyIcon size={28} className="text-blue-600 hidden sm:block" />
+            <div className="w-12 h-12 sm:w-13 sm:h-13 bg-gradient-to-br from-brand-100 via-rose-100 to-amber-100 rounded-2xl flex items-center justify-center flex-shrink-0 shadow-sm border border-white/80">
+              <BabyIcon size={24} className="text-brand-600 sm:hidden" />
+              <BabyIcon size={26} className="text-brand-600 hidden sm:block" />
             </div>
             <div className="flex-1 min-w-0">
-              <h2 className="text-lg sm:text-xl font-bold text-gray-900 truncate">{selectedBaby.name}</h2>
-              <p className="text-xs sm:text-sm text-gray-500 whitespace-nowrap overflow-hidden text-ellipsis">
-                {calculateAge(selectedBaby.birthDate)} · {extractDateStr(selectedBaby.birthDate).replace(/-/g, '.')}出生
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-lg sm:text-xl font-bold text-[#33261e] truncate">{selectedBaby.name}</h2>
+                <span className="shrink-0 text-[11px] font-medium text-amber-800/70 bg-amber-50/90 border border-amber-200/60 px-2 py-0.5 rounded-full">
+                  {todayDateStr.slice(5).replace('-', '月')}日
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-stone-500 whitespace-nowrap overflow-hidden text-ellipsis mt-0.5">
+                {calculateBeijingAge(selectedBaby.birthDate, todayDateStr)} · {extractDateStr(selectedBaby.birthDate).replace(/-/g, '.')}出生
               </p>
             </div>
           </div>
+
+          {babies.length > 1 && (
+            <div className="mt-3 pt-2.5 border-t border-orange-100/80 flex items-center gap-1.5 overflow-x-auto mobile-scroll-row">
+              <span className="text-[11px] text-stone-400 shrink-0 mr-0.5">切换宝宝:</span>
+              {babies.map((baby) => {
+                const isSelected = baby.id === resolvedSelectedBabyId
+                return (
+                  <button
+                    key={baby.id}
+                    type="button"
+                    onClick={() => handleSelectBaby(baby.id)}
+                    className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-medium transition ${
+                      isSelected
+                        ? 'bg-brand-500 text-white shadow-sm'
+                        : 'bg-white/90 text-stone-600 border border-orange-100 hover:bg-orange-50'
+                    }`}
+                  >
+                    {baby.name}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+
+          {(stats?.ongoingSleepStart || stats?.lastFeedingTime) && (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              {stats.ongoingSleepStart && (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-violet-50 border border-violet-200/70 text-violet-700 text-xs font-medium">
+                  <span className="h-2 w-2 rounded-full bg-violet-500 animate-pulse" />
+                  正在睡觉 · {formatBeijingTime(stats.ongoingSleepStart)}入睡
+                  {ongoingSleepMinutes !== null && `（已睡${formatDurationChinese(ongoingSleepMinutes, true)}）`}
+                </span>
+              )}
+              {stats.lastFeedingTime && (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50/90 border border-rose-200/70 text-rose-700 text-xs font-medium">
+                  <Clock size={12} className="text-rose-500 shrink-0" />
+                  上次喂奶 {formatBeijingTime(stats.lastFeedingTime)}
+                  {lastFeedElapsedMinutes !== null && (
+                    lastFeedElapsedMinutes < 1
+                      ? ' · 刚刚'
+                      : ` · 已过${formatDurationChinese(lastFeedElapsedMinutes, true)}`
+                  )}
+                </span>
+              )}
+            </div>
+          )}
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3">
-        <div className="bg-white rounded-card p-3 shadow-card border border-blue-50">
-          <div className="flex items-center justify-between mb-1.5">
-            <Droplets size={20} className="text-pink-500" />
-            <span className="text-xs text-slate-400 font-medium">母乳</span>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div className="bg-white rounded-card p-3 shadow-card border border-orange-100/80">
+          <div className="flex items-center justify-between mb-1">
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-pink-600">
+              <Droplets size={15} className="text-pink-500" />
+              母乳
+            </span>
+            <span className="text-[11px] text-stone-400">今日</span>
           </div>
-          <p className="text-2xl font-extrabold text-slate-900 tracking-tight">
+          <p className="text-2xl font-extrabold text-[#33261e] tracking-tight tabular-nums leading-tight">
             {(stats?.breastFeedingCount || 0) + (stats?.breastBottleCount || 0)}
+            <span className="text-xs font-semibold text-stone-500 ml-0.5">次</span>
           </p>
-          <p className="text-xs text-slate-500">
-            亲喂{stats?.breastFeedingCount || 0}次 · {stats?.totalBreastDuration || 0}分钟
+          <p className="text-[11px] text-stone-500 mt-1 truncate">
+            亲喂 {stats?.breastFeedingCount || 0}次 · {stats?.totalBreastDuration || 0}分钟
           </p>
           {(stats?.breastBottleCount || 0) > 0 && (
-            <p className="text-xs text-slate-500">
-              瓶喂{stats?.breastBottleCount || 0}次（{stats?.totalBreastMilkAmount || 0}ml）
+            <p className="text-[11px] text-pink-600/80 truncate">
+              瓶喂 {stats?.breastBottleCount || 0}次 · {stats?.totalBreastMilkAmount || 0}ml
             </p>
           )}
         </div>
 
-        <div className="bg-white rounded-card p-3 shadow-card border border-blue-50">
-          <div className="flex items-center justify-between mb-1.5">
-            <Milk size={20} className="text-blue-500" />
-            <span className="text-xs text-slate-400 font-medium">奶粉</span>
+        <div className="bg-white rounded-card p-3 shadow-card border border-orange-100/80">
+          <div className="flex items-center justify-between mb-1">
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-sky-600">
+              <Milk size={15} className="text-sky-500" />
+              奶粉
+            </span>
+            <span className="text-[11px] text-stone-400">总量</span>
           </div>
-          <p className="text-2xl font-extrabold text-slate-900 tracking-tight">{stats?.formulaCount || 0}</p>
-          <p className="text-xs text-slate-500">次 · {stats?.totalFormulaAmount || 0}ml</p>
+          <p className="text-2xl font-extrabold text-[#33261e] tracking-tight tabular-nums leading-tight">
+            {stats?.totalFormulaAmount || 0}
+            <span className="text-xs font-semibold text-stone-500 ml-0.5">ml</span>
+          </p>
+          <p className="text-[11px] text-stone-500 mt-1">
+            共喂 {stats?.formulaCount || 0}次
+          </p>
         </div>
 
-        <div className="bg-white rounded-card p-3 shadow-card border border-blue-50">
-          <div className="flex items-center justify-between mb-1.5">
-            <Pill size={20} className="text-orange-500" />
-            <span className="text-xs text-slate-400 font-medium">营养补充</span>
+        <div className="bg-white rounded-card p-3 shadow-card border border-orange-100/80">
+          <div className="flex items-center justify-between mb-1">
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-violet-600">
+              <Moon size={15} className="text-violet-500" />
+              睡眠
+            </span>
+            <span className="text-[11px] text-stone-400">当日计入</span>
           </div>
-          <p className="text-lg font-extrabold text-slate-900">
-            AD {stats?.adGiven ? '✓' : '○'} · 维D {stats?.vitaminDGiven ? '✓' : '○'}
+          <p className="text-xl sm:text-2xl font-extrabold text-[#33261e] tracking-tight tabular-nums leading-tight">
+            {formatDurationChinese(stats?.sleepDurationMinutes || 0, true)}
           </p>
-          <p className="text-xs text-slate-500">今日补充状态</p>
+          <p className="text-[11px] text-stone-500 mt-1">
+            已醒 {stats?.sleepCount || 0}次{stats?.ongoingSleepStart ? ' · 1次进行中' : ''}
+          </p>
         </div>
 
-        <div className="bg-white rounded-card p-3 shadow-card border border-blue-50">
-          <div className="flex items-center justify-between mb-1.5">
-            <BabyIcon size={20} className="text-amber-500" />
-            <span className="text-xs text-slate-400 font-medium">大小便</span>
+        <div className="bg-white rounded-card p-3 shadow-card border border-orange-100/80">
+          <div className="flex items-center justify-between mb-1">
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-600">
+              <BabyIcon size={15} className="text-amber-500" />
+              尿布
+            </span>
+            <span className="text-[11px] text-stone-400">今日</span>
           </div>
-          <p className="text-2xl font-extrabold text-slate-900 tracking-tight">
-            {stats?.peeCount || 0} / {stats?.poopCount || 0}
-          </p>
-          <p className="text-xs text-slate-500">小便 / 大便</p>
+          <div className="flex items-baseline gap-2.5 mt-0.5">
+            <div>
+              <span className="text-xl font-extrabold text-[#33261e] tabular-nums">{stats?.peeCount || 0}</span>
+              <span className="text-[11px] text-stone-500 ml-0.5">小便</span>
+            </div>
+            <span className="text-orange-200">·</span>
+            <div>
+              <span className="text-xl font-extrabold text-[#33261e] tabular-nums">{stats?.poopCount || 0}</span>
+              <span className="text-[11px] text-stone-500 ml-0.5">大便</span>
+            </div>
+          </div>
+          <p className="text-[11px] text-stone-500 mt-1">小便 / 大便次数</p>
         </div>
       </div>
 
-      {stats && (stats.temperature || stats.weight || stats.height) && (
-        <div className="bg-white rounded-card p-3 shadow-card border border-blue-50">
-          <h3 className="text-xs font-medium text-gray-500 mb-2">今日健康数据</h3>
-          <div className="flex flex-wrap gap-2">
-            {stats.temperature && (
-              <div className="flex items-center gap-1.5 px-3 py-1.5 bg-red-50 rounded-lg">
-                <Thermometer size={16} className="text-red-500" />
-                <span className="text-sm font-medium text-gray-900">{stats.temperature}°C</span>
-              </div>
-            )}
-            {stats.weight && (
-              <div className="flex items-center gap-1.5 px-3 py-1.5 bg-green-50 rounded-lg">
-                <Scale size={16} className="text-green-500" />
-                <span className="text-sm font-medium text-gray-900">{stats.weight}kg</span>
-              </div>
-            )}
-            {stats.height && (
-              <div className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 rounded-lg">
-                <Ruler size={16} className="text-blue-500" />
-                <span className="text-sm font-medium text-gray-900">{stats.height}cm</span>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      <div className="bg-white rounded-card px-3.5 py-2.5 shadow-card border border-orange-100/80 flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 mr-0.5">
+          <Pill size={14} className="text-orange-500" />
+          营养与体征
+        </span>
+        <span
+          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border ${
+            stats?.adGiven
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
+              : 'bg-stone-50 text-stone-500 border-stone-200/80'
+          }`}
+        >
+          AD {stats?.adGiven ? '已补' : '未补'}
+        </span>
+        <span
+          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border ${
+            stats?.vitaminDGiven
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
+              : 'bg-stone-50 text-stone-500 border-stone-200/80'
+          }`}
+        >
+          维D {stats?.vitaminDGiven ? '已补' : '未补'}
+        </span>
+        {(stats?.solidFoodCount || 0) > 0 && (
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200/80">
+            <Utensils size={12} className="text-amber-600" />
+            辅食 {stats?.solidFoodCount}次
+          </span>
+        )}
+        {stats?.temperature && (
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-50 text-red-700 border border-red-200/70">
+            <Thermometer size={12} className="text-red-500" />
+            体温 {stats.temperature}°C
+          </span>
+        )}
+        {stats?.weight && (
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+            <Scale size={12} className="text-emerald-600" />
+            体重 {stats.weight}kg
+          </span>
+        )}
+        {stats?.height && (
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200/70">
+            <Ruler size={12} className="text-sky-600" />
+            身高 {stats.height}cm
+          </span>
+        )}
+      </div>
 
       {/* 近3天备忘提醒 - 紧凑控件 */}
       {initialRecentMemos.length > 0 && (
-        <div className="bg-white rounded-card p-3 shadow-card border border-indigo-50">
+        <div className="bg-white rounded-card p-3 shadow-card border border-orange-100/80">
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-1.5">
-              <ClipboardList size={14} className="text-indigo-500" />
-              <h3 className="text-xs font-medium text-gray-500">近期备忘</h3>
+              <ClipboardList size={14} className="text-brand-500" />
+              <h3 className="text-xs font-semibold text-stone-600">近期备忘</h3>
             </div>
-            <Link href="/stats?tab=memos" className="text-[11px] text-indigo-500 hover:text-indigo-700 transition">
+            <Link href="/stats?tab=memos" className="text-[11px] font-medium text-brand-600 hover:text-brand-500 transition">
               查看全部
             </Link>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {initialRecentMemos.map(memo => {
-              const scheduledTime = new Date(memo.scheduledAt).getTime()
-              const now = Date.now()
-              const diffMs = scheduledTime - now
-              const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24))
+              const diffDays = getBeijingDateDiffDays(memo.scheduledAt, todayDateStr)
               const isOverdue = diffDays < 0
               const isToday = diffDays === 0
 
@@ -473,17 +630,17 @@ export default function Dashboard({
                 badgeText = `逾期${Math.abs(diffDays)}天`
                 containerClass = 'bg-red-50 border-red-100'
               } else if (isToday) {
-                badgeText = '今天'
-                containerClass = 'bg-amber-50 border-amber-100'
+                badgeText = '今天到期'
+                containerClass = 'bg-amber-50 border-amber-200/70'
               } else {
                 badgeText = `${diffDays}天后`
-                containerClass = 'bg-indigo-50 border-indigo-100'
+                containerClass = 'bg-orange-50/70 border-orange-100'
               }
 
               return (
-                <div key={memo.id} className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border ${containerClass}`}>
-                  <span className="text-xs text-slate-700 truncate max-w-[8rem]">{memo.title}</span>
-                  <span className={`shrink-0 text-[10px] font-bold ${isOverdue ? 'text-red-600' : isToday ? 'text-amber-600' : 'text-indigo-600'}`}>
+                <div key={memo.id} className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border ${containerClass}`}>
+                  <span className="text-xs text-[#33261e] truncate max-w-[9rem]">{memo.title}</span>
+                  <span className={`shrink-0 text-[10px] font-bold ${isOverdue ? 'text-red-600' : isToday ? 'text-amber-700' : 'text-brand-600'}`}>
                     {badgeText}
                   </span>
                 </div>
@@ -493,8 +650,17 @@ export default function Dashboard({
         </div>
       )}
 
-      <div className="bg-white rounded-card p-4 shadow-card border border-blue-50">
-        <h3 className="text-base font-bold text-slate-900 mb-3">快捷记录</h3>
+      <div className="bg-white rounded-card p-3.5 shadow-card border border-orange-100/80">
+        <div className="flex items-center justify-between mb-2.5">
+          <h3 className="text-sm font-bold text-[#33261e]">快捷记录</h3>
+          <Link
+            href="/settings"
+            className="inline-flex items-center gap-1 text-xs font-medium text-stone-400 hover:text-brand-600 transition"
+          >
+            <SlidersHorizontal size={12} />
+            自定义
+          </Link>
+        </div>
         <div className="grid grid-cols-4 gap-2">
           {initialQuickRecordKeys.map(key => {
             const item = getQuickRecordMeta(key)
@@ -506,9 +672,9 @@ export default function Dashboard({
                 type="button"
                 onClick={() => openQuickRecord(key)}
                 aria-label={`添加${item.label}记录`}
-                className={`flex w-full flex-col items-center rounded-button border bg-gradient-to-b py-3 transition hover:shadow-pressed active:scale-95 focus-visible:outline-none focus-visible:ring-2 ${tone.button}`}
+                className={`flex w-full flex-col items-center rounded-button border bg-gradient-to-b py-2.5 transition hover:shadow-pressed active:scale-95 focus-visible:outline-none focus-visible:ring-2 ${tone.button}`}
               >
-                <span className="mb-1.5"><Icon size={22} className={tone.icon} /></span>
+                <span className="mb-1"><Icon size={20} className={tone.icon} /></span>
                 <span className={`max-w-full truncate px-1 text-[11px] font-semibold ${tone.text}`}>{item.label}</span>
               </button>
             )
@@ -516,21 +682,26 @@ export default function Dashboard({
         </div>
       </div>
 
-      <div className="bg-white rounded-card p-4 shadow-card border border-blue-50">
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-base font-bold text-slate-900">今日记录</h3>
-          <Link href="/timeline" className="text-sm text-blue-600 hover:text-blue-700 flex items-center">
-            全部 <ChevronRight size={16} />
+      <div className="bg-white rounded-card p-3.5 shadow-card border border-orange-100/80">
+        <div className="flex items-center justify-between mb-2.5">
+          <div className="flex items-center gap-2">
+            <h3 className="text-sm font-bold text-[#33261e]">今日记录</h3>
+            <span className="text-[11px] font-medium text-stone-400 bg-orange-50/80 px-2 py-0.5 rounded-full">
+              共 {sortedTodayRecords.length} 条
+            </span>
+          </div>
+          <Link href="/timeline" className="text-xs font-semibold text-brand-600 hover:text-brand-500 flex items-center">
+            时间轴 <ChevronRight size={15} />
           </Link>
         </div>
 
         {todayRecords.length === 0 && todayHealthRecords.length === 0 ? (
-          <div className="text-center py-8 text-gray-500">
-            <p>今天还没有记录</p>
-            <p className="text-sm mt-1">点击上方快捷按钮开始记录</p>
+          <div className="text-center py-7 text-stone-500">
+            <p className="text-sm font-medium text-stone-600">今天还没有记录</p>
+            <p className="text-xs text-stone-400 mt-1">点击上方快捷按钮，3秒完成一次记录</p>
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="divide-y divide-orange-100/60">
             {sortedTodayRecords
               .map((record) => {
                 const time = record.recordType === 'feeding'
@@ -538,25 +709,25 @@ export default function Dashboard({
                   : ((record as HealthRecord).type === 'SLEEP' && (record as HealthRecord).sleepStartTime)
                     ? (record as HealthRecord).sleepStartTime!
                     : (record as HealthRecord).recordedAt
-                
+
                 return (
                   <div
                     key={record.id}
-                    className="flex items-center justify-between p-3 bg-slate-50/80 rounded-element border border-slate-100/60"
+                    className="flex items-center gap-2.5 py-2.5 first:pt-1 last:pb-1"
                   >
-                    <div className="flex items-center space-x-3 min-w-0 flex-1">
-                      <div className="w-9 h-9 rounded-full bg-white shadow-sm flex items-center justify-center flex-shrink-0">
-                        {getRecordIcon(record.type)}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="break-words text-sm font-medium leading-5 text-gray-900">
-                          {getRecordTitle(record as DisplayRecord)}
-                        </p>
-                        <p className="text-xs text-gray-500">
-                          {formatBeijingTime(time)}
-                          {record.notes && <span className="ml-1 text-gray-400">· {record.notes}</span>}
-                        </p>
-                      </div>
+                    <span className="w-11 shrink-0 font-mono text-xs font-semibold text-amber-900/60 tabular-nums">
+                      {formatBeijingTime(time)}
+                    </span>
+                    <div className="w-7 h-7 rounded-full bg-orange-50/90 border border-orange-100/80 flex items-center justify-center flex-shrink-0">
+                      {getRecordIcon(record.type)}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="break-words text-sm font-medium leading-5 text-[#33261e]">
+                        {getRecordTitle(record as DisplayRecord)}
+                      </p>
+                      {record.notes && (
+                        <p className="text-xs text-stone-400 truncate mt-0.5">{record.notes}</p>
+                      )}
                     </div>
                   </div>
                 )

@@ -559,14 +559,14 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
             ) : babiesError ? (
               <div className="flex min-h-80 flex-1 flex-col items-center justify-center px-6 text-center">
                 <p className="font-medium text-slate-900">{babiesError}</p>
-                <button type="button" onClick={() => void loadBabies()} className="mt-4 min-h-11 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700">重新加载</button>
+                <button type="button" onClick={() => void loadBabies()} className="mt-4 min-h-11 rounded-button bg-brand-500 px-4 text-sm font-semibold text-white hover:bg-brand-600">重新加载</button>
               </div>
             ) : babies.length === 0 ? (
               <div className="flex min-h-80 flex-1 flex-col items-center justify-center px-6 text-center">
-                <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-blue-50 text-blue-600"><Plus size={22} /></div>
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-50 text-brand-600"><Plus size={22} /></div>
                 <p className="mt-4 font-semibold text-slate-950">先添加宝宝信息</p>
                 <p className="mt-1 text-sm text-slate-600">有宝宝资料后才能创建记录。</p>
-                <button type="button" onClick={openBabySettings} className="mt-5 min-h-11 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700">前往设置</button>
+                <button type="button" onClick={openBabySettings} className="mt-5 min-h-11 rounded-button gradient-primary px-4 text-sm font-semibold text-white shadow-elevated hover:opacity-95">前往设置</button>
               </div>
             ) : selectedType && selectedDraft ? (
               <RecordComposerEditor

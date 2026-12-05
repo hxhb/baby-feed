@@ -50,11 +50,11 @@ const statsPanelPaddingClasses = {
   none: 'p-0',
 }
 
-const mobileRangeOptionClasses = 'flex min-h-11 w-full items-center gap-3 rounded-button px-3 py-2 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500'
+const mobileRangeOptionClasses = 'flex min-h-11 w-full items-center gap-3 rounded-button px-3 py-2 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500'
 
 export function StatsPanel({ children, className = '', padding = 'default' }: StatsPanelProps) {
   return (
-    <div className={`rounded-card border border-slate-200 bg-white shadow-card ${statsPanelPaddingClasses[padding]} ${className}`.trim()}>
+    <div className={`rounded-card border border-orange-100/90 bg-white shadow-card ${statsPanelPaddingClasses[padding]} ${className}`.trim()}>
       {children}
     </div>
   )
@@ -84,7 +84,7 @@ export function StatsSegmentedTabs({
   return (
     <nav
       aria-label="统计视图"
-      className={`grid grid-cols-3 gap-1 rounded-card border border-slate-100 bg-slate-100/80 p-1 lg:flex lg:flex-wrap ${className}`.trim()}
+      className={`grid grid-cols-3 gap-1 rounded-card border border-orange-100/80 bg-orange-50/70 p-1 lg:flex lg:flex-wrap ${className}`.trim()}
     >
       {items.map(item => {
         const active = item.key === value
@@ -98,18 +98,18 @@ export function StatsSegmentedTabs({
             disabled={item.disabled}
             aria-current={active ? 'page' : undefined}
             aria-label={item.description ? `${item.label}：${item.description}` : item.label}
-            className={`group flex min-h-[52px] min-w-0 items-center justify-center gap-1 rounded-button px-1.5 py-1.5 text-xs font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:gap-2 sm:text-sm lg:min-h-11 lg:flex-none lg:px-3.5 lg:py-2 ${
+            className={`group flex min-h-[52px] min-w-0 items-center justify-center gap-1 rounded-button px-1.5 py-1.5 text-xs font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-1 sm:gap-2 sm:text-sm lg:min-h-11 lg:flex-none lg:px-3.5 lg:py-2 ${
               active
-                ? 'bg-white text-blue-700 shadow-card'
+                ? 'bg-white text-brand-600 shadow-card'
                 : item.disabled
-                  ? 'cursor-not-allowed text-slate-300'
-                  : 'text-slate-500 hover:bg-white/60 hover:text-slate-700 active:bg-white/80'
+                  ? 'cursor-not-allowed text-stone-300'
+                  : 'text-stone-500 hover:bg-white/70 hover:text-[#33261e] active:bg-white/90'
             }`}
             title={item.description}
           >
             {Icon ? (
               <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors duration-200 ${
-                active ? 'bg-blue-600 text-white' : 'bg-white/70 text-slate-400 group-hover:text-slate-600'
+                active ? 'bg-brand-500 text-white' : 'bg-white/80 text-stone-400 group-hover:text-brand-600'
               }`}>
                 <Icon size={16} strokeWidth={2} aria-hidden="true" />
               </span>
@@ -276,11 +276,11 @@ export function StatsRangePicker({
   return (
     <div ref={rangePickerRef} className={`relative w-full lg:w-auto ${className}`.trim()}>
       <div className="flex w-full items-center justify-between gap-3 lg:w-auto lg:justify-end">
-        <div className="flex items-center gap-2 text-slate-500">
-          <CalendarDays size={16} className="text-blue-600" aria-hidden="true" />
+        <div className="flex items-center gap-2 text-stone-500">
+          <CalendarDays size={16} className="text-brand-600" aria-hidden="true" />
           <span className="flex flex-col">
             <span id="stats-range-label" className="text-xs font-semibold sm:text-sm">数据范围</span>
-            <span className="text-[11px] font-medium text-slate-400 lg:hidden">{rangeLabel}</span>
+            <span className="text-[11px] font-medium text-stone-400 lg:hidden">{rangeLabel}</span>
           </span>
         </div>
 
@@ -302,23 +302,23 @@ export function StatsRangePicker({
                 }
               }}
               onKeyDown={handleRangeTriggerKeyDown}
-              className={`flex min-h-11 w-[136px] items-center gap-2 rounded-button border bg-white px-3 py-2 text-sm font-semibold shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 ${
+              className={`flex min-h-11 w-[136px] items-center gap-2 rounded-button border bg-white px-3 py-2 text-sm font-semibold shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-1 ${
                 showRangeMenu
-                  ? 'border-blue-300 text-blue-700'
-                  : 'border-slate-200 text-slate-700 hover:border-blue-200 hover:text-blue-700'
+                  ? 'border-brand-200 text-brand-600'
+                  : 'border-orange-200/80 text-[#33261e] hover:border-brand-200 hover:text-brand-600'
               }`}
             >
               {loading ? (
-                <LoaderCircle size={16} className="shrink-0 animate-spin text-blue-600 motion-reduce:animate-none" aria-hidden="true" />
+                <LoaderCircle size={16} className="shrink-0 animate-spin text-brand-500 motion-reduce:animate-none" aria-hidden="true" />
               ) : (
-                <CalendarRange size={16} className="shrink-0 text-blue-600" aria-hidden="true" />
+                <CalendarRange size={16} className="shrink-0 text-brand-500" aria-hidden="true" />
               )}
               <span className="min-w-0 flex-1 truncate text-left">
                 {value === 'custom' ? '自定义日期' : `近 ${value} 天`}
               </span>
               <ChevronDown
                 size={16}
-                className={`shrink-0 text-slate-400 transition-transform duration-200 ${showRangeMenu ? 'rotate-180' : ''}`}
+                className={`shrink-0 text-stone-400 transition-transform duration-200 ${showRangeMenu ? 'rotate-180' : ''}`}
                 aria-hidden="true"
               />
             </button>
@@ -334,9 +334,9 @@ export function StatsRangePicker({
                     setShowRangeMenu(false)
                   }
                 }}
-                className="absolute right-0 top-full z-40 mt-2 w-56 max-w-[calc(100vw-2rem)] rounded-card border border-slate-200 bg-white p-1.5 shadow-elevated"
+                className="absolute right-0 top-full z-40 mt-2 w-56 max-w-[calc(100vw-2rem)] rounded-card border border-orange-100 bg-white p-1.5 shadow-elevated"
               >
-                <div className="px-2.5 pb-1.5 pt-1 text-[11px] font-semibold text-slate-400" aria-hidden="true">选择数据范围</div>
+                <div className="px-2.5 pb-1.5 pt-1 text-[11px] font-semibold text-stone-400" aria-hidden="true">选择数据范围</div>
                 {options.map((option, index) => {
                   const selected = value === option && !showCustomRange
 
@@ -351,12 +351,12 @@ export function StatsRangePicker({
                       onClick={() => handleMobileChoice(String(option))}
                       className={`${mobileRangeOptionClasses} ${
                         selected
-                          ? 'bg-blue-50 text-blue-700'
-                          : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                          ? 'bg-brand-50 text-brand-600'
+                          : 'text-stone-600 hover:bg-orange-50/70 hover:text-[#33261e]'
                       }`}
                     >
                       <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${
-                        selected ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-500'
+                        selected ? 'bg-brand-500 text-white' : 'bg-orange-50 text-stone-500'
                       }`} aria-hidden="true">
                         {option}
                       </span>
@@ -365,7 +365,7 @@ export function StatsRangePicker({
                     </button>
                   )
                 })}
-                <div role="separator" className="my-1 border-t border-slate-100" />
+                <div role="separator" className="my-1 border-t border-orange-100" />
                 <button
                   ref={(element) => { rangeOptionRefs.current[options.length] = element }}
                   id="stats-range-option-custom"
@@ -375,12 +375,12 @@ export function StatsRangePicker({
                   onClick={() => handleMobileChoice('custom')}
                   className={`${mobileRangeOptionClasses} ${
                     value === 'custom' || showCustomRange
-                      ? 'bg-blue-50 text-blue-700'
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                      ? 'bg-brand-50 text-brand-600'
+                      : 'text-stone-600 hover:bg-orange-50/70 hover:text-[#33261e]'
                   }`}
                 >
                   <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
-                    value === 'custom' || showCustomRange ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-500'
+                    value === 'custom' || showCustomRange ? 'bg-brand-500 text-white' : 'bg-orange-50 text-stone-500'
                   }`}>
                     <CalendarDays size={15} aria-hidden="true" />
                   </span>
@@ -397,10 +397,10 @@ export function StatsRangePicker({
               aria-label="修改自定义日期范围"
               aria-expanded={showCustomRange}
               title="修改自定义日期范围"
-              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-button border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-button border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
                 showCustomRange
-                  ? 'border-blue-200 bg-blue-50 text-blue-700'
-                  : 'border-slate-200 bg-white text-slate-500 shadow-sm hover:border-blue-200 hover:text-blue-700'
+                  ? 'border-brand-200 bg-brand-50 text-brand-600'
+                  : 'border-orange-200/80 bg-white text-stone-500 shadow-sm hover:border-brand-200 hover:text-brand-600'
               }`}
             >
               <PencilLine size={17} aria-hidden="true" />
@@ -409,7 +409,7 @@ export function StatsRangePicker({
         </div>
 
         <div
-          className="hidden grid-cols-4 gap-1 rounded-card bg-slate-100 p-1 lg:grid"
+          className="hidden grid-cols-4 gap-1 rounded-card bg-orange-50/80 border border-orange-100/80 p-1 lg:grid"
           aria-label="选择数据范围"
           aria-busy={loading}
         >
@@ -419,10 +419,10 @@ export function StatsRangePicker({
               type="button"
               onClick={() => handleChoice(String(option))}
               aria-pressed={value === option}
-              className={`min-h-11 min-w-[64px] rounded-button px-3 py-2 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+              className={`min-h-11 min-w-[64px] rounded-button px-3 py-2 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
                 value === option
-                  ? 'bg-white text-blue-700 shadow-card'
-                  : 'text-slate-500 hover:bg-white/60 hover:text-slate-700'
+                  ? 'bg-white text-brand-600 shadow-card'
+                  : 'text-stone-500 hover:bg-white/70 hover:text-[#33261e]'
               }`}
             >
               {loading && value === option ? (
@@ -434,10 +434,10 @@ export function StatsRangePicker({
             type="button"
             onClick={() => handleChoice('custom')}
             aria-pressed={value === 'custom'}
-            className={`min-h-11 min-w-[76px] rounded-button px-3 py-2 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+            className={`min-h-11 min-w-[76px] rounded-button px-3 py-2 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
               value === 'custom'
-                ? 'bg-white text-blue-700 shadow-card'
-                : 'text-slate-500 hover:bg-white/60 hover:text-slate-700'
+                ? 'bg-white text-brand-600 shadow-card'
+                : 'text-stone-500 hover:bg-white/70 hover:text-[#33261e]'
             }`}
           >
             {loading && value === 'custom' ? (
@@ -452,11 +452,11 @@ export function StatsRangePicker({
       {showCustomRange ? (
         <form
           onSubmit={handleCustomSubmit}
-          className="mt-2 border-t border-slate-100 pt-3 lg:absolute lg:right-0 lg:top-full lg:z-20 lg:mt-2 lg:w-[420px] lg:rounded-card lg:border lg:border-slate-200 lg:bg-white lg:p-4 lg:shadow-elevated"
+          className="mt-2 border-t border-orange-100 pt-3 lg:absolute lg:right-0 lg:top-full lg:z-20 lg:mt-2 lg:w-[420px] lg:rounded-card lg:border lg:border-orange-100 lg:bg-white lg:p-4 lg:shadow-elevated"
           aria-label="自定义日期范围"
         >
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="space-y-1.5 text-xs font-semibold text-slate-600">
+            <label className="space-y-1.5 text-xs font-semibold text-stone-600">
               <span>开始日期</span>
               <input
                 ref={customStartInputRef}
@@ -464,11 +464,11 @@ export function StatsRangePicker({
                 value={draftStartDate}
                 max={draftEndDate || maxDate}
                 onChange={(event) => setDraftStartDate(event.target.value)}
-                className="min-h-11 w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-800 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                className="min-h-11 w-full rounded-lg border border-orange-200/80 px-3 py-2 text-[#33261e] outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
                 required
               />
             </label>
-            <label className="space-y-1.5 text-xs font-semibold text-slate-600">
+            <label className="space-y-1.5 text-xs font-semibold text-stone-600">
               <span>结束日期</span>
               <input
                 type="date"
@@ -476,7 +476,7 @@ export function StatsRangePicker({
                 min={draftStartDate}
                 max={maxDate}
                 onChange={(event) => setDraftEndDate(event.target.value)}
-                className="min-h-11 w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-800 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                className="min-h-11 w-full rounded-lg border border-orange-200/80 px-3 py-2 text-[#33261e] outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
                 required
               />
             </label>
@@ -489,13 +489,13 @@ export function StatsRangePicker({
                 setShowCustomRange(false)
                 setRangeError('')
               }}
-              className="min-h-11 rounded-lg px-4 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="min-h-11 rounded-lg px-4 text-sm font-semibold text-stone-600 transition-colors hover:bg-orange-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
             >
               取消
             </button>
             <button
               type="submit"
-              className="min-h-11 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+              className="min-h-11 rounded-lg bg-brand-500 px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
             >
               应用范围
             </button>

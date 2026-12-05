@@ -32,7 +32,7 @@ import {
   type HealthType,
   type VaccineSuggestion,
 } from '@/lib/health-records'
-import { getBeijingNow, toBeijingISO } from '@/lib/time'
+import { extractDateStr, formatBeijingTime, getBeijingNow, getBeijingToday, toBeijingISO } from '@/lib/time'
 import {
   getRecordKind,
   getRecordTypeMeta,
@@ -78,17 +78,22 @@ function getBreastTimerSeconds(timer: Extract<ActiveRecordTimer, { kind: 'breast
 }
 
 function getRelativeTimeLabel(value: string) {
-  const time = new Date(value).getTime()
+  if (!value) return '选择时间'
+  const iso = toBeijingISO(value)
+  const parsed = new Date(iso)
+  const time = parsed.getTime()
   if (!Number.isFinite(time)) return '选择时间'
   const diff = Math.abs(Date.now() - time)
   if (diff < 5 * 60 * 1000) return '刚刚'
-  const date = new Date(value)
-  const today = new Date()
-  const sameDay = date.getFullYear() === today.getFullYear()
-    && date.getMonth() === today.getMonth()
-    && date.getDate() === today.getDate()
-  const timeLabel = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
-  return sameDay ? `今天 ${timeLabel}` : `${date.getMonth() + 1}月${date.getDate()}日 ${timeLabel}`
+  const dateStr = extractDateStr(iso)
+  const todayStr = getBeijingToday()
+  const timeLabel = formatBeijingTime(iso)
+  if (dateStr === todayStr) return `今天 ${timeLabel}`
+  const parts = dateStr.split('-')
+  if (parts.length === 3) {
+    return `${Number(parts[1])}月${Number(parts[2])}日 ${timeLabel}`
+  }
+  return timeLabel
 }
 
 function buildSummary(type: ComposerRecordType, draft: ComposerDraft) {
@@ -596,7 +601,7 @@ export default function RecordComposerEditor({
                 <AlertCircle size={17} className="mt-0.5 shrink-0" />{validationMessage}
               </div>
             ) : null}
-            <button type="submit" disabled={loading || babies.length === 0} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 text-base font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-slate-300">
+            <button type="submit" disabled={loading || babies.length === 0} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-button gradient-primary px-4 text-base font-semibold text-white shadow-elevated transition hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:shadow-none">
               {loading ? <><Loader2 size={18} className="animate-spin" />保存中...</> : <><Check size={18} />保存{meta.label}记录</>}
             </button>
           </div>

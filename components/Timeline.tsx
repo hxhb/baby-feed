@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react'
 import TimelineEditRecordModal from '@/components/TimelineEditRecordModal'
 import RecordActionMenu from '@/components/RecordActionMenu'
-import { formatBeijingTime, getBeijingHour } from '@/lib/time'
+import { formatBeijingTime, getBeijingHour, formatDurationChinese } from '@/lib/time'
 import { getBeijingDateStr, splitDurationByBeijingDay } from '@/lib/api-helpers'
 import { dedupeRequest, invalidateRequestCache } from '@/lib/client-request-cache'
 import type { PreloadedTimelineRecord } from '@/lib/server-timeline'
@@ -65,6 +65,21 @@ interface HealthRecord {
 }
 
 type TimelineRecord = FeedingRecord | HealthRecord
+type TimelineCategory = 'all' | 'feeding' | 'sleep' | 'diaper' | 'health'
+
+function getRecordCategory(record: TimelineRecord): Exclude<TimelineCategory, 'all'> {
+  if (record.recordType === 'feeding') return 'feeding'
+  if (record.type === 'SLEEP') return 'sleep'
+  if (record.type === 'DIAPER') return 'diaper'
+  return 'health'
+}
+
+function isMilkFeedingRecord(record: TimelineRecord): record is FeedingRecord {
+  return (
+    record.recordType === 'feeding' &&
+    (record.type === 'BREAST_MILK' || record.type === 'BREAST_MILK_BOTTLE' || record.type === 'FORMULA')
+  )
+}
 
 interface Props {
   selectedBabyId: string | null
@@ -196,6 +211,7 @@ function DeleteConfirmDialog({
 const TimelineRecordItem = memo(function TimelineRecordItem({
   record,
   viewingDateStr,
+  intervalLabel,
   onEdit,
   onDelete,
   menuOpenId,
@@ -203,6 +219,7 @@ const TimelineRecordItem = memo(function TimelineRecordItem({
 }: {
   record: TimelineRecord
   viewingDateStr: string
+  intervalLabel?: string | null
   onEdit: (record: TimelineRecord) => void
   onDelete: (id: string, type: 'feeding' | 'health') => void
   menuOpenId: string | null
@@ -215,20 +232,31 @@ const TimelineRecordItem = memo(function TimelineRecordItem({
   const isMenuOpen = menuOpenId === record.id
 
   return (
-    <div className="flex items-center justify-between p-3 sm:p-4 bg-white rounded-element border border-slate-100/60 transition">
-      <div className="flex items-center space-x-3 min-w-0 flex-1">
-        <div className="w-9 h-9 rounded-full bg-gray-100 flex items-center justify-center flex-shrink-0">
+    <div className="flex items-center justify-between gap-2 px-3 py-2.5 bg-[#fffdf9] hover:bg-orange-50/40 rounded-element border border-orange-100/70 transition">
+      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+        <span className="w-11 shrink-0 font-mono text-xs font-semibold text-amber-900/65 tabular-nums">
+          {formatBeijingTime(time)}
+        </span>
+        <div className="w-8 h-8 rounded-full bg-orange-50/90 border border-orange-100/80 flex items-center justify-center flex-shrink-0">
           {getRecordIcon(record.type)}
         </div>
         <div className="min-w-0 flex-1">
-          <p className="break-words text-sm font-medium leading-5 text-gray-900">{getRecordTitle(record as DisplayRecord)}</p>
-          <p className="text-xs text-gray-500">
-            {formatBeijingTime(time)}
-            {record.notes && <span className="ml-1 text-gray-400">· {record.notes}</span>}
-          </p>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <p className="break-words text-sm font-medium leading-5 text-[#33261e]">
+              {getRecordTitle(record as DisplayRecord)}
+            </p>
+            {intervalLabel && (
+              <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-rose-50 text-rose-600 border border-rose-100 text-[10px] font-medium whitespace-nowrap">
+                间隔 {intervalLabel}
+              </span>
+            )}
+          </div>
+          {record.notes && (
+            <p className="text-xs text-stone-400 truncate mt-0.5">{record.notes}</p>
+          )}
         </div>
       </div>
-      <div className="ml-2 shrink-0">
+      <div className="shrink-0">
         <RecordActionMenu
           open={isMenuOpen}
           onOpenChange={(open) => onMenuToggle(open ? record.id : null)}
@@ -243,16 +271,20 @@ const TimelineRecordItem = memo(function TimelineRecordItem({
 
 const TimelineRecordSection = memo(function TimelineRecordSection({
   label,
+  timeRange,
   records,
   viewingDateStr,
+  feedingIntervalById,
   onEdit,
   onDelete,
   menuOpenId,
   onMenuToggle,
 }: {
   label: string
+  timeRange: string
   records: TimelineRecord[]
   viewingDateStr: string
+  feedingIntervalById: Map<string, string>
   onEdit: (record: TimelineRecord) => void
   onDelete: (id: string, type: 'feeding' | 'health') => void
   menuOpenId: string | null
@@ -262,14 +294,24 @@ const TimelineRecordSection = memo(function TimelineRecordSection({
 
   return (
     <div>
-      <div className="flex items-center gap-2 px-3 pt-3 pb-1">
-        <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">{label}</span>
-        <div className="flex-1 h-px bg-gray-100"></div>
-        <span className="text-xs text-gray-400">{records.length}条</span>
+      <div className="flex items-center gap-2 px-3 pt-3 pb-1.5">
+        <span className="text-xs font-bold text-[#33261e]/80">{label}</span>
+        <span className="text-[10px] text-stone-400 font-mono">{timeRange}</span>
+        <div className="flex-1 h-px bg-orange-100/80"></div>
+        <span className="text-[11px] font-medium text-stone-400">{records.length}条</span>
       </div>
       <div className="space-y-1.5 px-3 pb-3">
         {records.map((record) => (
-          <TimelineRecordItem key={record.id} record={record} viewingDateStr={viewingDateStr} onEdit={onEdit} onDelete={onDelete} menuOpenId={menuOpenId} onMenuToggle={onMenuToggle} />
+          <TimelineRecordItem
+            key={record.id}
+            record={record}
+            viewingDateStr={viewingDateStr}
+            intervalLabel={feedingIntervalById.get(record.id) ?? null}
+            onEdit={onEdit}
+            onDelete={onDelete}
+            menuOpenId={menuOpenId}
+            onMenuToggle={onMenuToggle}
+          />
         ))}
       </div>
     </div>
@@ -299,6 +341,7 @@ export default function TimelineComponent({
   const [editingRecord, setEditingRecord] = useState<TimelineRecord | null>(null)
   const [recordMenuOpenId, setRecordMenuOpenId] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [activeCategory, setActiveCategory] = useState<TimelineCategory>('all')
   const latestRequestKeyRef = useRef<string | null>(null)
   const datePickerWrapperRef = useRef<HTMLDivElement | null>(null)
   const calendarInputRef = useRef<HTMLInputElement | null>(null)
@@ -646,11 +689,49 @@ export default function TimelineComponent({
     return new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: 'long', day: 'numeric', weekday: 'long' }).format(date)
   }
 
-  const groupedRecords = useMemo(() => {
-    const morning: TimelineRecord[] = []
-    const afternoon: TimelineRecord[] = []
+  const categoryCounts = useMemo(() => {
+    const counts: Record<TimelineCategory, number> = {
+      all: records.length,
+      feeding: 0,
+      sleep: 0,
+      diaper: 0,
+      health: 0,
+    }
+    for (const record of records) {
+      counts[getRecordCategory(record)] += 1
+    }
+    return counts
+  }, [records])
 
-    records.forEach(record => {
+  const filteredRecords = useMemo(() => {
+    if (activeCategory === 'all') return records
+    return records.filter((record) => getRecordCategory(record) === activeCategory)
+  }, [records, activeCategory])
+
+  const feedingIntervalById = useMemo(() => {
+    const map = new Map<string, string>()
+    const milkFeedings = records
+      .filter(isMilkFeedingRecord)
+      .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())
+
+    for (let index = 1; index < milkFeedings.length; index += 1) {
+      const prevMs = new Date(milkFeedings[index - 1].startTime).getTime()
+      const currMs = new Date(milkFeedings[index].startTime).getTime()
+      const diffMinutes = Math.round((currMs - prevMs) / 60_000)
+      if (diffMinutes > 0) {
+        map.set(milkFeedings[index].id, formatDurationChinese(diffMinutes, true))
+      }
+    }
+    return map
+  }, [records])
+
+  const groupedRecords = useMemo(() => {
+    const evening: TimelineRecord[] = []
+    const afternoon: TimelineRecord[] = []
+    const morning: TimelineRecord[] = []
+    const earlyMorning: TimelineRecord[] = []
+
+    filteredRecords.forEach(record => {
       let time: string
       if (record.recordType === 'feeding') {
         time = (record as FeedingRecord).startTime
@@ -659,24 +740,31 @@ export default function TimelineComponent({
         time = getSleepRecordDisplayTime(healthRecord, currentDateStr)
       }
       const hour = getBeijingHour(time)
-      if (hour < 12) {
+      if (hour >= 18) {
+        evening.push(record)
+      } else if (hour >= 12) {
+        afternoon.push(record)
+      } else if (hour >= 6) {
         morning.push(record)
       } else {
-        afternoon.push(record)
+        earlyMorning.push(record)
       }
     })
 
-    return { morning, afternoon }
-  }, [records, currentDateStr])
+    return { evening, afternoon, morning, earlyMorning }
+  }, [filteredRecords, currentDateStr])
 
   const timelineSummary = useMemo(() => {
     let breastFeedingCount = 0
     let breastBottleCount = 0
     let totalBreastMilkBottleAmount = 0
+    let formulaCount = 0
     let totalFormulaAmount = 0
+    let solidFoodCount = 0
     let peeCount = 0
     let poopCount = 0
-    let hasSupplement = false
+    let adGiven = false
+    let vitaminDGiven = false
     let sleepTotalMinutes = 0
     let sleepCount = 0
 
@@ -693,7 +781,13 @@ export default function TimelineComponent({
       }
 
       if (record.type === 'FORMULA') {
+        formulaCount += 1
         totalFormulaAmount += (record as FeedingRecord).formulaAmount || 0
+        return
+      }
+
+      if (record.type === 'SOLID_FOOD') {
+        solidFoodCount += 1
         return
       }
 
@@ -710,8 +804,11 @@ export default function TimelineComponent({
 
       if (record.type === 'AD_VITAMIN') {
         const healthRecord = record as HealthRecord
-        if (healthRecord.adGiven || healthRecord.vitaminDGiven) {
-          hasSupplement = true
+        if (healthRecord.adGiven) {
+          adGiven = true
+        }
+        if (healthRecord.vitaminDGiven) {
+          vitaminDGiven = true
         }
       }
 
@@ -735,10 +832,13 @@ export default function TimelineComponent({
       breastFeedingCount,
       breastBottleCount,
       totalBreastMilkBottleAmount,
+      formulaCount,
       totalFormulaAmount,
+      solidFoodCount,
       peeCount,
       poopCount,
-      hasSupplement,
+      adGiven,
+      vitaminDGiven,
       sleepTotalMinutes,
       sleepCount,
     }
@@ -747,7 +847,7 @@ export default function TimelineComponent({
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+        <div className="animate-spin rounded-full h-12 w-12 border-4 border-brand-100 border-t-brand-500"></div>
       </div>
     )
   }
@@ -756,9 +856,9 @@ export default function TimelineComponent({
     return (
       <div className="max-w-4xl mx-auto px-4 py-8">
         <div className="text-center py-16">
-          <h2 className="text-2xl font-bold text-gray-900 mb-2">还没有添加宝宝</h2>
-          <p className="text-gray-600 mb-6">请先添加宝宝信息开始记录</p>
-          <Link href="/settings" className="inline-flex items-center px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition">
+          <h2 className="text-2xl font-bold text-[#33261e] mb-2">还没有添加宝宝</h2>
+          <p className="text-stone-600 mb-6">请先添加宝宝信息开始记录</p>
+          <Link href="/settings" className="inline-flex items-center px-6 py-3 gradient-primary text-white rounded-button shadow-elevated hover:opacity-95 transition">
             添加宝宝
           </Link>
         </div>
@@ -766,14 +866,21 @@ export default function TimelineComponent({
     )
   }
 
-  const { morning, afternoon } = groupedRecords
+  const { evening, afternoon, morning, earlyMorning } = groupedRecords
   const previousValidDate = findAdjacentValidDate(validDates, currentDateStr, 'prev')
   const nextValidDate = findAdjacentValidDate(validDates, currentDateStr, 'next')
+  const categoryTabs: { key: TimelineCategory; label: string }[] = [
+    { key: 'all', label: '全部' },
+    { key: 'feeding', label: '喂养' },
+    { key: 'sleep', label: '睡眠' },
+    { key: 'diaper', label: '尿布' },
+    { key: 'health', label: '健康' },
+  ]
 
   return (
-    <div className="max-w-4xl mx-auto px-3 sm:px-4 py-4 space-y-4">
+    <div className="max-w-4xl mx-auto px-3 sm:px-4 py-3.5 space-y-3.5">
 
-      <div className="bg-white rounded-card p-3 shadow-card border border-blue-50">
+      <div className="bg-white rounded-card p-3 shadow-card border border-orange-100/80">
         <div className="flex items-center justify-between gap-2">
           <button
             onClick={goToPreviousDay}
@@ -792,19 +899,19 @@ export default function TimelineComponent({
             disabled={!previousValidDate}
             className={`mobile-touch-target inline-flex flex-shrink-0 items-center justify-center rounded-xl transition ${
               previousValidDate
-                ? 'bg-gray-50 text-gray-700 hover:bg-gray-100'
-                : 'cursor-not-allowed bg-gray-50 text-gray-300'
+                ? 'bg-orange-50/70 text-[#33261e] hover:bg-orange-100/70'
+                : 'cursor-not-allowed bg-stone-50 text-stone-300'
             }`}
           >
             <ChevronLeft size={22} />
           </button>
           <div ref={datePickerWrapperRef} className="relative min-w-0 flex-1 text-center">
-            <div className="px-2 py-1.5">
-              <h2 className="text-base font-bold text-gray-900">{formatDateLabel(currentDate)}</h2>
+            <div className="px-2 py-1">
+              <h2 className="text-base font-bold text-[#33261e]">{formatDateLabel(currentDate)}</h2>
               <button
                 type="button"
                 onClick={openCalendarPicker}
-                className="mt-1 inline-flex rounded-lg px-2 py-1 text-xs text-gray-500 transition hover:bg-gray-50 hover:text-gray-700"
+                className="mt-0.5 inline-flex rounded-lg px-2 py-0.5 text-xs text-stone-500 transition hover:bg-orange-50 hover:text-brand-600"
                 aria-expanded={isCalendarOpen}
                 aria-haspopup="dialog"
               >
@@ -825,10 +932,10 @@ export default function TimelineComponent({
             </div>
 
             {isCalendarOpen && (
-              <div className="absolute left-1/2 top-full z-20 mt-2 w-full max-w-xs -translate-x-1/2 rounded-2xl border border-gray-100 bg-white p-3 text-left shadow-xl">
+              <div className="absolute left-1/2 top-full z-20 mt-2 w-full max-w-xs -translate-x-1/2 rounded-2xl border border-orange-100 bg-white p-3 text-left shadow-xl">
                 <div className="mb-2">
-                  <p className="text-sm font-semibold text-gray-900">快捷切换日期</p>
-                  <p className="mt-1 text-xs text-gray-500">只支持切换到已有记录的日期</p>
+                  <p className="text-sm font-semibold text-[#33261e]">快捷切换日期</p>
+                  <p className="mt-1 text-xs text-stone-500">只支持切换到已有记录的日期</p>
                 </div>
                 <input
                   type="date"
@@ -837,7 +944,7 @@ export default function TimelineComponent({
                   max={validDates[0] || currentDateStr}
                   onChange={handleCalendarDateChange}
                   list="timeline-valid-dates"
-                  className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm text-gray-700 outline-none transition focus:border-blue-500 focus:bg-white"
+                  className="w-full rounded-xl border border-orange-200/80 bg-orange-50/40 px-3 py-2.5 text-sm text-[#33261e] outline-none transition focus:border-brand-500 focus:bg-white"
                 />
                 <datalist id="timeline-valid-dates">
                   {validDates.map((dateStr) => (
@@ -862,8 +969,8 @@ export default function TimelineComponent({
                       }}
                       className={`rounded-full px-3 py-1.5 text-xs transition ${
                         dateStr === currentDateStr
-                          ? 'bg-blue-600 text-white'
-                          : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                          ? 'bg-brand-500 text-white'
+                          : 'bg-orange-50 text-stone-600 hover:bg-orange-100'
                       }`}
                     >
                       {formatDateLabel(dateStringToBeijingDate(dateStr))}
@@ -890,8 +997,8 @@ export default function TimelineComponent({
             disabled={!nextValidDate}
             className={`mobile-touch-target inline-flex flex-shrink-0 items-center justify-center rounded-xl transition ${
               nextValidDate
-                ? 'bg-gray-50 text-gray-700 hover:bg-gray-100'
-                : 'cursor-not-allowed bg-gray-50 text-gray-300'
+                ? 'bg-orange-50/70 text-[#33261e] hover:bg-orange-100/70'
+                : 'cursor-not-allowed bg-stone-50 text-stone-300'
             }`}
           >
             <ChevronRight size={22} />
@@ -899,69 +1006,140 @@ export default function TimelineComponent({
         </div>
       </div>
 
-      <div className="bg-white rounded-card p-3 shadow-card border border-blue-50">
-        <h3 className="font-bold text-gray-900 mb-2 text-sm">当日统计</h3>
-        <div className="grid grid-cols-5 gap-1.5 text-center">
-          <div>
-            <p className="text-xl font-bold text-pink-600">{timelineSummary.breastFeedingCount + timelineSummary.breastBottleCount}</p>
-            <p className="text-xs text-gray-500">母乳</p>
-            <p className="text-[10px] text-gray-400 leading-tight mt-0.5">亲喂{timelineSummary.breastFeedingCount}次</p>
+      <div className="bg-white rounded-card p-3 shadow-card border border-orange-100/80 space-y-2.5">
+        <div className="flex items-center justify-between">
+          <h3 className="font-bold text-[#33261e] text-sm">当日概览</h3>
+          <div className="flex items-center gap-1.5">
+            <span
+              className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                timelineSummary.adGiven
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
+                  : 'bg-stone-50 text-stone-400 border-stone-200/80'
+              }`}
+            >
+              AD {timelineSummary.adGiven ? '已补' : '未补'}
+            </span>
+            <span
+              className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                timelineSummary.vitaminDGiven
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
+                  : 'bg-stone-50 text-stone-400 border-stone-200/80'
+              }`}
+            >
+              维D {timelineSummary.vitaminDGiven ? '已补' : '未补'}
+            </span>
+            {timelineSummary.solidFoodCount > 0 && (
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200/80">
+                辅食 {timelineSummary.solidFoodCount}次
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="rounded-element bg-pink-50/50 border border-pink-100/80 px-2.5 py-2">
+            <p className="text-[11px] font-semibold text-pink-600">母乳</p>
+            <p className="text-lg font-extrabold text-[#33261e] tabular-nums leading-tight mt-0.5">
+              {timelineSummary.breastFeedingCount + timelineSummary.breastBottleCount}
+              <span className="text-xs font-medium text-stone-500 ml-0.5">次</span>
+            </p>
+            <p className="text-[10px] text-stone-500 leading-tight mt-0.5 truncate">
+              亲喂 {timelineSummary.breastFeedingCount}次
+            </p>
             {timelineSummary.breastBottleCount > 0 && (
-              <p className="text-[10px] text-gray-400 leading-tight">瓶喂{timelineSummary.breastBottleCount}次（{timelineSummary.totalBreastMilkBottleAmount}ml）</p>
+              <p className="text-[10px] text-pink-600/80 leading-tight truncate">
+                瓶喂 {timelineSummary.breastBottleCount}次 · {timelineSummary.totalBreastMilkBottleAmount}ml
+              </p>
             )}
           </div>
-          <div>
-            <p className="text-xl font-bold text-blue-600">{timelineSummary.totalFormulaAmount}</p>
-            <p className="text-xs text-gray-500">奶粉(ml)</p>
-          </div>
-          <div>
-            <p className="text-xl font-bold text-amber-600">
-              {timelineSummary.peeCount}
-              {'/'}
-              {timelineSummary.poopCount}
+          <div className="rounded-element bg-sky-50/50 border border-sky-100/80 px-2.5 py-2">
+            <p className="text-[11px] font-semibold text-sky-600">奶粉</p>
+            <p className="text-lg font-extrabold text-[#33261e] tabular-nums leading-tight mt-0.5">
+              {timelineSummary.totalFormulaAmount}
+              <span className="text-xs font-medium text-stone-500 ml-0.5">ml</span>
             </p>
-            <p className="text-xs text-gray-500">小便/大便</p>
+            <p className="text-[10px] text-stone-500 leading-tight mt-0.5">
+              共喂 {timelineSummary.formulaCount}次
+            </p>
           </div>
-          <div>
-            <p className="text-xl font-bold text-indigo-600">
+          <div className="rounded-element bg-violet-50/50 border border-violet-100/80 px-2.5 py-2">
+            <p className="text-[11px] font-semibold text-violet-600">睡眠</p>
+            <p className="text-lg font-extrabold text-[#33261e] tabular-nums leading-tight mt-0.5">
               {timelineSummary.sleepTotalMinutes > 0
-                ? (timelineSummary.sleepTotalMinutes >= 60
-                    ? `${Math.floor(timelineSummary.sleepTotalMinutes / 60)}h${timelineSummary.sleepTotalMinutes % 60 > 0 ? `${timelineSummary.sleepTotalMinutes % 60}m` : ''}`
-                    : `${timelineSummary.sleepTotalMinutes}m`)
-                : '—'}
+                ? formatDurationChinese(timelineSummary.sleepTotalMinutes, true)
+                : '0分'}
             </p>
-            <p className="text-xs text-gray-500">睡眠</p>
-            {timelineSummary.sleepCount > 0 && (
-              <p className="text-[10px] text-gray-400 leading-tight mt-0.5">{timelineSummary.sleepCount}次</p>
-            )}
+            <p className="text-[10px] text-stone-500 leading-tight mt-0.5">
+              共 {timelineSummary.sleepCount}次
+            </p>
           </div>
-          <div>
-            <p className="text-xl font-bold text-orange-600">{timelineSummary.hasSupplement ? '✓' : '○'}</p>
-            <p className="whitespace-nowrap text-[11px] text-gray-500 sm:text-xs">营养补剂</p>
+          <div className="rounded-element bg-amber-50/50 border border-amber-100/80 px-2.5 py-2">
+            <p className="text-[11px] font-semibold text-amber-600">大小便</p>
+            <p className="text-base font-extrabold text-[#33261e] tabular-nums leading-tight mt-0.5">
+              小便 {timelineSummary.peeCount} · 大便 {timelineSummary.poopCount}
+            </p>
+            <p className="text-[10px] text-stone-500 leading-tight mt-0.5">
+              当日合计次数
+            </p>
           </div>
         </div>
       </div>
 
-      <div className="bg-white rounded-card shadow-card border border-blue-50">
-        <div className="flex items-center justify-between px-3 pt-3 pb-1 min-h-8">
-          <div className="text-xs text-gray-400">共 {records.length} 条记录</div>
+      <div className="bg-white rounded-card shadow-card border border-orange-100/80">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-3 pb-1.5 border-b border-orange-100/60">
+          <div className="flex items-center gap-1.5 overflow-x-auto mobile-scroll-row">
+            {categoryTabs.map((tab) => {
+              const isActive = activeCategory === tab.key
+              const count = categoryCounts[tab.key]
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setActiveCategory(tab.key)}
+                  className={`shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                    isActive
+                      ? 'bg-brand-500 text-white shadow-sm'
+                      : 'bg-orange-50/70 text-stone-600 hover:bg-orange-100/70'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span className={`text-[10px] ${isActive ? 'text-white/90' : 'text-stone-400'}`}>
+                    {count}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
           {isFetchingRecords && (
-            <div className="inline-flex items-center gap-1.5 text-xs text-blue-500">
-              <span className="inline-block h-2 w-2 rounded-full bg-blue-500 animate-pulse" />
-              正在加载记录...
+            <div className="inline-flex items-center gap-1.5 text-xs text-brand-500">
+              <span className="inline-block h-2 w-2 rounded-full bg-brand-500 animate-pulse" />
+              加载中...
             </div>
           )}
         </div>
 
         <div className={isFetchingRecords ? 'opacity-70 transition-opacity' : 'transition-opacity'}>
           {records.length === 0 ? (
-            <div className="text-center py-10 text-gray-500">
+            <div className="text-center py-10 text-stone-500">
               <p>这一天没有记录</p>
+            </div>
+          ) : filteredRecords.length === 0 ? (
+            <div className="text-center py-10 text-stone-500">
+              <p className="text-sm">当前分类下没有记录</p>
+              <button
+                type="button"
+                onClick={() => setActiveCategory('all')}
+                className="mt-2 text-xs font-semibold text-brand-600 hover:text-brand-500"
+              >
+                查看全部 {records.length} 条记录
+              </button>
             </div>
           ) : (
             <div>
-              <TimelineRecordSection label="下午" records={afternoon} viewingDateStr={currentDateStr} onEdit={handleEditStart} onDelete={handleDeleteClick} menuOpenId={recordMenuOpenId} onMenuToggle={setRecordMenuOpenId} />
-              <TimelineRecordSection label="上午" records={morning} viewingDateStr={currentDateStr} onEdit={handleEditStart} onDelete={handleDeleteClick} menuOpenId={recordMenuOpenId} onMenuToggle={setRecordMenuOpenId} />
+              <TimelineRecordSection label="晚上" timeRange="18:00-23:59" records={evening} viewingDateStr={currentDateStr} feedingIntervalById={feedingIntervalById} onEdit={handleEditStart} onDelete={handleDeleteClick} menuOpenId={recordMenuOpenId} onMenuToggle={setRecordMenuOpenId} />
+              <TimelineRecordSection label="下午" timeRange="12:00-17:59" records={afternoon} viewingDateStr={currentDateStr} feedingIntervalById={feedingIntervalById} onEdit={handleEditStart} onDelete={handleDeleteClick} menuOpenId={recordMenuOpenId} onMenuToggle={setRecordMenuOpenId} />
+              <TimelineRecordSection label="上午" timeRange="06:00-11:59" records={morning} viewingDateStr={currentDateStr} feedingIntervalById={feedingIntervalById} onEdit={handleEditStart} onDelete={handleDeleteClick} menuOpenId={recordMenuOpenId} onMenuToggle={setRecordMenuOpenId} />
+              <TimelineRecordSection label="凌晨" timeRange="00:00-05:59" records={earlyMorning} viewingDateStr={currentDateStr} feedingIntervalById={feedingIntervalById} onEdit={handleEditStart} onDelete={handleDeleteClick} menuOpenId={recordMenuOpenId} onMenuToggle={setRecordMenuOpenId} />
             </div>
           )}
         </div>
