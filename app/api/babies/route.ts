@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { revalidatePath } from 'next/cache'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { validateBabyInput, GENDERS, safeParseBody, validateSameOrigin } from '@/lib/validation'
@@ -30,7 +31,7 @@ export async function GET(request: NextRequest) {
 
     const babies = await prisma.baby.findMany({
       where: { createdBy: session.user.id },
-      orderBy: { createdAt: 'desc' }
+      orderBy: { createdAt: 'asc' }
     })
 
     return NextResponse.json(babies, { headers: noStoreHeaders })
@@ -99,6 +100,11 @@ export async function POST(request: NextRequest) {
         createdBy: session.user.id
       }
     })
+
+    revalidatePath('/')
+    revalidatePath('/stats')
+    revalidatePath('/timeline')
+    revalidatePath('/settings')
 
     return NextResponse.json(baby, { status: 201, headers: noStoreHeaders })
   } catch (error) {

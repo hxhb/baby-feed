@@ -44,8 +44,8 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url)
     const endpointId = searchParams.get('endpointId') || undefined
     const status = searchParams.get('status') || undefined
-    const limit = Math.min(parseInt(searchParams.get('limit') || '50') || 50, 100)
-    const offset = Math.max(parseInt(searchParams.get('offset') || '0') || 0, 0)
+    const limit = Math.max(1, Math.min(Number.parseInt(searchParams.get('limit') || '50', 10) || 50, 100))
+    const offset = Math.max(Number.parseInt(searchParams.get('offset') || '0', 10) || 0, 0)
 
     // If endpointId is provided, verify it belongs to this user
     if (endpointId) {

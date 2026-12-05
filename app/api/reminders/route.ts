@@ -51,9 +51,16 @@ export async function GET(request: NextRequest) {
 
     const where: Record<string, unknown> = { userId: session.user.id }
     if (babyId) {
+      const idCheck = validateId(babyId, 'babyId')
+      if (!idCheck.valid) {
+        return NextResponse.json({ error: idCheck.error }, { status: 400, headers: noStoreHeaders })
+      }
       where.babyId = babyId
     }
     if (enabledParam !== null) {
+      if (enabledParam !== 'true' && enabledParam !== 'false') {
+        return NextResponse.json({ error: 'enabled 参数值无效，应为 true 或 false' }, { status: 400, headers: noStoreHeaders })
+      }
       where.enabled = enabledParam === 'true'
     }
 

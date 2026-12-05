@@ -53,8 +53,14 @@ export async function GET(request: NextRequest) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
         return NextResponse.json({ error: '日期格式无效，应为 YYYY-MM-DD' }, { status: 400, headers: noStoreHeaders })
       }
-      const parsed = new Date(`${date}T12:00:00+08:00`)
-      if (isNaN(parsed.getTime())) {
+      const [y, m, d] = date.split('-').map(Number)
+      const checkDate = new Date(Date.UTC(y, m - 1, d))
+      if (
+        Number.isNaN(checkDate.getTime()) ||
+        checkDate.getUTCFullYear() !== y ||
+        checkDate.getUTCMonth() + 1 !== m ||
+        checkDate.getUTCDate() !== d
+      ) {
         return NextResponse.json({ error: '日期不是有效的日期' }, { status: 400, headers: noStoreHeaders })
       }
     }
@@ -95,9 +101,10 @@ export async function GET(request: NextRequest) {
     // Date range filter: return memos whose scheduledAt is within [date - rangeDays, date + rangeDays]
     if (date) {
       const days = rangeDays ? Number(rangeDays) : 7
-      const centerDate = new Date(`${date}T12:00:00+08:00`)
-      const rangeStart = new Date(centerDate.getTime() - days * 24 * 60 * 60 * 1000)
-      const rangeEnd = new Date(centerDate.getTime() + days * 24 * 60 * 60 * 1000)
+      const dayStart = new Date(`${date}T00:00:00+08:00`)
+      const dayEnd = new Date(`${date}T23:59:59.999+08:00`)
+      const rangeStart = new Date(dayStart.getTime() - days * 24 * 60 * 60 * 1000)
+      const rangeEnd = new Date(dayEnd.getTime() + days * 24 * 60 * 60 * 1000)
       whereClause.scheduledAt = {
         gte: rangeStart,
         lte: rangeEnd,
@@ -194,6 +201,7 @@ export async function POST(request: NextRequest) {
       logError('Failed to emit memo created webhook', error)
     })
 
+    revalidatePath('/')
     revalidatePath('/stats')
 
     return NextResponse.json(record, { status: 201, headers: noStoreHeaders })

@@ -41,9 +41,7 @@ export function getBeijingTodayStr(): string {
  * Get the date string N days ago in Beijing time (YYYY-MM-DD)
  */
 export function getBeijingDaysAgoStr(daysAgo: number): string {
-  const d = new Date()
-  d.setDate(d.getDate() - daysAgo)
-  return getBeijingDateStr(d)
+  return getBeijingDateStr(new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000))
 }
 
 /**

@@ -42,8 +42,8 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url)
     const keyId = searchParams.get('keyId') || undefined
-    const limit = Math.min(parseInt(searchParams.get('limit') || '50') || 50, 100)
-    const offset = Math.max(parseInt(searchParams.get('offset') || '0') || 0, 0)
+    const limit = Math.max(1, Math.min(Number.parseInt(searchParams.get('limit') || '50', 10) || 50, 100))
+    const offset = Math.max(Number.parseInt(searchParams.get('offset') || '0', 10) || 0, 0)
 
     const result = activityLogger.query('api-key', session.user.id, {
       groupKey: keyId,

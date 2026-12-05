@@ -8,6 +8,8 @@ export function invalidateRecordRelatedCaches(babyId: string) {
   invalidateRequestCache(`/api/babies`)
   invalidateRequestCache(`/api/feeding?babyId=${babyId}`)
   invalidateRequestCache(`/api/health?babyId=${babyId}`)
+  invalidateRequestCache(`/api/sleep-summary?babyId=${babyId}`)
+  invalidateRequestCache(`/api/memo?babyId=${babyId}`)
   invalidateRequestCache(`stats:${babyId}:`)
   invalidateRequestCache(`timeline:${babyId}:`)
   invalidateRequestCache(`timeline-dates:${babyId}`)

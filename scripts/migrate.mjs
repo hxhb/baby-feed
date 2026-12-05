@@ -130,6 +130,14 @@ async function executeStatement(client, stmt) {
   }
 }
 
+function isForeignKeysPragma(stmt) {
+  return /^PRAGMA\s+foreign_keys\s*=\s*(?:ON|OFF|1|0)\s*$/i.test(stmt);
+}
+
+function disablesForeignKeys(statements) {
+  return statements.some(stmt => /^PRAGMA\s+foreign_keys\s*=\s*(?:OFF|0)\s*$/i.test(stmt));
+}
+
 async function migrate() {
   // 将 file:/path 格式转为 libsql 可用的格式
   const url = DATABASE_URL.startsWith('file:') ? DATABASE_URL : `file:${DATABASE_URL}`;
@@ -189,19 +197,37 @@ async function migrate() {
         .map(s => s.replace(/--.*$/gm, '').trim())
         .filter(s => s.length > 0);
 
-      // 逐条执行；已存在的表、索引或列会被精确识别并安全跳过
+      // SQLite 要求 PRAGMA foreign_keys 在事务外切换；表重建等 DDL/DML 统一包在写事务内保证原子性
+      const needsForeignKeysOff = disablesForeignKeys(statements);
+      const transactionalStatements = statements.filter(stmt => !isForeignKeysPragma(stmt));
+
       let executedCount = 0;
-      for (const stmt of statements) {
-        if (await executeStatement(client, stmt)) executedCount++;
+      if (needsForeignKeysOff) {
+        await client.execute('PRAGMA foreign_keys=OFF');
+      }
+      const tx = await client.transaction('write');
+      try {
+        for (const stmt of transactionalStatements) {
+          if (await executeStatement(tx, stmt)) executedCount++;
+        }
+
+        // 记录迁移完成（包含 checksum 以兼容 Prisma）
+        await tx.execute({
+          sql: `INSERT INTO "_prisma_migrations" ("id", "checksum", "migration_name", "finished_at", "applied_steps_count") VALUES (?, ?, ?, datetime('now'), ?)`,
+          args: [randomUUID(), checksum, dir.name, statements.length]
+        });
+        await tx.commit();
+      } catch (err) {
+        await tx.rollback().catch(() => {});
+        throw err;
+      } finally {
+        tx.close();
+        if (needsForeignKeysOff) {
+          await client.execute('PRAGMA foreign_keys=ON');
+        }
       }
 
-      // 记录迁移完成（包含 checksum 以兼容 Prisma）
-      await client.execute({
-        sql: `INSERT INTO "_prisma_migrations" ("id", "checksum", "migration_name", "finished_at", "applied_steps_count") VALUES (?, ?, ?, datetime('now'), ?)`,
-        args: [randomUUID(), checksum, dir.name, statements.length]
-      });
-
-      const skippedCount = statements.length - executedCount;
+      const skippedCount = transactionalStatements.length - executedCount;
       const skippedLabel = skippedCount > 0 ? `，跳过 ${skippedCount} 条已存在语句` : '';
       console.log(`  ✓ ${dir.name}（执行 ${executedCount} 条${skippedLabel}）`);
       appliedCount++;

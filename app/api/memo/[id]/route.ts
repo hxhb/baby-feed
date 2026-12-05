@@ -160,6 +160,7 @@ export async function PUT(
       logError('Failed to emit memo updated webhook', error)
     })
 
+    revalidatePath('/')
     revalidatePath('/stats')
 
     return NextResponse.json(record, { headers: noStoreHeaders })
@@ -236,6 +237,7 @@ export async function DELETE(
       logError('Failed to emit memo deleted webhook', error)
     })
 
+    revalidatePath('/')
     revalidatePath('/stats')
 
     return NextResponse.json({ success: true }, { headers: noStoreHeaders })

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { revalidatePath } from 'next/cache'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { validateFeedingInput, validateId, safeParseBody, validateSameOrigin } from '@/lib/validation'
@@ -178,6 +179,11 @@ export async function PUT(
       logError('Failed to emit feeding updated webhook', error)
     })
 
+    revalidatePath('/')
+    revalidatePath('/stats')
+    revalidatePath('/timeline')
+    revalidatePath('/add')
+
     return NextResponse.json(record, { headers: noStoreHeaders })
   } catch (error) {
     if (error instanceof Error && error.message === 'RECORD_UPDATE_CONFLICT') {
@@ -260,6 +266,11 @@ export async function DELETE(
     await emitFeedingDeleted(session.user.id, existingRecord).catch(error => {
       logError('Failed to emit feeding deleted webhook', error)
     })
+
+    revalidatePath('/')
+    revalidatePath('/stats')
+    revalidatePath('/timeline')
+    revalidatePath('/add')
 
     return NextResponse.json({ success: true }, { headers: noStoreHeaders })
   } catch (error) {

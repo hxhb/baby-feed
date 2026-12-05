@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { validateUrl, safeParseBody, validateSameOrigin } from '@/lib/validation'
+import { validateUrl, validateString, safeParseBody, validateSameOrigin } from '@/lib/validation'
 import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
 import { noStoreHeaders } from '@/lib/api-helpers'
@@ -124,6 +124,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: urlCheck.error || 'URL 格式不正确' }, { status: 400, headers: noStoreHeaders })
     }
 
+    const descCheck = validateString(description, '描述', 200)
+    if (!descCheck.valid) {
+      return NextResponse.json({ error: descCheck.error }, { status: 400, headers: noStoreHeaders })
+    }
+
     if (!Array.isArray(events) || events.length === 0) {
       return NextResponse.json({ error: '必须选择至少一个事件类型' }, { status: 400, headers: noStoreHeaders })
     }
@@ -134,13 +139,14 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: `无效的事件类型: ${event}` }, { status: 400, headers: noStoreHeaders })
       }
     }
+    const normalizedEvents = Array.from(new Set(events))
 
-    if (typeof maxRetries !== 'number' || maxRetries < 0 || maxRetries > 10) {
-      return NextResponse.json({ error: '重试次数必须在 0-10 之间' }, { status: 400, headers: noStoreHeaders })
+    if (typeof maxRetries !== 'number' || !Number.isInteger(maxRetries) || maxRetries < 0 || maxRetries > 10) {
+      return NextResponse.json({ error: '重试次数必须是 0-10 的整数' }, { status: 400, headers: noStoreHeaders })
     }
 
-    if (typeof retryDelay !== 'number' || retryDelay < 10 || retryDelay > 3600) {
-      return NextResponse.json({ error: '重试延迟必须在 10-3600 秒之间' }, { status: 400, headers: noStoreHeaders })
+    if (typeof retryDelay !== 'number' || !Number.isInteger(retryDelay) || retryDelay < 10 || retryDelay > 3600) {
+      return NextResponse.json({ error: '重试延迟必须是 10-3600 秒的整数' }, { status: 400, headers: noStoreHeaders })
     }
 
     // Check for duplicate URL per user (prevent accidental duplicates)
@@ -163,7 +169,7 @@ export async function POST(request: NextRequest) {
         url,
         dedupeKey: buildWebhookEndpointDedupeKey(session.user.id, url),
         description: typeof description === 'string' && description ? description : null,
-        events: JSON.stringify(events),
+        events: JSON.stringify(normalizedEvents),
         secret,
         maxRetries,
         retryDelay,

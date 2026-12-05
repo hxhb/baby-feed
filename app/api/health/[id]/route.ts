@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { revalidatePath } from 'next/cache'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { validateHealthInput, validateId, safeParseBody, validateSameOrigin } from '@/lib/validation'
@@ -253,6 +254,12 @@ export async function PUT(
     await emitHealthUpdated(session.user.id, existingRecord, record, record.baby).catch(error => {
       logError('Failed to emit health updated webhook', error)
     })
+
+    revalidatePath('/')
+    revalidatePath('/stats')
+    revalidatePath('/timeline')
+    revalidatePath('/add')
+
     return NextResponse.json(record, { headers: noStoreHeaders })
   } catch (error) {
     if (error instanceof Error && error.message === 'RECORD_UPDATE_CONFLICT') {
@@ -347,6 +354,12 @@ export async function DELETE(
     await emitHealthDeleted(session.user.id, existingRecord).catch(error => {
       logError('Failed to emit health deleted webhook', error)
     })
+
+    revalidatePath('/')
+    revalidatePath('/stats')
+    revalidatePath('/timeline')
+    revalidatePath('/add')
+
     return NextResponse.json({ success: true }, { headers: noStoreHeaders })
   } catch (error) {
     if (error instanceof Error && error.message === 'RECORD_UPDATE_CONFLICT') {

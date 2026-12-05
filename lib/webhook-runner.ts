@@ -4,6 +4,7 @@ import { prisma } from './prisma'
 import { buildReminderConfigFingerprint, calculateRetryDelayMs } from './reminder-core'
 import { getIntervalSourceSnapshot } from './reminder-rescheduler'
 import crypto from 'crypto'
+import { validateUrl } from './validation'
 
 interface DeliveryResult {
   success: boolean
@@ -42,6 +43,11 @@ export async function sendWebhookDelivery(
     return { success: false, error: `Payload exceeds maximum size (${MAX_PAYLOAD_SIZE} bytes)` }
   }
 
+  const urlCheck = validateUrl(endpoint.url, 'Webhook URL')
+  if (!urlCheck.valid) {
+    return { success: false, error: urlCheck.error || 'Webhook URL 指向受限地址' }
+  }
+
   const controller = new AbortController()
   const timeoutId = setTimeout(() => controller.abort(), 10_000)
   try {
@@ -56,6 +62,7 @@ export async function sendWebhookDelivery(
         'X-Webhook-Timestamp': new Date().toISOString(),
       },
       body: payload,
+      redirect: 'manual',
       signal: controller.signal,
     })
     if (!response.ok) return { success: false, httpStatus: response.status, error: `HTTP ${response.status}` }

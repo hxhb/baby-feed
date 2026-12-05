@@ -101,8 +101,60 @@ export function toBeijingISO(localValue: string): string {
  */
 export function extractDateStr(dateValue: string): string {
   if (!dateValue) return ''
-  // 如果包含 T，取 T 前面的部分
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateValue)) {
+    return dateValue
+  }
+  const parsed = new Date(dateValue)
+  if (!Number.isNaN(parsed.getTime())) {
+    const bj = toBeijingDate(parsed)
+    const y = bj.getUTCFullYear()
+    const m = String(bj.getUTCMonth() + 1).padStart(2, '0')
+    const d = String(bj.getUTCDate()).padStart(2, '0')
+    return `${y}-${m}-${d}`
+  }
   return dateValue.includes('T') ? dateValue.split('T')[0] : dateValue
+}
+
+/**
+ * 按北京日历日期计算宝宝月龄与出生天数，完全不依赖宿主机/浏览器本地时区
+ */
+export function calculateBeijingAge(birthDate: string, todayStr: string = getBeijingToday()): string {
+  const birthStr = extractDateStr(birthDate)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(birthStr) || !/^\d{4}-\d{2}-\d{2}$/.test(todayStr)) {
+    return ''
+  }
+
+  const [by, bm, bd] = birthStr.split('-').map(Number)
+  const [ty, tm, td] = todayStr.split('-').map(Number)
+  const birthUtcMs = Date.UTC(by, bm - 1, bd)
+  const todayUtcMs = Date.UTC(ty, tm - 1, td)
+  const totalDays = Math.max(0, Math.floor((todayUtcMs - birthUtcMs) / (24 * 60 * 60 * 1000)))
+
+  let months = (ty - by) * 12 + (tm - bm)
+  let days = td - bd
+  if (days < 0) {
+    months -= 1
+    const prevMonthDays = new Date(Date.UTC(ty, tm - 1, 0)).getUTCDate()
+    days += prevMonthDays
+  }
+
+  if (months <= 0) {
+    return `第${totalDays + 1}天`
+  }
+  return `${months}月${days}天 · 第${totalDays + 1}天`
+}
+
+/**
+ * 统一中文化时长格式化，消除 7h45m 与 7小时45分钟 混用
+ */
+export function formatDurationChinese(totalMinutes: number, compact = false): string {
+  const safeMinutes = Math.max(0, Math.round(totalMinutes))
+  if (safeMinutes === 0) return compact ? '0分' : '0分钟'
+  const hours = Math.floor(safeMinutes / 60)
+  const mins = safeMinutes % 60
+  if (hours === 0) return compact ? `${mins}分` : `${mins}分钟`
+  if (mins === 0) return compact ? `${hours}时` : `${hours}小时`
+  return compact ? `${hours}时${mins}分` : `${hours}小时${mins}分`
 }
 
 /**

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { validateId, validateUrl, safeParseBody, validateSameOrigin } from '@/lib/validation'
+import { validateId, validateUrl, validateString, safeParseBody, validateSameOrigin } from '@/lib/validation'
 import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
 import { noStoreHeaders } from '@/lib/api-helpers'
@@ -83,7 +83,11 @@ export async function PUT(
     }
 
     if (description !== undefined) {
-      updateData.description = description === null ? null : String(description)
+      const descCheck = validateString(description, '描述', 200)
+      if (!descCheck.valid) {
+        return NextResponse.json({ error: descCheck.error }, { status: 400, headers: noStoreHeaders })
+      }
+      updateData.description = typeof description === 'string' && description.trim() ? description.trim() : null
     }
 
     if (events !== undefined) {
@@ -96,19 +100,19 @@ export async function PUT(
           return NextResponse.json({ error: `无效的事件类型: ${event}` }, { status: 400, headers: noStoreHeaders })
         }
       }
-      updateData.events = JSON.stringify(events)
+      updateData.events = JSON.stringify(Array.from(new Set(events)))
     }
 
     if (maxRetries !== undefined) {
-      if (typeof maxRetries !== 'number' || maxRetries < 0 || maxRetries > 10) {
-        return NextResponse.json({ error: '重试次数必须在 0-10 之间' }, { status: 400, headers: noStoreHeaders })
+      if (typeof maxRetries !== 'number' || !Number.isInteger(maxRetries) || maxRetries < 0 || maxRetries > 10) {
+        return NextResponse.json({ error: '重试次数必须是 0-10 的整数' }, { status: 400, headers: noStoreHeaders })
       }
       updateData.maxRetries = maxRetries
     }
 
     if (retryDelay !== undefined) {
-      if (typeof retryDelay !== 'number' || retryDelay < 10 || retryDelay > 3600) {
-        return NextResponse.json({ error: '重试延迟必须在 10-3600 秒之间' }, { status: 400, headers: noStoreHeaders })
+      if (typeof retryDelay !== 'number' || !Number.isInteger(retryDelay) || retryDelay < 10 || retryDelay > 3600) {
+        return NextResponse.json({ error: '重试延迟必须是 10-3600 秒的整数' }, { status: 400, headers: noStoreHeaders })
       }
       updateData.retryDelay = retryDelay
     }

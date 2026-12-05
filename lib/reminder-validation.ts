@@ -4,6 +4,7 @@
  */
 
 import { FEEDING_TYPES, HEALTH_TYPES } from '@/lib/validation'
+import { validateCronExpression } from '@/lib/cron-parser'
 
 const SOURCE_TYPES = {
   feeding: new Set<string>(FEEDING_TYPES),
@@ -43,16 +44,9 @@ export function validateTriggerConfig(
       if (typeof config.cronExpr !== 'string') {
         return { valid: false, error: 'triggerConfig.cronExpr 必须是字符串' }
       }
-      const fields = config.cronExpr.trim().split(/\s+/)
-      if (fields.length !== 5) {
-        return { valid: false, error: 'triggerConfig.cronExpr 必须是有效的5段cron表达式' }
-      }
-      if (/\/0(?:\D|$)/.test(config.cronExpr)) {
-        return { valid: false, error: 'cron 步进值不能为 0' }
-      }
-      // Reject * * * * * (fires every minute — almost certainly user error)
-      if (config.cronExpr.trim() === '* * * * *') {
-        return { valid: false, error: '不允许每分钟触发的 cron 表达式' }
+      const cronError = validateCronExpression(config.cronExpr)
+      if (cronError) {
+        return { valid: false, error: cronError }
       }
       return { valid: true }
     }

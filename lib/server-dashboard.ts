@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { getBeijingToday } from '@/lib/time'
-import { getBeijingDayRange } from '@/lib/api-helpers'
+import { getBeijingDayRange, buildSleepAwareOrClause } from '@/lib/api-helpers'
+import type { PrimaryToothCode } from '@/lib/tooth-eruptions'
 import { getPreloadedBabies, type PreloadedBaby } from '@/lib/server-babies'
 import { getServerSession } from '@/lib/server-auth'
 import { DEFAULT_QUICK_RECORD_KEYS, parseQuickRecordSettings, type QuickRecordKey } from '@/lib/quick-records'
@@ -41,6 +42,7 @@ export interface PreloadedDashboardHealthRecord {
   sleepStartTime: string | null
   sleepEndTime: string | null
   sleepQuality: string | null
+  toothEruptions: { toothCode: PrimaryToothCode }[]
   notes: string | null
   recordType: 'health'
 }
@@ -131,7 +133,7 @@ export async function getPreloadedDashboardData(): Promise<PreloadedDashboardDat
       where: {
         babyId: initialSelectedBabyId,
         createdBy: session.user.id,
-        recordedAt: { gte: start, lte: end },
+        OR: buildSleepAwareOrClause(start, end),
       },
       orderBy: { recordedAt: 'desc' },
       select: {
@@ -155,6 +157,7 @@ export async function getPreloadedDashboardData(): Promise<PreloadedDashboardDat
         sleepStartTime: true,
         sleepEndTime: true,
         sleepQuality: true,
+        toothEruptions: { select: { toothCode: true } },
         notes: true,
       },
     }),
@@ -219,6 +222,9 @@ export async function getPreloadedDashboardData(): Promise<PreloadedDashboardDat
       sleepStartTime: record.sleepStartTime?.toISOString() ?? null,
       sleepEndTime: record.sleepEndTime?.toISOString() ?? null,
       sleepQuality: record.sleepQuality,
+      toothEruptions: record.toothEruptions.map(item => ({
+        toothCode: item.toothCode as PrimaryToothCode,
+      })),
       notes: record.notes,
       recordType: 'health',
     })),

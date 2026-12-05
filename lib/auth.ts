@@ -65,8 +65,13 @@ export const authOptions: AuthOptions = {
           return null
         }
 
+        const normalizedEmail = credentials.email.toLowerCase().trim()
+        if (!normalizedEmail) {
+          return null
+        }
+
         const user = await prisma.user.findUnique({
-          where: { email: credentials.email }
+          where: { email: normalizedEmail }
         })
 
         if (!user) {

@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { validateId, validateDateOnlyString } from '@/lib/validation'
 import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
-import { noStoreHeaders, getBeijingDayRange } from '@/lib/api-helpers'
+import { noStoreHeaders, getBeijingDayRange, buildSleepAwareOrClause, splitDurationByBeijingDay } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
 
 export async function GET(request: NextRequest) {
@@ -74,16 +74,35 @@ export async function GET(request: NextRequest) {
       where: {
         babyId,
         createdBy: session.user.id,
-        recordedAt: {
-          gte: dayStart,
-          lte: dayEnd
-        }
-      }
+        OR: buildSleepAwareOrClause(dayStart, dayEnd),
+      },
+      orderBy: { recordedAt: 'desc' },
     })
 
     const breastRecords = feedingRecords.filter(r => r.type === 'BREAST_MILK')
     const breastBottleRecords = feedingRecords.filter(r => r.type === 'BREAST_MILK_BOTTLE')
     const formulaRecords = feedingRecords.filter(r => r.type === 'FORMULA')
+    const solidFoodRecords = feedingRecords.filter(r => r.type === 'SOLID_FOOD')
+    const dayScopedHealth = healthRecords.filter(r => {
+      const t = r.recordedAt.getTime()
+      return t >= dayStart.getTime() && t <= dayEnd.getTime()
+    })
+    let sleepDurationMinutes = 0
+    let sleepCount = 0
+    for (const record of healthRecords) {
+      if (record.type === 'SLEEP' && record.sleepStartTime && record.sleepEndTime) {
+        splitDurationByBeijingDay(
+          record.sleepStartTime.getTime(),
+          record.sleepEndTime.getTime(),
+          (day, mins) => {
+            if (day === dateStr) {
+              sleepDurationMinutes += mins
+              sleepCount += 1
+            }
+          },
+        )
+      }
+    }
 
     const dayStats = {
       date: dateStr,
@@ -102,9 +121,16 @@ export async function GET(request: NextRequest) {
         (sum, r) => sum + (r.formulaAmount || 0),
         0
       ),
-      adGiven: healthRecords.some(r => r.type === 'AD_VITAMIN' && r.adGiven),
-      weight: healthRecords.find(r => r.type === 'WEIGHT')?.weight,
-      temperature: healthRecords.find(r => r.type === 'TEMPERATURE')?.temperature
+      solidFoodCount: solidFoodRecords.length,
+      adGiven: dayScopedHealth.some(r => r.type === 'AD_VITAMIN' && r.adGiven),
+      vitaminDGiven: dayScopedHealth.some(r => r.type === 'AD_VITAMIN' && r.vitaminDGiven),
+      peeCount: dayScopedHealth.filter(r => r.type === 'DIAPER' && (r.diaperType === 'PEE' || r.diaperType === 'BOTH')).length,
+      poopCount: dayScopedHealth.filter(r => r.type === 'DIAPER' && (r.diaperType === 'POOP' || r.diaperType === 'BOTH')).length,
+      sleepDurationMinutes,
+      sleepCount,
+      weight: dayScopedHealth.find(r => r.type === 'WEIGHT' && typeof r.weight === 'number')?.weight,
+      height: dayScopedHealth.find(r => r.type === 'HEIGHT' && typeof r.height === 'number')?.height,
+      temperature: dayScopedHealth.find(r => r.type === 'TEMPERATURE' && typeof r.temperature === 'number')?.temperature
     }
 
     return NextResponse.json(dayStats, { headers: noStoreHeaders })

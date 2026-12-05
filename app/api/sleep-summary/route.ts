@@ -68,6 +68,7 @@ export async function GET(request: NextRequest) {
         OR: [
           { recordedAt: { gte: start, lte: end } },
           { sleepStartTime: { gte: start, lte: end } },
+          { sleepStartTime: { lte: end }, sleepEndTime: { gt: start } },
         ],
       },
       orderBy: { sleepStartTime: 'asc' },

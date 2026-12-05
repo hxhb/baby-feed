@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const code = await createInviteCode(check.session.user.id)
-    const baseUrl = process.env.NEXTAUTH_URL || 'http://localhost:3000'
+    const baseUrl = (process.env.NEXTAUTH_URL || 'http://localhost:3000').replace(/\/+$/, '')
     const url = `${baseUrl}/register?code=${code}`
     return NextResponse.json({ code, url }, { status: 201 })
   } catch (error) {
