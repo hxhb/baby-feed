@@ -19,7 +19,7 @@ const geistMono = localFont({
 });
 
 export const viewport: Viewport = {
-  themeColor: "#3b82f6",
+  themeColor: "#fffbf5",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -31,9 +31,10 @@ export const metadata: Metadata = {
   manifest: "/manifest.json",
   icons: {
     icon: [
-      { url: "/icon.svg?v=8", type: "image/svg+xml" },
+      { url: "/icon.svg?v=9", type: "image/svg+xml" },
+      { url: "/favicon.ico?v=9", sizes: "any" },
     ],
-    apple: "/icons/icon-192x192.png?v=8",
+    apple: "/apple-icon.png?v=9",
   },
   appleWebApp: {
     capable: true,

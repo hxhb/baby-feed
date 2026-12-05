@@ -4,63 +4,63 @@
   "description": "记录婴儿喂养、睡眠与成长数据，帮助家庭更科学地了解宝宝的日常状态",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f0f9ff",
-  "theme_color": "#3b82f6",
+  "background_color": "#fffbf5",
+  "theme_color": "#f27457",
   "orientation": "portrait-primary",
   "scope": "/",
   "lang": "zh-CN",
   "categories": ["health", "lifestyle"],
   "icons": [
     {
-      "src": "/icons/icon-72x72.png?v=8",
+      "src": "/icons/icon-72x72.png?v=9",
       "sizes": "72x72",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-96x96.png?v=8",
+      "src": "/icons/icon-96x96.png?v=9",
       "sizes": "96x96",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-128x128.png?v=8",
+      "src": "/icons/icon-128x128.png?v=9",
       "sizes": "128x128",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-144x144.png?v=8",
+      "src": "/icons/icon-144x144.png?v=9",
       "sizes": "144x144",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-152x152.png?v=8",
+      "src": "/icons/icon-152x152.png?v=9",
       "sizes": "152x152",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-192x192.png?v=8",
+      "src": "/icons/icon-192x192.png?v=9",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-384x384.png?v=8",
+      "src": "/icons/icon-384x384.png?v=9",
       "sizes": "384x384",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-512x512.png?v=8",
+      "src": "/icons/icon-512x512.png?v=9",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-maskable.png?v=8",
+      "src": "/icons/icon-maskable.png?v=9",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
