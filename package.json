@@ -1,12 +1,14 @@
 {
   "name": "baby-feed",
-  "version": "0.22.0",
+  "version": "0.25.0",
   "private": true,
   "scripts": {
     "dev": "prisma db push && next dev",
     "build": "prisma generate && next build",
     "start": "next start",
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/*.test.mjs",
+    "test:rss": "node scripts/verify-rss.mjs",
+    "test:rss:browser": "node scripts/verify-rss.mjs --browser",
     "lint": "next lint",
     "postinstall": "prisma generate"
   },

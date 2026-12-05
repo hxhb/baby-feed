@@ -24,6 +24,7 @@ import {
   UserCog,
   MoreVertical,
   Webhook,
+  Rss,
   Bell,
   LayoutGrid,
   Loader2,
@@ -473,6 +474,17 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
             <div className="flex items-center space-x-3">
               <LayoutGrid size={18} className="text-slate-400 group-hover:text-emerald-500 transition" />
               <span className="text-slate-700">快捷记录管理</span>
+            </div>
+            <span className="text-slate-400 text-sm">›</span>
+          </button>
+
+          <button
+            onClick={() => router.push('/settings/rss')}
+            className="mobile-touch-target w-full flex items-center justify-between rounded-xl px-2 py-3 text-left transition group hover:bg-gray-50"
+          >
+            <div className="flex items-center space-x-3">
+              <Rss size={18} className="text-slate-400 group-hover:text-orange-500 transition" />
+              <span className="text-slate-700">宝宝日报 RSS</span>
             </div>
             <span className="text-slate-400 text-sm">›</span>
           </button>

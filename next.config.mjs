@@ -119,6 +119,16 @@ const nextConfig = {
           },
         ],
       },
+      {
+        // Keep private RSS URLs out of referrers; this rule must follow global headers.
+        source: '/api/rss/feeding/:id',
+        headers: [
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'Cache-Control', value: 'private, no-store, max-age=0' },
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
+          { key: 'Vary', value: 'Accept, Origin' },
+        ],
+      },
     ];
   },
   experimental: {

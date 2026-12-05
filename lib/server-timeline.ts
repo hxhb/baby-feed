@@ -2,8 +2,10 @@ import { prisma } from '@/lib/prisma'
 import { getPreloadedBabies, type PreloadedBaby } from '@/lib/server-babies'
 import { getServerSession } from '@/lib/server-auth'
 import { getBeijingToday } from '@/lib/time'
-import { getBeijingDateStr, getBeijingDayRange, buildSleepAwareOrClause } from '@/lib/api-helpers'
+import { getBeijingDateStr, getBeijingDayRange, buildSleepAwareOrClause, splitDurationByBeijingDay } from '@/lib/api-helpers'
 import type { PrimaryToothCode } from '@/lib/tooth-eruptions'
+import { selectTimelineLocation, type TimelineLocation } from '@/lib/timeline-location'
+import { notFound } from 'next/navigation'
 
 export interface PreloadedTimelineBaby {
   id: string
@@ -62,6 +64,7 @@ export interface PreloadedTimelinePageData {
   initialBabies: PreloadedBaby[]
   initialSelectedBabyId: string | null
   initialDate: string
+  initialDatePinned?: boolean
   initialRecords: PreloadedTimelineRecord[]
   initialValidDates: string[]
 }
@@ -87,6 +90,7 @@ export async function getTimelineValidDates(userId: string, babyId: string): Pro
         recordedAt: true,
         type: true,
         sleepStartTime: true,
+        sleepEndTime: true,
       },
       orderBy: { recordedAt: 'desc' },
     }),
@@ -103,6 +107,7 @@ export async function getTimelineValidDates(userId: string, babyId: string): Pro
     // For cross-midnight sleep records, also mark the sleep start date as valid
     if (record.type === 'SLEEP' && record.sleepStartTime) {
       validDates.add(getBeijingDateStr(record.sleepStartTime))
+      if (record.sleepEndTime) splitDurationByBeijingDay(record.sleepStartTime.getTime(), record.sleepEndTime.getTime(), date => validDates.add(date))
     }
   })
 
@@ -210,9 +215,10 @@ async function getPreloadedTimelineRecords(userId: string, babyId: string, dateS
   })
 }
 
-export async function getPreloadedTimelinePageData(): Promise<PreloadedTimelinePageData> {
+export async function getPreloadedTimelinePageData(location: TimelineLocation = {}): Promise<PreloadedTimelinePageData> {
   const session = await getServerSession()
-  const initialDate = getBeijingToday()
+  const today = getBeijingToday()
+  let initialDate = today
 
   if (!session?.user?.id) {
     return {
@@ -225,7 +231,11 @@ export async function getPreloadedTimelinePageData(): Promise<PreloadedTimelineP
   }
 
   const babiesResult = await getPreloadedBabies()
-  const initialSelectedBabyId = babiesResult.activeBabyId || babiesResult.babies[0]?.id || null
+  const selected = selectTimelineLocation(location, babiesResult.babies, babiesResult.activeBabyId, today)
+  // A dated article must never silently open another baby when the account has no access.
+  if (location.babyId !== undefined && location.babyId !== selected.babyId) notFound()
+  const initialSelectedBabyId = selected.babyId
+  initialDate = selected.date
 
   if (!initialSelectedBabyId) {
     return {
@@ -246,6 +256,7 @@ export async function getPreloadedTimelinePageData(): Promise<PreloadedTimelineP
     initialBabies: babiesResult.babies,
     initialSelectedBabyId,
     initialDate,
+    initialDatePinned: selected.explicitDate,
     initialRecords,
     initialValidDates,
   }

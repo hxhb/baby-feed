@@ -48,6 +48,8 @@ const rateLimitConfig: Record<string, RateLimitRule> = {
   'stats-day-query':        { limit: 120, windowMs: 60 * 1000 },
   'sleep-summary':          { limit: 120, windowMs: 60 * 1000 },
   'timeline-valid-dates':   { limit: 180, windowMs: 60 * 1000 },
+  'rss-read':               { limit: 120, windowMs: 60 * 1000 },
+  'rss-management':         { limit: 60,  windowMs: 60 * 1000 },
 
   // ============ 用户操作 ============
   'user-profile-read':      { limit: 60,  windowMs: 60 * 1000 },

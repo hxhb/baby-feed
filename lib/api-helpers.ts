@@ -56,6 +56,7 @@ export function buildSleepAwareOrClause(start: Date, end: Date) {
   return [
     { recordedAt: { gte: start, lte: end } },
     { type: 'SLEEP', sleepStartTime: { gte: start, lte: end } },
+    { type: 'SLEEP', sleepStartTime: { lte: end }, sleepEndTime: { gt: start } },
   ]
 }
 

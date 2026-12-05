@@ -71,20 +71,21 @@ RUN rm -rf node_modules/@img \
 # 而 standalone 的 nft 文件跟踪器无法追踪动态 require 和平台特定的可选依赖。
 # 我们需要手动复制完整的依赖链。
 
-# 1) libsql 原生绑定（@libsql/linux-x64-musl 通过动态 require 加载）
+# 1) libsql 原生绑定（按目标平台动态加载 linux-x64-musl / linux-arm64-musl）
 COPY --from=builder /app/node_modules/libsql ./node_modules/libsql
 COPY --from=builder /app/node_modules/@libsql ./node_modules/@libsql
 COPY --from=builder /app/node_modules/@neon-rs ./node_modules/@neon-rs
 COPY --from=builder /app/node_modules/detect-libc ./node_modules/detect-libc
 
-# 清理 @libsql 中非 Alpine 平台的二进制文件（仅保留 linux-x64-musl）
-# Alpine 使用 musl libc，其他平台的 .node 文件完全不需要（节省 ~9MB）
-RUN rm -rf node_modules/@libsql/linux-x64-gnu \
-           node_modules/@libsql/win32-x64-msvc \
-           node_modules/@libsql/darwin-arm64 \
-           node_modules/@libsql/darwin-x64 \
-           node_modules/@libsql/linux-arm64-gnu \
-           node_modules/@libsql/linux-arm64-musl
+# 保留当前目标架构的 Alpine 原生库，避免 arm64 镜像误删自身依赖。
+RUN libsql_target="linux-$(node -p 'process.arch')-musl" && \
+    test -d "node_modules/@libsql/$libsql_target" && \
+    for libsql_package in node_modules/@libsql/*; do \
+      case "${libsql_package##*/}" in \
+        linux-*|darwin-*|win32-*) \
+          if [ "${libsql_package##*/}" != "$libsql_target" ]; then rm -rf "$libsql_package"; fi ;; \
+      esac; \
+    done
 
 # 2) @prisma/adapter-libsql 及其传递依赖
 COPY --from=builder /app/node_modules/@prisma/adapter-libsql ./node_modules/@prisma/adapter-libsql
@@ -100,6 +101,9 @@ COPY --from=builder /app/node_modules/js-base64 ./node_modules/js-base64
 COPY --from=builder /app/node_modules/promise-limit ./node_modules/promise-limit
 COPY --from=builder /app/node_modules/cross-fetch ./node_modules/cross-fetch
 COPY --from=builder /app/node_modules/node-fetch ./node_modules/node-fetch
+
+# 在目标平台实际加载数据库驱动，构建时发现原生库或依赖缺失。
+RUN node -e "const db = require('@libsql/client').createClient({url:'file::memory:'}); db.execute('SELECT 1').then(() => db.close()).catch(error => { console.error(error); process.exit(1); })"
 
 # 4) bcryptjs（纯 JS 实现，但确保 standalone 能追踪到）
 COPY --from=builder /app/node_modules/bcryptjs ./node_modules/bcryptjs

@@ -39,6 +39,11 @@ export default withAuth(
           return true
         }
 
+        // RSS 阅读器没有登录 Cookie；此精确路径始终在处理器中验证专用订阅密钥。
+        if (/^\/api\/rss\/feeding\/[a-zA-Z0-9_-]+$/.test(pathname)) {
+          return true
+        }
+
         // Cron 路由使用自己的 CRON_SECRET 认证，绕过 NextAuth
         // 精确匹配已知路径，避免未来新增 /api/cron/* 路由被意外放行
         if (pathname === '/api/cron/webhook-runner') {

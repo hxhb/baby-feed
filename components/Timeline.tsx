@@ -3,10 +3,8 @@
 import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react'
 import TimelineEditRecordModal from '@/components/TimelineEditRecordModal'
 import RecordActionMenu from '@/components/RecordActionMenu'
-import { format, isToday, isYesterday } from 'date-fns'
-import { zhCN } from 'date-fns/locale'
 import { formatBeijingTime, getBeijingHour } from '@/lib/time'
-import { splitDurationByBeijingDay } from '@/lib/api-helpers'
+import { getBeijingDateStr, splitDurationByBeijingDay } from '@/lib/api-helpers'
 import { dedupeRequest, invalidateRequestCache } from '@/lib/client-request-cache'
 import type { PreloadedTimelineRecord } from '@/lib/server-timeline'
 import type { PrimaryToothCode } from '@/lib/tooth-eruptions'
@@ -74,6 +72,7 @@ interface Props {
   initialBabies?: Baby[]
   initialSelectedBabyId?: string | null
   initialDate?: string
+  preserveInitialDate?: boolean
   initialRecords?: PreloadedTimelineRecord[]
   initialValidDates?: string[]
 }
@@ -283,6 +282,7 @@ export default function TimelineComponent({
   initialBabies = [],
   initialSelectedBabyId = null,
   initialDate,
+  preserveInitialDate = false,
   initialRecords = [],
   initialValidDates = [],
 }: Props) {
@@ -311,7 +311,7 @@ export default function TimelineComponent({
     }
     return false
   })
-  const currentDateStr = format(currentDate, 'yyyy-MM-dd')
+  const currentDateStr = getBeijingDateStr(currentDate)
   const hasInitialRecords = !freshFetch && !!initialDate && selectedBabyId === initialSelectedBabyId && currentDateStr === initialDate
   const hasInitialValidDates = !freshFetch && selectedBabyId === initialSelectedBabyId
 
@@ -477,8 +477,9 @@ export default function TimelineComponent({
 
   useEffect(() => {
     if (!selectedBabyId || isFetchingRecords) return
+    if (preserveInitialDate && selectedBabyId === initialSelectedBabyId && currentDateStr === initialDate) return
     void syncDateToNearestValid(selectedBabyId)
-  }, [currentDateStr, isFetchingRecords, selectedBabyId, syncDateToNearestValid, validDates])
+  }, [currentDateStr, initialDate, initialSelectedBabyId, isFetchingRecords, preserveInitialDate, selectedBabyId, syncDateToNearestValid, validDates])
 
   useEffect(() => {
     if (!isCalendarOpen) {
@@ -639,9 +640,10 @@ export default function TimelineComponent({
   }, [])
 
   const formatDateLabel = (date: Date) => {
-    if (isToday(date)) return '今天'
-    if (isYesterday(date)) return '昨天'
-    return format(date, 'M月d日 EEEE', { locale: zhCN })
+    const value = getBeijingDateStr(date)
+    if (value === getBeijingDateStr(new Date())) return '今天'
+    if (value === getBeijingDateStr(new Date(Date.now() - 86400000))) return '昨天'
+    return new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: 'long', day: 'numeric', weekday: 'long' }).format(date)
   }
 
   const groupedRecords = useMemo(() => {
@@ -806,7 +808,7 @@ export default function TimelineComponent({
                 aria-expanded={isCalendarOpen}
                 aria-haspopup="dialog"
               >
-                {format(currentDate, 'yyyy年MM月dd日')}
+                {currentDateStr.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$1年$2月$3日')}
               </button>
               <input
                 ref={calendarInputRef}

@@ -1,37 +1,59 @@
-# 依赖目录（在容器内重新安装）
+# Dependencies and generated output are rebuilt for the target platform
 node_modules
-
-# 构建产物
 .next
 out
+build
+dist
+coverage
+playwright-report
+test-results
+app/generated
+next-env.d.ts
+*.tsbuildinfo
 
-# 版本控制
+# Version control, editor and local agent configuration
 .git
 .gitignore
-
-# IDE 与编辑器
 .vscode
 .idea
+.agents
+.claude
+.codebuddy
+CLAUDE.md
 *.swp
 *.swo
+.DS_Store
 
-# 环境文件
+# Local settings, credentials and database files
 .env
-.env.local
-.env.*.local
-
-# 本地数据
-data/
+.env.*
+!**/.env.example
+*.pem
+cookies.txt
+data
+docker-data
 *.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
 
-# 调试与日志
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
+# Logs, backups, temporary files and Docker exports
+*.log
+*.bak
+*.tmp
+*.temp
+*~
+__pycache__
+*.py[cod]
+.pytest_cache
+.venv
+artifacts
+*.docker.tar
+*.oci.tar
 
-# 文档
+# Documentation is not needed at runtime
+docs
 README.md
 LICENSE
-
-# CodeBuddy
-.codebuddy

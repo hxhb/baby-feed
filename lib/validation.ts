@@ -6,6 +6,7 @@
 import { FEEDING_TYPES, type FeedingType } from '@/lib/feeding-records'
 import { HEALTH_TYPES, type HealthType } from '@/lib/health-records'
 import { getPrimaryToothCodesValidationError } from '@/lib/tooth-eruptions'
+import { validateRequestOrigin } from '@/lib/request-origin'
 
 export { FEEDING_TYPES, HEALTH_TYPES }
 export type { FeedingType, HealthType }
@@ -478,49 +479,14 @@ function isApiKeyRequest(request: Request): boolean {
   return !!authHeader && /^Bearer\s+bfk_[a-f0-9]{64}$/i.test(authHeader)
 }
 
-// 从环境变量构建可信来源集合（启动时确定，不依赖请求头）
-// 这避免了攻击者伪造 x-forwarded-proto / x-forwarded-host 绕过 CSRF 检查
-const trustedOrigins: Set<string> = (() => {
-  const origins = new Set<string>()
-  const nextAuthUrl = process.env.NEXTAUTH_URL
-  if (nextAuthUrl) {
-    try { origins.add(new URL(nextAuthUrl).origin) } catch { /* 忽略无效 URL */ }
-  }
-  const corsOrigin = process.env.CORS_ALLOWED_ORIGIN
-  if (corsOrigin) {
-    try { origins.add(new URL(corsOrigin).origin) } catch { /* 忽略无效 URL */ }
-  }
-  if (origins.size === 0) {
-    origins.add('http://localhost:3000')
-  }
-  return origins
-})()
-
+// Read server-side deployment settings at runtime. Copying the database does not change these.
 export function validateSameOrigin(request: Request): ValidationResult {
-  if (isApiKeyRequest(request)) {
-    return { valid: true }
-  }
-
-  const origin = request.headers.get('origin')
-  if (origin) {
-    return trustedOrigins.has(origin)
-      ? { valid: true }
-      : { valid: false, error: '非法请求来源' }
-  }
-
-  const referer = request.headers.get('referer')
-  if (referer) {
-    try {
-      const refererUrl = new URL(referer)
-      return trustedOrigins.has(refererUrl.origin)
-        ? { valid: true }
-        : { valid: false, error: '非法请求来源' }
-    } catch {
-      return { valid: false, error: '非法请求来源' }
-    }
-  }
-
-  return { valid: false, error: '缺少合法的请求来源' }
+  if (isApiKeyRequest(request)) return { valid: true }
+  return validateRequestOrigin(request, {
+    nextAuthUrl: process.env.NEXTAUTH_URL,
+    corsAllowedOrigin: process.env.CORS_ALLOWED_ORIGIN,
+    trustedOrigins: process.env.TRUSTED_ORIGINS,
+  })
 }
 
 export function validateUrl(value: unknown, fieldName: string = 'URL'): ValidationResult {

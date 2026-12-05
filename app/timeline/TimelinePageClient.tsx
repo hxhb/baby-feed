@@ -9,6 +9,7 @@ interface Props {
   initialBabies: PreloadedBaby[]
   initialSelectedBabyId: string | null
   initialDate: string
+  preserveInitialDate?: boolean
   initialRecords: PreloadedTimelineRecord[]
   initialValidDates: string[]
 }
@@ -17,6 +18,7 @@ export default function TimelinePageClient({
   initialBabies,
   initialSelectedBabyId,
   initialDate,
+  preserveInitialDate,
   initialRecords,
   initialValidDates,
 }: Props) {
@@ -29,6 +31,7 @@ export default function TimelinePageClient({
       initialBabies={initialBabies}
       initialSelectedBabyId={initialSelectedBabyId}
       initialDate={initialDate}
+      preserveInitialDate={preserveInitialDate}
       initialRecords={initialRecords}
       initialValidDates={initialValidDates}
     />

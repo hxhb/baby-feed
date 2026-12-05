@@ -28,6 +28,7 @@ model User {
   reminderExecutions  ReminderExecution[]
   reminderSettings    String?
   quickRecordSettings String?
+  rssSubscriptions    RssSubscription[]
 }
 
 model SiteSettings {
@@ -51,22 +52,42 @@ model ApiKey {
 }
 
 model Baby {
-  id             String          @id @default(cuid())
-  name           String
-  birthDate      DateTime
-  gender         String
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
-  createdBy      String
-  user           User            @relation(fields: [createdBy], references: [id], onDelete: Cascade)
-  feedingRecords FeedingRecord[]
-  healthRecords  HealthRecord[]
-  toothEruptions ToothEruption[]
-  memos          Memo[]
-  reminderRules  ReminderRule[]
+  id               String            @id @default(cuid())
+  name             String
+  birthDate        DateTime
+  gender           String
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  createdBy        String
+  user             User              @relation(fields: [createdBy], references: [id], onDelete: Cascade)
+  feedingRecords   FeedingRecord[]
+  healthRecords    HealthRecord[]
+  toothEruptions   ToothEruption[]
+  memos            Memo[]
+  reminderRules    ReminderRule[]
+  rssSubscriptions RssSubscription[]
 
   @@unique([id, createdBy])
   @@index([createdBy])
+}
+
+model RssSubscription {
+  id           String   @id @default(cuid())
+  userId       String
+  babyId       String
+  name         String
+  tokenHash    String   @unique
+  active       Boolean  @default(true)
+  feedDays     Int      @default(14)
+  compareDays  Int      @default(7)
+  includeToday Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  baby         Baby     @relation(fields: [babyId, userId], references: [id, createdBy], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([babyId])
 }
 
 model FeedingRecord {

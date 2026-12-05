@@ -1,71 +1,71 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
-
-# dependencies
-/node_modules
-/.pnp
+# Dependencies
+/node_modules/
+/.pnp/
 .pnp.js
 .yarn/install-state.gz
 
-# testing
-/coverage
-
-# next.js
+# Next.js, TypeScript and test output
 /.next/
 /out/
-
-# production
-/build
-
-# misc
-.DS_Store
-*.pem
-Thumbs.db
-
-# debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-*.log
-
-# local env files
-.env
-.env*.local
-
-# vercel
-.vercel
-
-# typescript
+/build/
+/dist/
+/coverage/
+/playwright-report/
+/test-results/
 *.tsbuildinfo
 next-env.d.ts
 
-# prisma
-/app/generated/prisma
+# Generated Prisma client and local databases
+/app/generated/prisma/
+/data/
+/docker-data/
 *.db
 *.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
 
-# docker
-docker-data
+# Local Docker exports and other generated artifacts
+/artifacts/
+*.docker.tar
+*.oci.tar
 
-# IDE
+# Environment files and local credentials
+.env
+.env.*
+!.env.example
+!**/.env.example
+*.pem
+cookies.txt
+
+# Logs, backups and temporary files
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.bak
+*.tmp
+*.temp
+*~
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+nul
+
+# Editors, OS files and local agent configuration
+/.vercel/
 .idea/
 .vscode/
 *.swp
 *.swo
-
-# OS
 .DS_Store
 Thumbs.db
 Desktop.ini
-
-# Temporary files
-*.tmp
-*.temp
-nul
-cookies.txt
-
-
 .codebuddy/
-
 .claude/settings.local.json
 CLAUDE.md
-!.claude/skills/*

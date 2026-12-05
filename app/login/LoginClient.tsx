@@ -5,12 +5,14 @@ import { signIn } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
+import { safeLoginReturnPath } from '@/lib/timeline-location'
 
 type LoginClientProps = {
   allowRegistration: boolean
+  callbackUrl?: string
 }
 
-export default function LoginClient({ allowRegistration }: LoginClientProps) {
+export default function LoginClient({ allowRegistration, callbackUrl }: LoginClientProps) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -53,11 +55,12 @@ export default function LoginClient({ allowRegistration }: LoginClientProps) {
     setLoading(true)
 
     try {
+      const returnPath = safeLoginReturnPath(callbackUrl, window.location.origin)
       const result = await signIn('credentials', {
         email,
         password,
         redirect: false,
-        callbackUrl: '/',
+        callbackUrl: returnPath,
       })
 
       if (result?.error) {
@@ -67,7 +70,7 @@ export default function LoginClient({ allowRegistration }: LoginClientProps) {
           setError(`登录失败: ${result.error}`)
         }
       } else if (result?.ok) {
-        router.push('/')
+        router.push(returnPath)
         router.refresh()
       } else {
         setError('登录异常，请重试')
