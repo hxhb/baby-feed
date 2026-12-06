@@ -1,5 +1,6 @@
 'use client'
 
+import QuickPillGroup from '@/components/QuickPillGroup'
 import { type BreastMode, type FeedingFieldValues, type FeedingType, getQuickFeedingAmounts } from '@/lib/feeding-records'
 
 interface FeedingFieldSetters {
@@ -23,6 +24,19 @@ interface Props {
 
 const QUICK_BREAST_DURATIONS = [5, 10, 15, 20]
 
+const breastDurationOptions = QUICK_BREAST_DURATIONS.map(min => ({
+  label: String(min),
+  value: String(min),
+  ariaLabel: `${min} 分钟`,
+}))
+
+const toAmountOptions = (amounts: number[]) =>
+  amounts.map(amount => ({
+    label: `${amount}ml`,
+    value: String(amount),
+    ariaLabel: `${amount} 毫升`,
+  }))
+
 export default function FeedingRecordFields({
   type,
   breastMode,
@@ -33,6 +47,8 @@ export default function FeedingRecordFields({
   const cardClassName = mode === 'create' ? 'rounded-2xl bg-orange-50/40 border border-orange-100/70 p-3' : ''
   const quickAmounts = getQuickFeedingAmounts(type)
   const canSwitchBreastMode = mode !== 'edit'
+  const fieldClassName =
+    'w-full rounded-xl border border-orange-200/80 bg-white px-3 py-2.5 text-sm text-stone-900 outline-none transition placeholder:text-stone-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100'
 
   const applyQuickAmount = (value: number) => {
     const formatted = String(value)
@@ -50,7 +66,7 @@ export default function FeedingRecordFields({
     return (
       <div className="space-y-3">
         {canSwitchBreastMode && (
-          <div className="flex gap-1.5 rounded-2xl bg-orange-50/70 border border-orange-100/70 p-1">
+          <div className="flex gap-1.5 rounded-2xl border border-orange-100/70 bg-orange-50/70 p-1">
             <button
               type="button"
               onClick={() => {
@@ -85,62 +101,44 @@ export default function FeedingRecordFields({
         {breastMode === 'direct' ? (
           <div className="grid grid-cols-2 gap-2.5">
             <div className={cardClassName}>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700">
-                左侧（分钟）
+              <label className="mb-1.5 block text-xs font-medium text-stone-500">
+                左侧 · 分钟
               </label>
-              <div className="mb-2 flex flex-wrap gap-1">
-                {QUICK_BREAST_DURATIONS.map(min => (
-                  <button
-                    key={`left-${min}`}
-                    type="button"
-                    onClick={() => setters.setLeftBreastDuration(String(min))}
-                    className={`rounded-full px-2 py-1 text-[11px] font-medium transition ${
-                      values.leftBreastDuration === String(min)
-                        ? 'bg-pink-500 text-white'
-                        : 'bg-white text-stone-600 border border-orange-100 hover:bg-pink-50 hover:text-pink-700'
-                    }`}
-                  >
-                    {min}分
-                  </button>
-                ))}
-              </div>
+              <QuickPillGroup
+                label="左侧亲喂时长快捷选择"
+                options={breastDurationOptions}
+                activeValue={values.leftBreastDuration}
+                onSelect={setters.setLeftBreastDuration}
+                className="mb-2"
+              />
               <input
                 type="number"
                 inputMode="numeric"
                 value={values.leftBreastDuration}
                 onChange={(e) => setters.setLeftBreastDuration(e.target.value)}
                 min="0"
-                className="w-full rounded-xl border border-orange-200/80 px-3 py-2.5 text-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                className={fieldClassName}
                 placeholder="10"
               />
             </div>
             <div className={cardClassName}>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700">
-                右侧（分钟）
+              <label className="mb-1.5 block text-xs font-medium text-stone-500">
+                右侧 · 分钟
               </label>
-              <div className="mb-2 flex flex-wrap gap-1">
-                {QUICK_BREAST_DURATIONS.map(min => (
-                  <button
-                    key={`right-${min}`}
-                    type="button"
-                    onClick={() => setters.setRightBreastDuration(String(min))}
-                    className={`rounded-full px-2 py-1 text-[11px] font-medium transition ${
-                      values.rightBreastDuration === String(min)
-                        ? 'bg-pink-500 text-white'
-                        : 'bg-white text-stone-600 border border-orange-100 hover:bg-pink-50 hover:text-pink-700'
-                    }`}
-                  >
-                    {min}分
-                  </button>
-                ))}
-              </div>
+              <QuickPillGroup
+                label="右侧亲喂时长快捷选择"
+                options={breastDurationOptions}
+                activeValue={values.rightBreastDuration}
+                onSelect={setters.setRightBreastDuration}
+                className="mb-2"
+              />
               <input
                 type="number"
                 inputMode="numeric"
                 value={values.rightBreastDuration}
                 onChange={(e) => setters.setRightBreastDuration(e.target.value)}
                 min="0"
-                className="w-full rounded-xl border border-orange-200/80 px-3 py-2.5 text-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                className={fieldClassName}
                 placeholder="10"
               />
             </div>
@@ -148,25 +146,20 @@ export default function FeedingRecordFields({
         ) : (
           <div className={cardClassName}>
             <div className="mb-2 flex items-center justify-between gap-2">
-              <label className="text-sm font-medium text-gray-700">
+              <label className="text-sm font-medium text-stone-700">
                 母乳量（毫升）
               </label>
-              <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-gray-500">
+              <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-stone-500">
                 快捷填入
               </span>
             </div>
-            <div className="mb-2 flex flex-wrap gap-1.5">
-              {quickAmounts.map(value => (
-                <button
-                  key={`breast-milk-${value}`}
-                  type="button"
-                  onClick={() => applyQuickAmount(value)}
-                  className="mobile-touch-target rounded-full bg-white px-2.5 py-1.5 text-[11px] font-medium text-gray-600 transition hover:bg-gray-100 hover:text-gray-900"
-                >
-                  {value}ml
-                </button>
-              ))}
-            </div>
+            <QuickPillGroup
+              label="母乳量快捷选择"
+              options={toAmountOptions(quickAmounts)}
+              activeValue={values.breastMilkAmount}
+              onSelect={value => applyQuickAmount(Number(value))}
+              className="mb-2"
+            />
             <input
               type="number"
               inputMode="decimal"
@@ -174,7 +167,7 @@ export default function FeedingRecordFields({
               onChange={(e) => setters.setBreastMilkAmount(e.target.value)}
               min="0"
               step="5"
-                className="w-full rounded-xl border border-orange-200/80 px-3 py-2.5 text-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+              className={fieldClassName}
               placeholder="例如：60"
             />
           </div>
@@ -186,27 +179,27 @@ export default function FeedingRecordFields({
   if (type === 'SOLID_FOOD') {
     return (
       <div className={mode === 'create' ? 'grid gap-2.5 sm:grid-cols-2' : 'space-y-3'}>
-        <div className={mode === 'create' ? 'rounded-2xl bg-gray-50/70 p-3' : ''}>
-          <label className="mb-1.5 block text-sm font-medium text-gray-700">
+        <div className={mode === 'create' ? 'rounded-2xl bg-stone-50/70 p-3' : ''}>
+          <label className="mb-1.5 block text-sm font-medium text-stone-700">
             辅食名称
           </label>
           <input
             type="text"
             value={values.solidFoodName}
             onChange={(e) => setters.setSolidFoodName(e.target.value)}
-            className="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-blue-500"
+            className={`w-full rounded-xl border border-stone-200/80 px-3 py-2.5 text-sm text-stone-900 outline-none transition placeholder:text-stone-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100`}
             placeholder="例如：米粉、南瓜泥、蛋黄"
           />
         </div>
-        <div className={mode === 'create' ? 'rounded-2xl bg-gray-50/70 p-3' : ''}>
-          <label className="mb-1.5 block text-sm font-medium text-gray-700">
+        <div className={mode === 'create' ? 'rounded-2xl bg-stone-50/70 p-3' : ''}>
+          <label className="mb-1.5 block text-sm font-medium text-stone-700">
             辅食量（可选）
           </label>
           <input
             type="text"
             value={values.solidFoodAmount}
             onChange={(e) => setters.setSolidFoodAmount(e.target.value)}
-            className="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-blue-500"
+            className={`w-full rounded-xl border border-stone-200/80 px-3 py-2.5 text-sm text-stone-900 outline-none transition placeholder:text-stone-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100`}
             placeholder="例如：半碗、30g"
           />
         </div>
@@ -217,25 +210,20 @@ export default function FeedingRecordFields({
   return (
     <div className={cardClassName}>
       <div className="mb-2 flex items-center justify-between gap-2">
-        <label className="text-sm font-medium text-gray-700">
+        <label className="text-sm font-medium text-stone-700">
           奶粉量（毫升）
         </label>
-        <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-gray-500">
+        <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-stone-500">
           快捷填入
         </span>
       </div>
-      <div className="mb-2 flex flex-wrap gap-1.5">
-        {quickAmounts.map(value => (
-          <button
-            key={`formula-${value}`}
-            type="button"
-            onClick={() => applyQuickAmount(value)}
-            className="mobile-touch-target rounded-full bg-white px-2.5 py-1.5 text-[11px] font-medium text-gray-600 transition hover:bg-gray-100 hover:text-gray-900"
-          >
-            {value}ml
-          </button>
-        ))}
-      </div>
+      <QuickPillGroup
+        label="奶粉量快捷选择"
+        options={toAmountOptions(quickAmounts)}
+        activeValue={values.formulaAmount}
+        onSelect={value => applyQuickAmount(Number(value))}
+        className="mb-2"
+      />
       <input
         type="number"
         inputMode="decimal"
@@ -243,7 +231,7 @@ export default function FeedingRecordFields({
         onChange={(e) => setters.setFormulaAmount(e.target.value)}
         min="0"
         step="5"
-        className="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-blue-500"
+        className={fieldClassName}
         placeholder="例如：60"
       />
     </div>
