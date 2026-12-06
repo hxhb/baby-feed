@@ -2,18 +2,86 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ------------------------------------------------------------------
+   Design tokens — 温馨暖色（亮） / 暖夜（暗）
+   组件里的颜色必须走 var(--*)，不要再硬编码十六进制。
+   ------------------------------------------------------------------ */
 :root {
+  color-scheme: light dark;
+
   --background: #fffbf5;
   --foreground: #33261e;
-  color-scheme: light;
+  --foreground-soft: #4d3b2f;
+  --foreground-muted: #7a6659;
+  --foreground-subtle: #94806f;
+
+  --surface: #ffffff;
+  --surface-muted: #fdf6ee;
+  --surface-sunken: #f7ece1;
+  --surface-deep: #f2e4d6;
+  --surface-glass: rgba(255, 255, 255, 0.86);
+
+  --border-soft: #f0e0d2;
+  --border-strong: #e7d8ca;
+
+  --app-glow-1: #fff4e8;
+  --app-glow-2: #fff8f2;
+  --splash-1: #fffbf5;
+  --splash-2: #fff1e6;
+  --splash-3: #ffe8ee;
+  --splash-name: #33261e;
+  --splash-track: #ffe4d6;
+  --splash-thumb: #f27457;
+
+  --brand: #f27457;
+
+  /* 图表专用 token：Recharts 只认具体颜色值，不能直接用 Tailwind 类 */
+  --chart-grid: #f3e8df;
+  --chart-axis: #e7d8ca;
+  --chart-tick: #7a6659;
+  --chart-tooltip-bg: #ffffff;
+  --chart-tooltip-border: #e7d8ca;
+  --chart-mask: #ffffff;
+  --brand-100: #ffe7da;
+  --rose-100: #ffe4e6;
+  --amber-100: #fef3c7;
 }
 
-/* 强制亮色模式，防止系统夜间模式影响 */
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #fffbf5;
-    --foreground: #33261e;
-    color-scheme: light;
+    --background: #1a1512;
+    --foreground: #f5ece4;
+    --foreground-soft: #ddc9ba;
+    --foreground-muted: #c9b7a7;
+    --foreground-subtle: #a89586;
+
+    --surface: #241d18;
+    --surface-muted: #2e251f;
+    --surface-sunken: #2a221c;
+    --surface-deep: #332a23;
+    --surface-glass: rgba(36, 29, 24, 0.86);
+
+    --border-soft: #3d322a;
+    --border-strong: #4b3d33;
+
+    --app-glow-1: #221a15;
+    --app-glow-2: #1d1714;
+    --splash-1: #1a1512;
+    --splash-2: #221a16;
+    --splash-3: #2a1e1c;
+    --splash-name: #f5ece4;
+    --splash-track: #3d322a;
+    --splash-thumb: #f5876b;
+
+    --chart-grid: #3d322a;
+    --chart-axis: #4b3d33;
+    --chart-tick: #c9b7a7;
+    --chart-tooltip-bg: #241d18;
+    --chart-tooltip-border: #4b3d33;
+    --chart-mask: #241d18;
+    --brand-100: #4a2b21;
+    --rose-100: #43262a;
+    --amber-100: #40301b;
   }
 }
 
@@ -26,7 +94,7 @@ body {
   min-height: 100vh;
   min-height: 100dvh;
   color: var(--foreground);
-  background: radial-gradient(circle at top left, #fff4e8 0%, #fffbf5 42%, #fff8f2 100%);
+  background: radial-gradient(circle at top left, var(--app-glow-1) 0%, var(--background) 42%, var(--app-glow-2) 100%);
   background-attachment: fixed;
   font-family: var(--font-geist-sans), "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   -webkit-text-size-adjust: 100%;
@@ -35,13 +103,13 @@ body {
   overscroll-behavior-y: none;
 }
 
-/* 强制所有表单元素使用亮色样式，防止 iOS/Android 夜间模式覆盖 */
+/* 表单元素统一跟随 token，避免系统夜间模式把输入框涂黑或涂白 */
 input,
 select,
 textarea,
 button {
-  color: #111827;
-  background-color: #ffffff;
+  color: var(--foreground);
+  background-color: var(--surface);
 }
 
 input,
@@ -52,39 +120,45 @@ textarea {
 
 input::placeholder,
 textarea::placeholder {
-  color: #9ca3af;
+  color: var(--foreground-subtle);
+  opacity: 1;
 }
 
-/* select 下拉框在移动端夜间模式的修复 */
+/* select 下拉框箭头 / 原生选项跟随主题 */
 select {
-  color: #111827;
-  background-color: #ffffff;
+  color: var(--foreground);
+  background-color: var(--surface);
   -webkit-appearance: none;
   appearance: none;
-  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%23a08d7e' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
   background-position: right 0.75rem center;
   background-repeat: no-repeat;
   background-size: 1.25em 1.25em;
   padding-right: 2.5rem;
 }
 
+@media (prefers-color-scheme: dark) {
+  select {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%23c9b7a7' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
+  }
+}
+
 select option {
-  color: #111827;
-  background-color: #ffffff;
+  color: var(--foreground);
+  background-color: var(--surface);
 }
 
 /* datetime-local / date 输入框 */
 input[type="date"],
 input[type="datetime-local"],
 input[type="time"] {
-  color: #111827;
-  background-color: #ffffff;
+  color: var(--foreground);
+  background-color: var(--surface);
 }
 
-/* iOS Safari 夜间模式修复 */
 input[type="date"]::-webkit-date-and-time-value,
 input[type="datetime-local"]::-webkit-date-and-time-value {
-  color: #111827;
+  color: var(--foreground);
 }
 
 /* 禁用移动端点击高亮 */
@@ -141,7 +215,7 @@ textarea {
 .stats-heatmap-scroll {
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
-  scrollbar-color: #cbd5e1 #f8fafc;
+  scrollbar-color: var(--border-strong) var(--surface-sunken);
   scrollbar-width: thin;
 }
 
@@ -150,17 +224,17 @@ textarea {
 }
 
 .stats-heatmap-scroll::-webkit-scrollbar-track {
-  background: #f8fafc;
+  background: var(--surface-sunken);
   border-radius: 9999px;
 }
 
 .stats-heatmap-scroll::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: var(--border-strong);
   border-radius: 9999px;
 }
 
 .stats-heatmap-scroll::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: var(--foreground-subtle);
 }
 
 .mobile-touch-target {
@@ -188,15 +262,15 @@ textarea {
 }
 
 .gradient-icon {
-  background: linear-gradient(135deg, #fb923c, #f472b6);
+  background: linear-gradient(135deg, #f9a68f, #e0705f);
 }
 
 .gradient-breast {
-  background: linear-gradient(135deg, #f472b6, #ec4899);
+  background: linear-gradient(135deg, #f9a68f, #e0705f);
 }
 
 .gradient-formula {
-  background: linear-gradient(135deg, #60a5fa, #3b82f6);
+  background: linear-gradient(135deg, #cd9a6f, #c08552);
 }
 
 .gradient-ad {
@@ -208,7 +282,7 @@ textarea {
 }
 
 .gradient-sleep {
-  background: linear-gradient(135deg, #a78bfa, #8b5cf6);
+  background: linear-gradient(135deg, #ad8eb9, #8f6f9d);
 }
 
 .gradient-diaper {
@@ -225,7 +299,7 @@ textarea {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  background: linear-gradient(160deg, #fffbf5 0%, #fff1e6 48%, #ffe8ee 100%);
+  background: linear-gradient(160deg, var(--splash-1) 0%, var(--splash-2) 48%, var(--splash-3) 100%);
   transition: opacity 0.3s ease, visibility 0.3s ease;
 }
 
@@ -256,7 +330,7 @@ textarea {
 
 .splash-name {
   margin-top: 18px;
-  color: #33261e;
+  color: var(--splash-name);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
   font-size: 22px;
   font-weight: 700;
@@ -271,7 +345,7 @@ textarea {
   height: 3px;
   overflow: hidden;
   border-radius: 9999px;
-  background: #ffe4d6;
+  background: var(--splash-track);
 }
 
 .splash-progress::after {
@@ -279,7 +353,7 @@ textarea {
   width: 45%;
   height: 100%;
   border-radius: inherit;
-  background: #f27457;
+  background: var(--splash-thumb);
   content: '';
   animation: splash-progress 1.1s ease-in-out infinite;
 }
@@ -315,15 +389,16 @@ textarea {
 .record-composer .composer-fields textarea,
 .record-composer .composer-fields select {
   border-radius: 0.5rem;
-  border-color: #e7d8ca;
-  background: #ffffff;
+  border-color: var(--border-strong);
+  background: var(--surface);
+  color: var(--foreground);
   font-size: 16px;
 }
 
 .record-composer .composer-fields input:not([type="checkbox"]):focus,
 .record-composer .composer-fields textarea:focus,
 .record-composer .composer-fields select:focus {
-  border-color: #f27457;
+  border-color: var(--brand);
   box-shadow: 0 0 0 3px rgba(242, 116, 87, 0.16);
 }
 
@@ -342,7 +417,7 @@ textarea {
 .auth-bg {
   min-height: 100vh;
   min-height: 100dvh;
-  background: linear-gradient(160deg, #fffbf5 0%, #fff1e6 45%, #ffe8ee 100%);
+  background: linear-gradient(160deg, var(--splash-1) 0%, var(--splash-2) 45%, var(--splash-3) 100%);
   background-attachment: scroll;
   background-size: 100% 100%;
 }
@@ -355,3 +430,312 @@ textarea {
 .auth-card-animate {
   animation: auth-fade-in 0.4s ease both;
 }
+
+.dashboard-hero {
+  background: linear-gradient(135deg, var(--surface) 0%, var(--surface-muted) 55%, var(--surface-sunken) 100%);
+}
+
+.baby-avatar {
+  background: linear-gradient(135deg, var(--brand-100) 0%, var(--rose-100) 55%, var(--amber-100) 100%);
+}
+
+/* ------------------------------------------------------------------
+   夜间模式桥接层（由 scripts/generate-dark-bridge.mjs 生成，请勿手改）
+   暖夜主题下把 Tailwind 静态色阶重新混成低亮度暖 tint。
+   ------------------------------------------------------------------ */
+/* DARK-BRIDGE:START */
+@media (prefers-color-scheme: dark) {
+.active\:bg-white\/90 { background-color: color-mix(in srgb, var(--surface) 90%, transparent); }
+.bg-amber-100 { background-color: #453216; }
+.bg-amber-200 { background-color: #523915; }
+.bg-amber-50 { background-color: #392a17; }
+.bg-amber-50\/20 { background-color: rgba(57, 42, 23, 0.2); }
+.bg-amber-50\/30 { background-color: rgba(57, 42, 23, 0.3); }
+.bg-amber-50\/50 { background-color: rgba(57, 42, 23, 0.5); }
+.bg-amber-50\/60 { background-color: rgba(57, 42, 23, 0.6); }
+.bg-amber-50\/90 { background-color: rgba(57, 42, 23, 0.9); }
+.bg-brand-100 { background-color: #452b22; }
+.bg-brand-50 { background-color: #39261e; }
+.bg-clay-100 { background-color: #3d2e21; }
+.bg-clay-100\/60 { background-color: rgba(61, 46, 33, 0.6); }
+.bg-clay-50 { background-color: #34271e; }
+.bg-emerald-100 { background-color: #213629; }
+.bg-emerald-200 { background-color: #203f2f; }
+.bg-emerald-50 { background-color: #222d23; }
+.bg-emerald-50\/30 { background-color: rgba(34, 45, 35, 0.3); }
+.bg-emerald-50\/50 { background-color: rgba(34, 45, 35, 0.5); }
+.bg-emerald-50\/60 { background-color: rgba(34, 45, 35, 0.6); }
+.bg-emerald-50\/70 { background-color: rgba(34, 45, 35, 0.7); }
+.bg-emerald-500\/20 { background-color: rgba(16, 185, 129, 0.2); }
+.bg-green-100 { background-color: #243823; }
+.bg-green-50 { background-color: #242e1f; }
+.bg-orange-100 { background-color: #462b18; }
+.bg-orange-100\/80 { background-color: rgba(70, 43, 24, 0.8); }
+.bg-orange-200 { background-color: #533018; }
+.bg-orange-300 { background-color: #643717; }
+.bg-orange-50 { background-color: #392618; }
+.bg-orange-50\/30 { background-color: rgba(57, 38, 24, 0.3); }
+.bg-orange-50\/40 { background-color: rgba(57, 38, 24, 0.4); }
+.bg-orange-50\/50 { background-color: rgba(57, 38, 24, 0.5); }
+.bg-orange-50\/70 { background-color: rgba(57, 38, 24, 0.7); }
+.bg-orange-50\/80 { background-color: rgba(57, 38, 24, 0.8); }
+.bg-orange-50\/90 { background-color: rgba(57, 38, 24, 0.9); }
+.bg-pink-100 { background-color: #44242d; }
+.bg-pink-50 { background-color: #382125; }
+.bg-pink-50\/50 { background-color: rgba(56, 33, 37, 0.5); }
+.bg-pink-50\/60 { background-color: rgba(56, 33, 37, 0.6); }
+.bg-pink-50\/70 { background-color: rgba(56, 33, 37, 0.7); }
+.bg-plum-100 { background-color: #352a2d; }
+.bg-plum-50 { background-color: #2f2525; }
+.bg-plum-50\/50 { background-color: rgba(47, 37, 37, 0.5); }
+.bg-plum-50\/60 { background-color: rgba(47, 37, 37, 0.6); }
+.bg-plum-50\/70 { background-color: rgba(47, 37, 37, 0.7); }
+.bg-red-100 { background-color: #44231f; }
+.bg-red-50 { background-color: #38211c; }
+.bg-red-50\/20 { background-color: rgba(56, 33, 28, 0.2); }
+.bg-red-50\/50 { background-color: rgba(56, 33, 28, 0.5); }
+.bg-red-50\/60 { background-color: rgba(56, 33, 28, 0.6); }
+.bg-rose-100 { background-color: #452223; }
+.bg-rose-300 { background-color: #62272d; }
+.bg-rose-400\/80 { background-color: rgba(244, 63, 94, 0.8); }
+.bg-rose-50 { background-color: #39201f; }
+.bg-rose-50\/90 { background-color: rgba(57, 32, 31, 0.9); }
+.bg-sage-100 { background-color: #2f3128; }
+.bg-sage-50 { background-color: #2b2a22; }
+.bg-sage-50\/50 { background-color: rgba(43, 42, 34, 0.5); }
+.bg-stone-50 { background-color: var(--surface-muted); }
+.bg-stone-50\/70 { background-color: color-mix(in srgb, var(--surface-muted) 70%, transparent); }
+.bg-white { background-color: var(--surface); }
+.bg-white\/10 { background-color: color-mix(in srgb, var(--surface) 10%, transparent); }
+.bg-white\/25 { background-color: color-mix(in srgb, var(--surface) 25%, transparent); }
+.bg-white\/40 { background-color: color-mix(in srgb, var(--surface) 40%, transparent); }
+.bg-white\/65 { background-color: color-mix(in srgb, var(--surface) 65%, transparent); }
+.bg-white\/70 { background-color: color-mix(in srgb, var(--surface) 70%, transparent); }
+.bg-white\/75 { background-color: color-mix(in srgb, var(--surface) 75%, transparent); }
+.bg-white\/80 { background-color: color-mix(in srgb, var(--surface) 80%, transparent); }
+.bg-white\/90 { background-color: color-mix(in srgb, var(--surface) 90%, transparent); }
+.bg-white\/95 { background-color: color-mix(in srgb, var(--surface) 95%, transparent); }
+.border-amber-100 { border-color: #5a3f15; }
+.border-amber-100\/60 { border-color: rgba(90, 63, 21, 0.6); }
+.border-amber-100\/80 { border-color: rgba(90, 63, 21, 0.8); }
+.border-amber-200 { border-color: #6b4914; }
+.border-amber-200\/60 { border-color: rgba(107, 73, 20, 0.6); }
+.border-amber-200\/70 { border-color: rgba(107, 73, 20, 0.7); }
+.border-amber-200\/80 { border-color: rgba(107, 73, 20, 0.8); }
+.border-amber-300 { border-color: #805612; }
+.border-amber-500 { border-color: #f59e0b; }
+.border-brand-100 { border-color: #5a3428; }
+.border-brand-100\/60 { border-color: rgba(90, 52, 40, 0.6); }
+.border-brand-200 { border-color: #6a3b2d; }
+.border-brand-300 { border-color: #7f4334; }
+.border-brand-400 { border-color: #f27457; }
+.border-brand-500 { border-color: #f27457; }
+.border-brand-600 { border-color: #f69076; }
+.border-clay-100\/60 { border-color: rgba(77, 56, 39, 0.6); }
+.border-clay-200 { border-color: #59402c; }
+.border-clay-500 { border-color: #c08552; }
+.border-emerald-100 { border-color: #1f4633; }
+.border-emerald-200 { border-color: #1d523c; }
+.border-emerald-200\/70 { border-color: rgba(29, 82, 60, 0.7); }
+.border-emerald-200\/80 { border-color: rgba(29, 82, 60, 0.8); }
+.border-emerald-400 { border-color: #10b981; }
+.border-emerald-500 { border-color: #10b981; }
+.border-emerald-600 { border-color: #44d29f; }
+.border-emerald-700 { border-color: #44d29f; }
+.border-emerald-800 { border-color: #44d29f; }
+.border-green-100\/60 { border-color: rgba(35, 73, 42, 0.6); }
+.border-green-500 { border-color: #22c55e; }
+.border-orange-100 { border-color: #5b3317; }
+.border-orange-100\/60 { border-color: rgba(91, 51, 23, 0.6); }
+.border-orange-100\/70 { border-color: rgba(91, 51, 23, 0.7); }
+.border-orange-100\/80 { border-color: rgba(91, 51, 23, 0.8); }
+.border-orange-100\/90 { border-color: rgba(91, 51, 23, 0.9); }
+.border-orange-200 { border-color: #6c3a17; }
+.border-orange-200\/60 { border-color: rgba(108, 58, 23, 0.6); }
+.border-orange-200\/80 { border-color: rgba(108, 58, 23, 0.8); }
+.border-orange-300 { border-color: #824317; }
+.border-orange-50 { border-color: #462b18; }
+.border-orange-500 { border-color: #f97316; }
+.border-pink-100 { border-color: #58283a; }
+.border-pink-100\/60 { border-color: rgba(88, 40, 58, 0.6); }
+.border-pink-100\/80 { border-color: rgba(88, 40, 58, 0.8); }
+.border-pink-200 { border-color: #682c44; }
+.border-pink-300 { border-color: #7c3051; }
+.border-plum-100 { border-color: #40323b; }
+.border-plum-100\/60 { border-color: rgba(64, 50, 59, 0.6); }
+.border-plum-100\/80 { border-color: rgba(64, 50, 59, 0.8); }
+.border-plum-200 { border-color: #483945; }
+.border-plum-200\/70 { border-color: rgba(72, 57, 69, 0.7); }
+.border-plum-300 { border-color: #534153; }
+.border-plum-500 { border-color: #8f6f9d; }
+.border-red-100 { border-color: #592723; }
+.border-red-100\/60 { border-color: rgba(89, 39, 35, 0.6); }
+.border-red-200 { border-color: #692a27; }
+.border-red-200\/70 { border-color: rgba(105, 42, 39, 0.7); }
+.border-red-300 { border-color: #7d2e2b; }
+.border-red-400 { border-color: #ef4444; }
+.border-red-500 { border-color: #ef4444; }
+.border-rose-100 { border-color: #5a262a; }
+.border-rose-200 { border-color: #6b2930; }
+.border-rose-200\/70 { border-color: rgba(107, 41, 48, 0.7); }
+.border-sage-100 { border-color: #363e32; }
+.border-sage-100\/60 { border-color: rgba(54, 62, 50, 0.6); }
+.border-sage-100\/80 { border-color: rgba(54, 62, 50, 0.8); }
+.border-sage-200 { border-color: #3c483a; }
+.border-sage-200\/70 { border-color: rgba(60, 72, 58, 0.7); }
+.border-sage-500 { border-color: #6b9a7c; }
+.border-stone-200\/80 { border-color: color-mix(in srgb, var(--border-strong) 80%, transparent); }
+.border-t-brand-500 { border-color: #f27457; }
+.border-white { border-color: var(--border-soft); }
+.border-white\/20 { border-color: color-mix(in srgb, var(--border-soft) 20%, transparent); }
+.border-white\/55 { border-color: color-mix(in srgb, var(--border-soft) 55%, transparent); }
+.border-white\/80 { border-color: color-mix(in srgb, var(--border-soft) 80%, transparent); }
+.disabled\:bg-stone-300 { background-color: var(--border-strong); }
+.divide-orange-100\/60 > :not([hidden]) ~ :not([hidden]) { border-color: rgba(91, 51, 23, 0.6); }
+.fill-brand-500\/20 { fill: rgba(242, 116, 87, 0.2); }
+.focus-visible\:bg-red-50 { background-color: #38211c; }
+.focus-visible\:ring-amber-500 { --tw-ring-color: #f59e0b; }
+.focus-visible\:ring-brand-400 { --tw-ring-color: #f27457; }
+.focus-visible\:ring-brand-500 { --tw-ring-color: #f27457; }
+.focus-visible\:ring-emerald-500 { --tw-ring-color: #10b981; }
+.focus-visible\:ring-emerald-600 { --tw-ring-color: #44d29f; }
+.focus-visible\:ring-orange-500 { --tw-ring-color: #f97316; }
+.focus-visible\:ring-pink-500 { --tw-ring-color: #ec4899; }
+.focus-visible\:ring-plum-500 { --tw-ring-color: #8f6f9d; }
+.focus-visible\:ring-red-500 { --tw-ring-color: #ef4444; }
+.focus-visible\:ring-white { --tw-ring-color: var(--border-strong); }
+.focus-within\:ring-brand-500 { --tw-ring-color: #f27457; }
+.focus\:bg-white { background-color: var(--surface); }
+.focus\:border-brand-300 { border-color: #7f4334; }
+.focus\:border-brand-400 { border-color: #f27457; }
+.focus\:border-brand-500 { border-color: #f27457; }
+.focus\:border-red-500 { border-color: #ef4444; }
+.focus\:ring-amber-500 { --tw-ring-color: #f59e0b; }
+.focus\:ring-brand-100 { --tw-ring-color: #62372b; }
+.focus\:ring-brand-400 { --tw-ring-color: #f27457; }
+.focus\:ring-brand-500 { --tw-ring-color: #f27457; }
+.focus\:ring-brand-500\/20 { --tw-ring-color: rgba(242, 116, 87, 0.2); }
+.focus\:ring-brand-500\/25 { --tw-ring-color: rgba(242, 116, 87, 0.25); }
+.focus\:ring-orange-500 { --tw-ring-color: #f97316; }
+.focus\:ring-red-100 { --tw-ring-color: #612925; }
+.focus\:ring-red-500 { --tw-ring-color: #ef4444; }
+.focus\:ring-red-500\/20 { --tw-ring-color: rgba(239, 68, 68, 0.2); }
+.from-amber-50 { --tw-gradient-from: #392a17; }
+.from-brand-100 { --tw-gradient-from: #452b22; }
+.from-brand-50 { --tw-gradient-from: #39261e; }
+.from-clay-50 { --tw-gradient-from: #34271e; }
+.from-green-50 { --tw-gradient-from: #242e1f; }
+.from-orange-50 { --tw-gradient-from: #392618; }
+.from-pink-50 { --tw-gradient-from: #382125; }
+.from-plum-50 { --tw-gradient-from: #2f2525; }
+.from-red-50 { --tw-gradient-from: #38211c; }
+.from-sage-50 { --tw-gradient-from: #2b2a22; }
+.from-sage-50\/80 { --tw-gradient-from: rgba(43, 42, 34, 0.8); }
+.group-hover\:text-brand-500 { color: #f69279; }
+.group-hover\:text-brand-600 { color: #f9a68f; }
+.group-hover\:text-emerald-500 { color: #48d5a1; }
+.group-hover\:text-orange-500 { color: #fb9e4e; }
+.group-hover\:text-plum-500 { color: #b296bd; }
+.hover\:bg-amber-100 { background-color: #453216; }
+.hover\:bg-brand-100\/80 { background-color: rgba(69, 43, 34, 0.8); }
+.hover\:bg-brand-50\/50 { background-color: rgba(57, 38, 30, 0.5); }
+.hover\:bg-emerald-100 { background-color: #213629; }
+.hover\:bg-emerald-50 { background-color: #222d23; }
+.hover\:bg-orange-100 { background-color: #462b18; }
+.hover\:bg-orange-100\/70 { background-color: rgba(70, 43, 24, 0.7); }
+.hover\:bg-orange-50 { background-color: #392618; }
+.hover\:bg-orange-50\/40 { background-color: rgba(57, 38, 24, 0.4); }
+.hover\:bg-orange-50\/50 { background-color: rgba(57, 38, 24, 0.5); }
+.hover\:bg-orange-50\/70 { background-color: rgba(57, 38, 24, 0.7); }
+.hover\:bg-pink-50 { background-color: #382125; }
+.hover\:bg-red-50 { background-color: #38211c; }
+.hover\:bg-sage-50\/50 { background-color: rgba(43, 42, 34, 0.5); }
+.hover\:bg-white\/15 { background-color: color-mix(in srgb, var(--surface) 15%, transparent); }
+.hover\:bg-white\/60 { background-color: color-mix(in srgb, var(--surface) 60%, transparent); }
+.hover\:bg-white\/70 { background-color: color-mix(in srgb, var(--surface) 70%, transparent); }
+.hover\:border-brand-200 { border-color: #6a3b2d; }
+.hover\:border-brand-300 { border-color: #7f4334; }
+.hover\:border-orange-200 { border-color: #6c3a17; }
+.hover\:border-sage-200 { border-color: #3c483a; }
+.hover\:text-brand-500 { color: #f69279; }
+.hover\:text-brand-600 { color: #f9a68f; }
+.hover\:text-brand-700 { color: #f9a68f; }
+.hover\:text-red-500 { color: #f77e7e; }
+.hover\:text-stone-800 { color: var(--foreground); }
+.hover\:text-stone-900 { color: var(--foreground); }
+.lg\:bg-white { background-color: var(--surface); }
+.lg\:border-orange-100 { border-color: #5b3317; }
+.placeholder\:text-stone-400 { color: var(--foreground-subtle); }
+.text-amber-500 { color: #f9be33; }
+.text-amber-600 { color: #fcd34d; }
+.text-amber-700 { color: #fcd34d; }
+.text-amber-800 { color: #fcd34d; }
+.text-amber-800\/70 { color: rgba(252, 211, 77, 0.7); }
+.text-amber-800\/80 { color: rgba(252, 211, 77, 0.8); }
+.text-amber-900 { color: #fcd34d; }
+.text-brand-400 { color: #f68d73; }
+.text-brand-500 { color: #f69279; }
+.text-brand-600 { color: #f9a68f; }
+.text-brand-700 { color: #f9a68f; }
+.text-clay-500 { color: #d19f75; }
+.text-clay-600 { color: #dcb18c; }
+.text-clay-700 { color: #dcb18c; }
+.text-clay-800 { color: #dcb18c; }
+.text-emerald-300 { color: #60e0af; }
+.text-emerald-500 { color: #48d5a1; }
+.text-emerald-600 { color: #6ee7b7; }
+.text-emerald-700 { color: #6ee7b7; }
+.text-emerald-800 { color: #6ee7b7; }
+.text-emerald-900 { color: #6ee7b7; }
+.text-green-400 { color: #54da85; }
+.text-green-500 { color: #5ede8d; }
+.text-green-600 { color: #86efac; }
+.text-green-700 { color: #86efac; }
+.text-orange-500 { color: #fb9e4e; }
+.text-orange-600 { color: #fdba74; }
+.text-orange-700 { color: #fdba74; }
+.text-orange-800 { color: #fdba74; }
+.text-orange-900 { color: #fdba74; }
+.text-pink-500 { color: #f482bc; }
+.text-pink-600 { color: #f9a8d4; }
+.text-pink-600\/80 { color: rgba(249, 168, 212, 0.8); }
+.text-pink-700 { color: #f9a8d4; }
+.text-pink-800 { color: #f9a8d4; }
+.text-plum-500 { color: #b296bd; }
+.text-plum-600 { color: #c9b0d2; }
+.text-plum-700 { color: #c9b0d2; }
+.text-plum-800 { color: #c9b0d2; }
+.text-red-300 { color: #fa9696; }
+.text-red-400 { color: #f67575; }
+.text-red-500 { color: #f77e7e; }
+.text-red-600 { color: #fca5a5; }
+.text-red-700 { color: #fca5a5; }
+.text-red-800 { color: #fca5a5; }
+.text-rose-500 { color: #f97c8f; }
+.text-rose-600 { color: #fda4af; }
+.text-rose-700 { color: #fda4af; }
+.text-rose-950 { color: #fda4af; }
+.text-sage-500 { color: #8eb69d; }
+.text-sage-600 { color: #a6c9b3; }
+.text-sage-700 { color: #a6c9b3; }
+.text-stone-300 { color: var(--foreground-subtle); }
+.text-stone-400 { color: var(--foreground-subtle); }
+.text-stone-500 { color: var(--foreground-muted); }
+.text-stone-600 { color: var(--foreground-soft); }
+.text-stone-700 { color: var(--foreground-soft); }
+.text-stone-800 { color: var(--foreground); }
+.text-stone-900 { color: var(--foreground); }
+.to-amber-100\/80 { --tw-gradient-to: rgba(69, 50, 22, 0.8); }
+.to-brand-100\/80 { --tw-gradient-to: rgba(69, 43, 34, 0.8); }
+.to-clay-100\/80 { --tw-gradient-to: rgba(61, 46, 33, 0.8); }
+.to-green-100\/80 { --tw-gradient-to: rgba(36, 56, 35, 0.8); }
+.to-orange-100\/80 { --tw-gradient-to: rgba(70, 43, 24, 0.8); }
+.to-pink-100\/80 { --tw-gradient-to: rgba(68, 36, 45, 0.8); }
+.to-plum-100 { --tw-gradient-to: #352a2d; }
+.to-plum-100\/80 { --tw-gradient-to: rgba(53, 42, 45, 0.8); }
+.to-red-100\/80 { --tw-gradient-to: rgba(68, 35, 31, 0.8); }
+.to-sage-100\/80 { --tw-gradient-to: rgba(47, 49, 40, 0.8); }
+.to-white { --tw-gradient-to: var(--surface); }
+}
+/* DARK-BRIDGE:END */
+

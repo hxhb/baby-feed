@@ -45,7 +45,7 @@
 
 | 类别 | 色彩 | 用途 |
 |------|------|------|
-| 母乳亲喂 | 粉色 `#ec4899` | Droplets 图标 |
+| 母乳亲喂 | 暖珊瑚 `#e0705f` | Droplets 图标 |
 | 母乳瓶喂 | 紫色 `#a855f7` | Milk 图标（区分亲喂） |
 | 奶粉 | 蓝色 `#3b82f6` | Milk 图标 |
 | AD 滴剂 | 橙色 `#f97316` | Pill 图标 |
@@ -277,7 +277,7 @@ theme: {
   extend: {
     colors: {
       brand: { 50: '#f0f9ff', 100: '#e0f2fe', 200: '#bae6fd', 500: '#3b82f6', 600: '#2563eb' },
-      accent: { breast: '#ec4899', formula: '#3b82f6', ad: '#f97316', health: '#10b981', sleep: '#8b5cf6', diaper: '#f59e0b' },
+      accent: { breast: '#e0705f', formula: '#c08552', ad: '#f97316', health: '#10b981', sleep: '#8f6f9d', diaper: '#f59e0b' },
     },
     borderRadius: { card: '20px', button: '16px', element: '12px' },
     boxShadow: {

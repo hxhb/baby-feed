@@ -19,7 +19,10 @@ const geistMono = localFont({
 });
 
 export const viewport: Viewport = {
-  themeColor: "#fffbf5",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#fffbf5" },
+    { media: "(prefers-color-scheme: dark)", color: "#1a1512" },
+  ],
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -38,7 +41,7 @@ export const metadata: Metadata = {
   },
   appleWebApp: {
     capable: true,
-    statusBarStyle: "default",
+    statusBarStyle: "black-translucent",
     title: "Baby Feed",
   },
   formatDetection: {
@@ -65,9 +68,9 @@ export default async function RootLayout({
   const session = await getServerSession()
 
   return (
-    <html lang="zh-CN" data-scroll-behavior="smooth" style={{ colorScheme: 'light' }}>
+    <html lang="zh-CN" data-scroll-behavior="smooth">
       <head>
-        <meta name="color-scheme" content="light" />
+        <meta name="color-scheme" content="light dark" />
       </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}

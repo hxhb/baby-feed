@@ -70,19 +70,19 @@ export default function RegisterClient({ allowRegistration }: RegisterClientProp
           {/* Logo */}
           <div className="text-center">
             <Image className="mx-auto mb-3 h-16 w-16" src="/icon.svg" alt="" width={64} height={64} priority />
-            <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Baby Feed</h1>
-            <p className="text-slate-500 mt-1 text-sm mb-4">宝宝喂养记录</p>
+            <h1 className="text-2xl font-extrabold text-foreground tracking-tight">Baby Feed</h1>
+            <p className="text-foreground-muted mt-1 text-sm mb-4">宝宝喂养记录</p>
           </div>
 
           {/* 注册关闭提示 */}
-          <div className="bg-white p-6 sm:p-8 rounded-card shadow-card border border-blue-100/60 text-center auth-card-animate">
+          <div className="bg-white p-6 sm:p-8 rounded-card shadow-card border border-orange-100/60 text-center auth-card-animate">
             <div className="w-14 h-14 bg-amber-50 border border-amber-100 rounded-full flex items-center justify-center mx-auto mb-4">
               <svg className="w-6 h-6 text-amber-500" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
               </svg>
             </div>
-            <h2 className="text-lg font-bold text-slate-900 mb-2">注册已关闭</h2>
-            <p className="text-slate-500 text-sm leading-relaxed mb-6">
+            <h2 className="text-lg font-bold text-foreground mb-2">注册已关闭</h2>
+            <p className="text-foreground-muted text-sm leading-relaxed mb-6">
               管理员已关闭新用户注册功能。<br />
               如需使用，请联系管理员获取邀请链接。
             </p>
