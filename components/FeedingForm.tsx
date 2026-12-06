@@ -372,17 +372,17 @@ export default function FeedingForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-3.5 pb-3 sm:space-y-4 sm:pb-0">
       {/* 一级分类：喂养 / 健康 / 备忘 */}
-      <div className="rounded-2xl border border-gray-100 bg-white p-3.5 shadow-sm sm:p-4">
-        <label className="mb-1.5 block text-sm font-medium text-gray-700">
+      <div className="rounded-2xl border border-border-soft bg-white p-3.5 shadow-sm sm:p-4">
+        <label className="mb-1.5 block text-sm font-medium text-foreground-soft">
           记录类型
         </label>
         <RecordTabBar activeTab={activeTab} onTabChange={onTabChange} />
       </div>
 
       {/* 二级分类：喂养子类型 */}
-      <div className="rounded-2xl border border-gray-100 bg-white p-3.5 shadow-sm sm:p-4">
+      <div className="rounded-2xl border border-border-soft bg-white p-3.5 shadow-sm sm:p-4">
         <div className="mb-2 flex items-center justify-between gap-3">
-          <label className="block text-sm font-medium text-gray-700">
+          <label className="block text-sm font-medium text-foreground-soft">
             喂养类型
           </label>
           <div className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium sm:hidden ${currentColorClasses.bg} ${currentColorClasses.text}`}>
@@ -398,14 +398,14 @@ export default function FeedingForm({
         />
       </div>
 
-      <div className="rounded-2xl border border-gray-100 bg-white p-3.5 shadow-sm sm:p-4">
+      <div className="rounded-2xl border border-border-soft bg-white p-3.5 shadow-sm sm:p-4">
         <div className="mb-3 flex items-center gap-3">
           <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl ${currentColorClasses.bg}`}>
             <CurrentTypeIcon size={18} className={currentColorClasses.icon} />
           </div>
           <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-gray-900 sm:text-base">编辑记录信息</h3>
-            <p className="text-xs text-gray-500 sm:text-sm">{currentTypeMeta.hint}</p>
+            <h3 className="text-sm font-semibold text-foreground sm:text-base">编辑记录信息</h3>
+            <p className="text-xs text-foreground-muted sm:text-sm">{currentTypeMeta.hint}</p>
           </div>
         </div>
 

@@ -251,8 +251,8 @@ export default function QuickRecordSettings({ onBack }: Props) {
 
   if (loading) {
     return (
-      <div className="flex min-h-[60vh] items-center justify-center text-slate-600">
-        <Loader2 size={24} className="mr-2 animate-spin text-blue-600" />
+      <div className="flex min-h-[60vh] items-center justify-center text-foreground-soft">
+        <Loader2 size={24} className="mr-2 animate-spin text-brand-600" />
         正在加载快捷记录
       </div>
     )
@@ -265,19 +265,19 @@ export default function QuickRecordSettings({ onBack }: Props) {
           type="button"
           onClick={onBack}
           aria-label="返回设置"
-          className="mobile-touch-target flex shrink-0 items-center justify-center rounded-xl text-slate-600 transition hover:bg-slate-100 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          className="mobile-touch-target flex shrink-0 items-center justify-center rounded-xl text-foreground-soft transition hover:bg-surface-sunken active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
         >
           <ArrowLeft size={20} />
         </button>
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <LayoutGrid size={22} className="shrink-0 text-emerald-500" />
-          <h1 className="truncate text-xl font-bold text-slate-900">快捷记录管理</h1>
+          <h1 className="truncate text-xl font-bold text-foreground">快捷记录管理</h1>
         </div>
         <button
           type="button"
           onClick={() => void saveSettings()}
           disabled={!dirty || saving}
-          className="mobile-touch-target inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-3 text-sm font-semibold text-white transition hover:bg-blue-700 active:scale-95 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+          className="mobile-touch-target inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-brand-600 px-3 text-sm font-semibold text-white transition hover:bg-brand-700 active:scale-95 disabled:cursor-not-allowed disabled:bg-surface-deep disabled:text-foreground-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
         >
           {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
           {saving ? '保存中' : '保存'}
@@ -290,12 +290,12 @@ export default function QuickRecordSettings({ onBack }: Props) {
         </div>
       ) : null}
 
-      <section className="overflow-hidden rounded-card border border-blue-50 bg-white shadow-card" aria-labelledby="enabled-quick-records">
-        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-          <h2 id="enabled-quick-records" className="text-base font-bold text-slate-900">首页快捷记录</h2>
-          <span className="text-sm tabular-nums text-slate-500">{keys.length} 项</span>
+      <section className="overflow-hidden rounded-card border border-orange-50 bg-white shadow-card" aria-labelledby="enabled-quick-records">
+        <div className="flex items-center justify-between border-b border-border-soft px-4 py-3">
+          <h2 id="enabled-quick-records" className="text-base font-bold text-foreground">首页快捷记录</h2>
+          <span className="text-sm tabular-nums text-foreground-muted">{keys.length} 项</span>
         </div>
-        <div className={`divide-y divide-slate-100 ${draggingKey ? 'select-none' : ''}`}>
+        <div className={`divide-y divide-border-soft ${draggingKey ? 'select-none' : ''}`}>
           {keys.map(key => {
             const item = getQuickRecordMeta(key)
             const tone = toneClasses[item.tone]
@@ -304,14 +304,14 @@ export default function QuickRecordSettings({ onBack }: Props) {
               <div
                 key={key}
                 data-quick-record-key={key}
-                className={`flex min-h-[64px] items-center gap-3 px-4 py-2.5 transition-[background-color,box-shadow] ${draggingKey === key ? 'relative z-10 bg-blue-50 shadow-sm' : 'bg-white'}`}
+                className={`flex min-h-[64px] items-center gap-3 px-4 py-2.5 transition-[background-color,box-shadow] ${draggingKey === key ? 'relative z-10 bg-orange-50 shadow-sm' : 'bg-white'}`}
               >
                 <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${tone.soft}`}>
                   <Icon size={18} className={tone.icon} />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-slate-900">{item.label}</p>
-                  <p className="truncate text-xs text-slate-500">{item.description}</p>
+                  <p className="truncate text-sm font-semibold text-foreground">{item.label}</p>
+                  <p className="truncate text-xs text-foreground-muted">{item.description}</p>
                 </div>
                 <button
                   type="button"
@@ -321,7 +321,7 @@ export default function QuickRecordSettings({ onBack }: Props) {
                   aria-label={`拖动调整${item.label}顺序`}
                   aria-grabbed={draggingKey === key}
                   title="拖动调整顺序"
-                  className={`mobile-touch-target flex shrink-0 touch-none items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${draggingKey === key ? 'cursor-grabbing bg-blue-100 text-blue-600' : 'cursor-grab'}`}
+                  className={`mobile-touch-target flex shrink-0 touch-none items-center justify-center rounded-lg text-foreground-subtle transition hover:bg-surface-sunken hover:text-foreground-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${draggingKey === key ? 'cursor-grabbing bg-orange-100 text-brand-600' : 'cursor-grab'}`}
                 >
                   <GripVertical size={20} />
                 </button>
@@ -332,32 +332,32 @@ export default function QuickRecordSettings({ onBack }: Props) {
         <div className="sr-only" aria-live="polite" aria-atomic="true">{sortAnnouncement}</div>
       </section>
 
-      <section className="rounded-card border border-blue-50 bg-white p-4 shadow-card" aria-labelledby="available-quick-records">
-        <h2 id="available-quick-records" className="text-base font-bold text-slate-900">全部项目</h2>
+      <section className="rounded-card border border-orange-50 bg-white p-4 shadow-card" aria-labelledby="available-quick-records">
+        <h2 id="available-quick-records" className="text-base font-bold text-foreground">全部项目</h2>
         <div className="mt-4 space-y-5">
           {sections.map(section => (
             <div key={section.label}>
-              <h3 className="mb-2 text-xs font-semibold text-slate-500">{section.label}</h3>
+              <h3 className="mb-2 text-xs font-semibold text-foreground-muted">{section.label}</h3>
               <div className="grid gap-2 sm:grid-cols-2">
                 {section.items.map(item => {
                   const enabled = keys.includes(item.key)
                   const tone = toneClasses[item.tone]
                   const Icon = item.icon
                   return (
-                    <label key={item.key} className="flex min-h-[58px] cursor-pointer items-center gap-3 rounded-xl border border-slate-200 px-3 py-2 transition hover:bg-slate-50 focus-within:ring-2 focus-within:ring-blue-500">
+                    <label key={item.key} className="flex min-h-[58px] cursor-pointer items-center gap-3 rounded-xl border border-border-strong px-3 py-2 transition hover:bg-surface-muted focus-within:ring-2 focus-within:ring-brand-500">
                       <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${tone.soft}`}>
                         <Icon size={18} className={tone.icon} />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold text-slate-900">{item.label}</span>
-                        <span className="block truncate text-xs text-slate-500">{item.description}</span>
+                        <span className="block truncate text-sm font-semibold text-foreground">{item.label}</span>
+                        <span className="block truncate text-xs text-foreground-muted">{item.description}</span>
                       </span>
                       <input
                         type="checkbox"
                         checked={enabled}
                         onChange={() => toggleKey(item.key)}
                         aria-label={`${enabled ? '停用' : '启用'}${item.label}`}
-                        className="h-5 w-5 shrink-0 accent-blue-600"
+                        className="h-5 w-5 shrink-0 accent-brand-500"
                       />
                     </label>
                   )
@@ -368,7 +368,7 @@ export default function QuickRecordSettings({ onBack }: Props) {
         </div>
       </section>
 
-      <div className="flex min-h-6 items-center justify-end text-sm text-slate-500" aria-live="polite">
+      <div className="flex min-h-6 items-center justify-end text-sm text-foreground-muted" aria-live="polite">
         {!dirty && !error ? <span className="inline-flex items-center gap-1"><Check size={15} className="text-emerald-500" />配置已保存</span> : null}
       </div>
     </div>

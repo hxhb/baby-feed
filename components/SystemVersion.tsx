@@ -73,19 +73,19 @@ export default function SystemVersion({ currentVersion }: Props) {
   }, [checkForUpdates])
 
   return (
-    <div className="bg-white rounded-card p-5 shadow-card border border-blue-50 sm:p-6 lg:p-7">
-      <h2 className="mb-3 text-lg font-bold text-slate-900">系统信息</h2>
-      <div className="flex min-w-0 items-center gap-3 border-t border-slate-100 pt-4">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600" aria-hidden="true">
+    <div className="bg-white rounded-card p-5 shadow-card border border-orange-50 sm:p-6 lg:p-7">
+      <h2 className="mb-3 text-lg font-bold text-foreground">系统信息</h2>
+      <div className="flex min-w-0 items-center gap-3 border-t border-border-soft pt-4">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-surface-sunken text-foreground-soft" aria-hidden="true">
           <Package size={19} />
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <span className="text-sm font-medium text-slate-800">系统版本</span>
-            <span className="text-sm font-semibold text-slate-950">{currentVersion}</span>
+            <span className="text-sm font-medium text-foreground">系统版本</span>
+            <span className="text-sm font-semibold text-foreground">{currentVersion}</span>
           </div>
           <div className="mt-1 flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1 text-xs" aria-live="polite">
-            {status === 'checking' && <span className="text-slate-500">正在检查更新</span>}
+            {status === 'checking' && <span className="text-foreground-muted">正在检查更新</span>}
             {status === 'success' && versionInfo?.updateAvailable && (
               <>
                 <span className="text-amber-700">发现新版本 {versionInfo.latestVersion}</span>
@@ -94,7 +94,7 @@ export default function SystemVersion({ currentVersion }: Props) {
                   target="_blank"
                   rel="noopener noreferrer"
                   title={versionInfo.releaseName}
-                  className="inline-flex items-center gap-1 font-medium text-blue-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="inline-flex items-center gap-1 font-medium text-brand-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                 >
                   查看更新
                   <ExternalLink size={12} />
@@ -107,8 +107,8 @@ export default function SystemVersion({ currentVersion }: Props) {
                 <span className="text-emerald-700">已是最新版本</span>
               </>
             )}
-            {status === 'error' && <span className="text-slate-500">{errorMessage}</span>}
-            {status === 'idle' && <span className="text-slate-500">尚未检查更新</span>}
+            {status === 'error' && <span className="text-foreground-muted">{errorMessage}</span>}
+            {status === 'idle' && <span className="text-foreground-muted">尚未检查更新</span>}
           </div>
         </div>
         <button
@@ -117,7 +117,7 @@ export default function SystemVersion({ currentVersion }: Props) {
           disabled={status === 'checking'}
           aria-label="重新检查系统更新"
           title="重新检查系统更新"
-          className="mobile-touch-target inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 disabled:cursor-wait disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          className="mobile-touch-target inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-foreground-muted transition hover:bg-surface-sunken hover:text-foreground disabled:cursor-wait disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
         >
           <RefreshCw size={17} className={status === 'checking' ? 'animate-spin' : ''} />
         </button>

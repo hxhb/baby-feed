@@ -18,7 +18,7 @@ export function Providers({
       <CopyToastProvider>
         <RecordComposerProvider>
           <Navbar />
-          <main className="min-h-screen bg-gray-50 pb-safe-tabbar md:pb-0">
+          <main className="min-h-screen bg-surface-muted pb-safe-tabbar md:pb-0">
             {children}
           </main>
         </RecordComposerProvider>

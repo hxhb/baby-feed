@@ -218,29 +218,29 @@ export default function MemoForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-3.5 pb-3 sm:space-y-4 sm:pb-0">
       {/* 一级分类：喂养 / 健康 / 备忘 */}
-      <div className="rounded-2xl border border-gray-100 bg-white p-3.5 shadow-sm sm:p-4">
-        <label className="mb-1.5 block text-sm font-medium text-gray-700">
+      <div className="rounded-2xl border border-border-soft bg-white p-3.5 shadow-sm sm:p-4">
+        <label className="mb-1.5 block text-sm font-medium text-foreground-soft">
           记录类型
         </label>
         <RecordTabBar activeTab={activeTab} onTabChange={onTabChange} />
       </div>
 
       {/* Memo form fields */}
-      <div className="rounded-2xl border border-gray-100 bg-white p-3.5 shadow-sm sm:p-4">
+      <div className="rounded-2xl border border-border-soft bg-white p-3.5 shadow-sm sm:p-4">
         <div className="mb-3 flex items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-indigo-50">
-            <CalendarCheck size={18} className="text-indigo-500" />
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-clay-50">
+            <CalendarCheck size={18} className="text-clay-500" />
           </div>
           <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-gray-900 sm:text-base">编辑备忘</h3>
-            <p className="text-xs text-gray-500 sm:text-sm">记录待办事项、提醒或重要备忘信息。</p>
+            <h3 className="text-sm font-semibold text-foreground sm:text-base">编辑备忘</h3>
+            <p className="text-xs text-foreground-muted sm:text-sm">记录待办事项、提醒或重要备忘信息。</p>
           </div>
         </div>
 
         <div className="space-y-3">
           {/* Title */}
           <div>
-            <label className="mb-1.5 block text-sm font-medium text-gray-700">
+            <label className="mb-1.5 block text-sm font-medium text-foreground-soft">
               备忘标题 <span className="text-red-400">*</span>
             </label>
             <input
@@ -249,28 +249,28 @@ export default function MemoForm({
               onChange={(e) => setTitle(e.target.value)}
               placeholder="例如：接种第二针乙肝疫苗"
               maxLength={100}
-              className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-[16px] text-gray-900 outline-none transition focus:border-blue-300 focus:bg-white focus:ring-2 focus:ring-blue-100"
+              className="w-full rounded-xl border border-border-strong bg-surface-muted px-3.5 py-2.5 text-[16px] text-foreground outline-none transition focus:border-brand-300 focus:bg-white focus:ring-2 focus:ring-brand-100"
               autoFocus
             />
           </div>
 
           {/* Scheduled time */}
           <div>
-            <label className="mb-1.5 block text-sm font-medium text-gray-700">
+            <label className="mb-1.5 block text-sm font-medium text-foreground-soft">
               备忘时间 <span className="text-red-400">*</span>
             </label>
             <input
               type="datetime-local"
               value={scheduledAt}
               onChange={(e) => setScheduledAt(e.target.value)}
-              className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-[16px] text-gray-900 outline-none transition focus:border-blue-300 focus:bg-white focus:ring-2 focus:ring-blue-100"
+              className="w-full rounded-xl border border-border-strong bg-surface-muted px-3.5 py-2.5 text-[16px] text-foreground outline-none transition focus:border-brand-300 focus:bg-white focus:ring-2 focus:ring-brand-100"
             />
           </div>
 
           {/* Content */}
           <div>
-            <label className="mb-1.5 block text-sm font-medium text-gray-700">
-              备忘内容 <span className="text-gray-400">(可选)</span>
+            <label className="mb-1.5 block text-sm font-medium text-foreground-soft">
+              备忘内容 <span className="text-foreground-subtle">(可选)</span>
             </label>
             <textarea
               value={content}
@@ -278,7 +278,7 @@ export default function MemoForm({
               placeholder="详细描述..."
               maxLength={500}
               rows={3}
-              className="w-full resize-none rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-[16px] text-gray-900 outline-none transition focus:border-blue-300 focus:bg-white focus:ring-2 focus:ring-blue-100"
+              className="w-full resize-none rounded-xl border border-border-strong bg-surface-muted px-3.5 py-2.5 text-[16px] text-foreground outline-none transition focus:border-brand-300 focus:bg-white focus:ring-2 focus:ring-brand-100"
             />
           </div>
         </div>

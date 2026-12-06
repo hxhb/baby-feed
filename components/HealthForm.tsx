@@ -513,13 +513,13 @@ export default function HealthForm({
 
   const typeOptions: CategoryOption[] = [
     { key: 'WEIGHT', label: '体重', icon: Scale, color: 'green' },
-    { key: 'HEIGHT', label: '身高', icon: Ruler, color: 'blue' },
+    { key: 'HEIGHT', label: '身高', icon: Ruler, color: 'teal' },
     { key: 'TEMPERATURE', label: '体温', icon: Thermometer, color: 'red' },
     { key: 'AD_VITAMIN', label: 'AD', icon: Pill, color: 'orange' },
-    { key: 'MEDICATION', label: '服药', icon: Pill, color: 'purple' },
+    { key: 'MEDICATION', label: '服药', icon: Pill, color: 'indigo' },
     { key: 'VACCINE', label: '疫苗', icon: Syringe, color: 'teal' },
     { key: 'DIAPER', label: '大小便', icon: BabyIcon, color: 'amber' },
-    { key: 'SLEEP', label: '睡眠', icon: Moon, color: 'indigo' },
+    { key: 'SLEEP', label: '睡眠', icon: Moon, color: 'purple' },
     { key: 'TOOTH_ERUPTION', label: '长牙', icon: SmilePlus, color: 'green' },
     { key: 'CUSTOM', label: '自定义', icon: FilePenLine, color: 'indigo' },
   ]
@@ -544,17 +544,17 @@ export default function HealthForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-3.5 pb-3 sm:space-y-4 sm:pb-0">
       {/* 一级分类：喂养 / 健康 / 备忘 */}
-      <div className="rounded-2xl border border-gray-100 bg-white p-3.5 shadow-sm sm:p-4">
-        <label className="mb-1.5 block text-sm font-medium text-gray-700">
+      <div className="rounded-2xl border border-border-soft bg-white p-3.5 shadow-sm sm:p-4">
+        <label className="mb-1.5 block text-sm font-medium text-foreground-soft">
           记录类型
         </label>
         <RecordTabBar activeTab={activeTab} onTabChange={onTabChange} />
       </div>
 
       {/* 二级分类：健康子类型 */}
-      <div className="rounded-2xl border border-gray-100 bg-white p-3.5 shadow-sm sm:p-4">
+      <div className="rounded-2xl border border-border-soft bg-white p-3.5 shadow-sm sm:p-4">
         <div className="mb-2 flex items-center justify-between gap-3">
-          <label className="block text-sm font-medium text-gray-700">
+          <label className="block text-sm font-medium text-foreground-soft">
             健康类型
           </label>
           <div className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium sm:hidden ${selectedTypeClasses.bg} ${selectedTypeClasses.text}`}>
@@ -570,14 +570,14 @@ export default function HealthForm({
         />
       </div>
 
-      <div className="rounded-2xl border border-gray-100 bg-white p-3.5 shadow-sm sm:p-4">
+      <div className="rounded-2xl border border-border-soft bg-white p-3.5 shadow-sm sm:p-4">
         <div className="mb-3 flex items-center gap-3">
           <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl ${selectedTypeClasses.bg}`}>
             <ActiveTypeIcon size={18} className={selectedTypeClasses.icon} />
           </div>
           <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-gray-900 sm:text-base">编辑记录信息</h3>
-            <p className="text-xs text-gray-500 sm:text-sm">{healthTypeHints[type] ?? healthTypeHints.WEIGHT}</p>
+            <h3 className="text-sm font-semibold text-foreground sm:text-base">编辑记录信息</h3>
+            <p className="text-xs text-foreground-muted sm:text-sm">{healthTypeHints[type] ?? healthTypeHints.WEIGHT}</p>
           </div>
         </div>
 

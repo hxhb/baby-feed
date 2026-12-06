@@ -351,7 +351,7 @@ export default function RecordComposerEditor({
 
     return (
       <fieldset className="mb-4">
-        <legend className="mb-1.5 text-sm font-medium text-slate-700">记录方式</legend>
+        <legend className="mb-1.5 text-sm font-medium text-foreground-soft">记录方式</legend>
         <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="记录方式">
           {choices.map(choice => {
             const selected = timerMode === choice.mode
@@ -363,22 +363,22 @@ export default function RecordComposerEditor({
                 role="radio"
                 aria-checked={selected}
                 onClick={() => setTimerMode(choice.mode)}
-                className={`relative flex min-h-[68px] items-center gap-2.5 rounded-lg border py-2 pl-2.5 pr-7 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 ${selected
-                  ? isBreast ? 'border-pink-300 bg-pink-50/70' : 'border-violet-300 bg-violet-50/70'
-                  : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+                className={`relative flex min-h-[68px] items-center gap-2.5 rounded-lg border py-2 pl-2.5 pr-7 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 ${selected
+                  ? isBreast ? 'border-pink-300 bg-pink-50/70' : 'border-plum-300 bg-plum-50/70'
+                  : 'border-border-strong bg-white hover:border-border-strong hover:bg-surface-muted'
                 }`}
               >
                 <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${selected
-                    ? isBreast ? 'bg-white text-pink-600' : 'bg-white text-violet-600'
-                    : 'bg-slate-100 text-slate-600'
+                    ? isBreast ? 'bg-white text-pink-600' : 'bg-white text-plum-600'
+                    : 'bg-surface-sunken text-foreground-soft'
                   }`}>
                   <ChoiceIcon size={17} aria-hidden="true" />
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-sm font-semibold text-slate-950">{choice.title}</span>
-                  <span className="mt-0.5 block truncate text-xs text-slate-600">{choice.description}</span>
+                  <span className="block text-sm font-semibold text-foreground">{choice.title}</span>
+                  <span className="mt-0.5 block truncate text-xs text-foreground-soft">{choice.description}</span>
                 </span>
-                {selected ? <CircleCheck size={16} className={`absolute right-2 top-2 ${isBreast ? 'text-pink-600' : 'text-violet-600'}`} aria-hidden="true" /> : null}
+                {selected ? <CircleCheck size={16} className={`absolute right-2 top-2 ${isBreast ? 'text-pink-600' : 'text-plum-600'}`} aria-hidden="true" /> : null}
               </button>
             )
           })}
@@ -391,8 +391,8 @@ export default function RecordComposerEditor({
     if (!activeBreastTimer || !breastTimerValues) {
       return (
         <div className="rounded-lg border border-pink-100 bg-pink-50/60 p-4">
-          <p className="text-sm font-medium text-slate-900">从哪一侧开始？</p>
-          <p className="mt-1 text-sm text-slate-600">计时会在切换页面或刷新后继续保留。</p>
+          <p className="text-sm font-medium text-foreground">从哪一侧开始？</p>
+          <p className="mt-1 text-sm text-foreground-soft">计时会在切换页面或刷新后继续保留。</p>
           <div className="mt-4 grid grid-cols-2 gap-3">
             <button type="button" onClick={() => onStartBreastTimer('left', draft.babyId)} className="flex min-h-12 items-center justify-center gap-2 rounded-lg bg-pink-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-pink-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 focus-visible:ring-offset-2">
               <Play size={17} />左侧开始
@@ -410,9 +410,9 @@ export default function RecordComposerEditor({
         <div className="flex items-center justify-between gap-4">
           <div>
             <p className="text-sm font-medium text-pink-800">正在计时 · {activeBreastTimer.side === 'left' ? '左侧' : '右侧'}</p>
-            <p className="mt-1 font-mono text-3xl font-semibold tabular-nums text-slate-950">{formatElapsed(activeBreastTimer.side === 'left' ? breastTimerValues.left : breastTimerValues.right)}</p>
+            <p className="mt-1 font-mono text-3xl font-semibold tabular-nums text-foreground">{formatElapsed(activeBreastTimer.side === 'left' ? breastTimerValues.left : breastTimerValues.right)}</p>
           </div>
-          <div className="text-right text-xs leading-5 text-slate-600">
+          <div className="text-right text-xs leading-5 text-foreground-soft">
             <p>左侧 {formatElapsed(breastTimerValues.left)}</p>
             <p>右侧 {formatElapsed(breastTimerValues.right)}</p>
           </div>
@@ -421,7 +421,7 @@ export default function RecordComposerEditor({
           <button type="button" onClick={onSwitchBreastSide} className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-pink-200 bg-white px-3 text-sm font-medium text-pink-700 hover:bg-pink-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500">
             <RotateCcw size={16} />切换到{activeBreastTimer.side === 'left' ? '右侧' : '左侧'}
           </button>
-          <button type="button" onClick={() => { onFinishTimer(); setTimerMode('manual') }} className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-slate-900 px-3 text-sm font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-700">
+          <button type="button" onClick={() => { onFinishTimer(); setTimerMode('manual') }} className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-slate-900 px-3 text-sm font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400">
             <Pause size={16} />完成计时
           </button>
         </div>
@@ -432,10 +432,10 @@ export default function RecordComposerEditor({
   const renderSleepTimer = () => {
     if (!activeSleepTimer) {
       return (
-        <div className="rounded-lg border border-violet-100 bg-violet-50/60 p-4">
-          <p className="text-sm font-medium text-slate-900">宝宝准备睡觉了吗？</p>
-          <p className="mt-1 text-sm text-slate-600">开始后可关闭面板，醒来时从全局计时条结束。</p>
-          <button type="button" onClick={() => onStartSleepTimer(draft.babyId)} className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-violet-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2">
+        <div className="rounded-lg border border-plum-100 bg-plum-50/60 p-4">
+          <p className="text-sm font-medium text-foreground">宝宝准备睡觉了吗？</p>
+          <p className="mt-1 text-sm text-foreground-soft">开始后可关闭面板，醒来时从全局计时条结束。</p>
+          <button type="button" onClick={() => onStartSleepTimer(draft.babyId)} className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-plum-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-plum-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-plum-500 focus-visible:ring-offset-2">
             <MoonIcon />开始睡眠
           </button>
         </div>
@@ -443,10 +443,10 @@ export default function RecordComposerEditor({
     }
 
     return (
-      <div className="rounded-lg border border-violet-200 bg-violet-50/70 p-4 text-center">
-        <p className="text-sm font-medium text-violet-800">宝宝正在睡</p>
-        <p className="mt-2 font-mono text-3xl font-semibold tabular-nums text-slate-950">{formatElapsed(sleepElapsed)}</p>
-        <button type="button" onClick={() => { onFinishTimer(); setTimerMode('manual') }} className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-700">
+      <div className="rounded-lg border border-plum-200 bg-plum-50/70 p-4 text-center">
+        <p className="text-sm font-medium text-plum-800">宝宝正在睡</p>
+        <p className="mt-2 font-mono text-3xl font-semibold tabular-nums text-foreground">{formatElapsed(sleepElapsed)}</p>
+        <button type="button" onClick={() => { onFinishTimer(); setTimerMode('manual') }} className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400">
           <Check size={17} />醒了，确认时间
         </button>
       </div>
@@ -517,12 +517,12 @@ export default function RecordComposerEditor({
     return (
       <div className="space-y-4">
         <div>
-          <label htmlFor="composer-memo-title" className="mb-1.5 block text-sm font-medium text-slate-700">备忘标题 <span className="text-red-600">*</span></label>
-          <input id="composer-memo-title" value={draft.memoTitle} onChange={event => update({ memoTitle: event.target.value })} maxLength={100} autoFocus placeholder="例如：接种第二针乙肝疫苗" aria-invalid={submitAttempted && !draft.memoTitle.trim()} className="min-h-12 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-base text-slate-950 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100" />
+          <label htmlFor="composer-memo-title" className="mb-1.5 block text-sm font-medium text-foreground-soft">备忘标题 <span className="text-red-600">*</span></label>
+          <input id="composer-memo-title" value={draft.memoTitle} onChange={event => update({ memoTitle: event.target.value })} maxLength={100} autoFocus placeholder="例如：接种第二针乙肝疫苗" aria-invalid={submitAttempted && !draft.memoTitle.trim()} className="min-h-12 w-full rounded-lg border border-border-strong bg-white px-3.5 text-base text-foreground outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100" />
         </div>
         <div>
-          <label htmlFor="composer-memo-content" className="mb-1.5 block text-sm font-medium text-slate-700">详细描述 <span className="font-normal text-slate-500">（可选）</span></label>
-          <textarea id="composer-memo-content" value={draft.memoContent} onChange={event => update({ memoContent: event.target.value })} maxLength={500} rows={3} placeholder="添加需要记住的内容" className="w-full resize-none rounded-lg border border-slate-300 bg-white px-3.5 py-3 text-base text-slate-950 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100" />
+          <label htmlFor="composer-memo-content" className="mb-1.5 block text-sm font-medium text-foreground-soft">详细描述 <span className="font-normal text-foreground-muted">（可选）</span></label>
+          <textarea id="composer-memo-content" value={draft.memoContent} onChange={event => update({ memoContent: event.target.value })} maxLength={500} rows={3} placeholder="添加需要记住的内容" className="w-full resize-none rounded-lg border border-border-strong bg-white px-3.5 py-3 text-base text-foreground outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100" />
         </div>
       </div>
     )
@@ -534,8 +534,8 @@ export default function RecordComposerEditor({
         <div className="mx-auto max-w-xl">
           {babies.length > 1 ? (
             <div className="mb-5">
-              <label htmlFor="composer-baby" className="mb-1.5 block text-sm font-medium text-slate-700">记录宝宝</label>
-              <select id="composer-baby" value={draft.babyId} onChange={event => update({ babyId: event.target.value })} className="min-h-12 w-full rounded-lg border border-slate-300 bg-white py-2 pl-3.5 pr-10 text-base font-medium text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100">
+              <label htmlFor="composer-baby" className="mb-1.5 block text-sm font-medium text-foreground-soft">记录宝宝</label>
+              <select id="composer-baby" value={draft.babyId} onChange={event => update({ babyId: event.target.value })} className="min-h-12 w-full rounded-lg border border-border-strong bg-white py-2 pl-3.5 pr-10 text-base font-medium text-foreground focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100">
                 {babies.map(baby => <option key={baby.id} value={baby.id}>{baby.name}</option>)}
               </select>
             </div>
@@ -548,22 +548,22 @@ export default function RecordComposerEditor({
           </div>
 
           {showFormActions ? (
-            <div className="mt-5 border-t border-slate-100 pt-4">
+            <div className="mt-5 border-t border-border-soft pt-4">
               {kind === 'memo' ? (
                 <div>
-                  <label htmlFor="composer-event-time" className="mb-1.5 flex items-center gap-2 text-sm font-medium text-slate-700">
+                  <label htmlFor="composer-event-time" className="mb-1.5 flex items-center gap-2 text-sm font-medium text-foreground-soft">
                     <Clock3 size={17} aria-hidden="true" />备忘时间
                   </label>
-                  <input id="composer-event-time" type="datetime-local" value={draft.eventTime} onChange={event => update({ eventTime: event.target.value })} className="min-h-12 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-base text-slate-950 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" />
+                  <input id="composer-event-time" type="datetime-local" value={draft.eventTime} onChange={event => update({ eventTime: event.target.value })} className="min-h-12 w-full rounded-lg border border-border-strong bg-white px-3.5 text-base text-foreground outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100" />
                 </div>
               ) : (
                 <>
                   {type !== 'CUSTOM' ? (
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <button type="button" onClick={() => setNotesOpen(current => !current)} aria-expanded={notesOpen} className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                      <button type="button" onClick={() => setNotesOpen(current => !current)} aria-expanded={notesOpen} className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium text-foreground-soft hover:bg-surface-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
                         <MessageSquarePlus size={17} />{notesOpen ? '收起备注' : '添加备注'}
                       </button>
-                      <button type="button" onClick={() => setTimeOpen(current => !current)} aria-expanded={timeOpen} className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                      <button type="button" onClick={() => setTimeOpen(current => !current)} aria-expanded={timeOpen} className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium text-foreground-soft hover:bg-surface-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
                         <Clock3 size={17} />记录时间：{getRelativeTimeLabel(draft.eventTime)}<ChevronDown size={15} className={`transition-transform ${timeOpen ? 'rotate-180' : ''}`} />
                       </button>
                     </div>
@@ -571,15 +571,15 @@ export default function RecordComposerEditor({
 
                   {timeOpen ? (
                     <div className="mt-3">
-                      <label htmlFor="composer-event-time" className="mb-1.5 block text-sm font-medium text-slate-700">记录时间</label>
-                      <input id="composer-event-time" type="datetime-local" value={draft.eventTime} onChange={event => update({ eventTime: event.target.value })} className="min-h-12 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-base text-slate-950 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" />
+                      <label htmlFor="composer-event-time" className="mb-1.5 block text-sm font-medium text-foreground-soft">记录时间</label>
+                      <input id="composer-event-time" type="datetime-local" value={draft.eventTime} onChange={event => update({ eventTime: event.target.value })} className="min-h-12 w-full rounded-lg border border-border-strong bg-white px-3.5 text-base text-foreground outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100" />
                     </div>
                   ) : null}
 
                   {notesOpen ? (
                     <div className="mt-3">
-                      <label htmlFor="composer-notes" className="mb-1.5 block text-sm font-medium text-slate-700">备注 <span className="font-normal text-slate-500">（可选）</span></label>
-                      <textarea id="composer-notes" value={draft.notes} onChange={event => update({ notes: event.target.value })} rows={2} placeholder="添加这次记录的补充信息" className="w-full resize-none rounded-lg border border-slate-300 bg-white px-3.5 py-3 text-base text-slate-950 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" />
+                      <label htmlFor="composer-notes" className="mb-1.5 block text-sm font-medium text-foreground-soft">备注 <span className="font-normal text-foreground-muted">（可选）</span></label>
+                      <textarea id="composer-notes" value={draft.notes} onChange={event => update({ notes: event.target.value })} rows={2} placeholder="添加这次记录的补充信息" className="w-full resize-none rounded-lg border border-border-strong bg-white px-3.5 py-3 text-base text-foreground outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100" />
                     </div>
                   ) : null}
                 </>
@@ -590,7 +590,7 @@ export default function RecordComposerEditor({
       </div>
 
       {showFormActions ? (
-        <div className="border-t border-slate-200 bg-white px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] pt-3 sm:px-6 sm:pb-4">
+        <div className="border-t border-border-strong bg-white px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] pt-3 sm:px-6 sm:pb-4">
           <div className="mx-auto max-w-xl">
             {submitError ? (
               <div role="alert" className="mb-3 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">

@@ -64,7 +64,7 @@ export function StatsEmptyState({
   icon: Icon,
   title,
   description,
-  className = 'py-8 text-center text-slate-400',
+  className = 'py-8 text-center text-foreground-subtle',
 }: StatsEmptyStateProps) {
   return (
     <div className={className}>
@@ -103,7 +103,7 @@ export function StatsSegmentedTabs({
                 ? 'bg-white text-brand-600 shadow-card'
                 : item.disabled
                   ? 'cursor-not-allowed text-stone-300'
-                  : 'text-stone-500 hover:bg-white/70 hover:text-[#33261e] active:bg-white/90'
+                  : 'text-stone-500 hover:bg-white/70 hover:text-foreground active:bg-white/90'
             }`}
             title={item.description}
           >
@@ -305,7 +305,7 @@ export function StatsRangePicker({
               className={`flex min-h-11 w-[136px] items-center gap-2 rounded-button border bg-white px-3 py-2 text-sm font-semibold shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-1 ${
                 showRangeMenu
                   ? 'border-brand-200 text-brand-600'
-                  : 'border-orange-200/80 text-[#33261e] hover:border-brand-200 hover:text-brand-600'
+                  : 'border-orange-200/80 text-foreground hover:border-brand-200 hover:text-brand-600'
               }`}
             >
               {loading ? (
@@ -352,7 +352,7 @@ export function StatsRangePicker({
                       className={`${mobileRangeOptionClasses} ${
                         selected
                           ? 'bg-brand-50 text-brand-600'
-                          : 'text-stone-600 hover:bg-orange-50/70 hover:text-[#33261e]'
+                          : 'text-stone-600 hover:bg-orange-50/70 hover:text-foreground'
                       }`}
                     >
                       <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${
@@ -376,7 +376,7 @@ export function StatsRangePicker({
                   className={`${mobileRangeOptionClasses} ${
                     value === 'custom' || showCustomRange
                       ? 'bg-brand-50 text-brand-600'
-                      : 'text-stone-600 hover:bg-orange-50/70 hover:text-[#33261e]'
+                      : 'text-stone-600 hover:bg-orange-50/70 hover:text-foreground'
                   }`}
                 >
                   <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
@@ -422,7 +422,7 @@ export function StatsRangePicker({
               className={`min-h-11 min-w-[64px] rounded-button px-3 py-2 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
                 value === option
                   ? 'bg-white text-brand-600 shadow-card'
-                  : 'text-stone-500 hover:bg-white/70 hover:text-[#33261e]'
+                  : 'text-stone-500 hover:bg-white/70 hover:text-foreground'
               }`}
             >
               {loading && value === option ? (
@@ -437,7 +437,7 @@ export function StatsRangePicker({
             className={`min-h-11 min-w-[76px] rounded-button px-3 py-2 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
               value === 'custom'
                 ? 'bg-white text-brand-600 shadow-card'
-                : 'text-stone-500 hover:bg-white/70 hover:text-[#33261e]'
+                : 'text-stone-500 hover:bg-white/70 hover:text-foreground'
             }`}
           >
             {loading && value === 'custom' ? (
@@ -464,7 +464,7 @@ export function StatsRangePicker({
                 value={draftStartDate}
                 max={draftEndDate || maxDate}
                 onChange={(event) => setDraftStartDate(event.target.value)}
-                className="min-h-11 w-full rounded-lg border border-orange-200/80 px-3 py-2 text-[#33261e] outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                className="min-h-11 w-full rounded-lg border border-orange-200/80 px-3 py-2 text-foreground outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
                 required
               />
             </label>
@@ -476,7 +476,7 @@ export function StatsRangePicker({
                 min={draftStartDate}
                 max={maxDate}
                 onChange={(event) => setDraftEndDate(event.target.value)}
-                className="min-h-11 w-full rounded-lg border border-orange-200/80 px-3 py-2 text-[#33261e] outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                className="min-h-11 w-full rounded-lg border border-orange-200/80 px-3 py-2 text-foreground outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
                 required
               />
             </label>

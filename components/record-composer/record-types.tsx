@@ -89,7 +89,7 @@ export interface RecordTypeMeta {
   label: string
   description: string
   icon: LucideIcon
-  tone: 'pink' | 'blue' | 'amber' | 'violet' | 'orange' | 'emerald' | 'red' | 'teal' | 'indigo'
+  tone: 'pink' | 'blue' | 'amber' | 'plum' | 'orange' | 'emerald' | 'red' | 'teal' | 'indigo'
 }
 
 export interface RecordTypeGroup {
@@ -116,7 +116,7 @@ export const recordTypeGroups: RecordTypeGroup[] = [
     label: '日常',
     types: [
       { type: 'DIAPER', label: '尿布', description: '小便、大便或都有', icon: Baby, tone: 'amber' },
-      { type: 'SLEEP', label: '睡眠', description: '开始计时或补记睡眠', icon: Moon, tone: 'violet' },
+      { type: 'SLEEP', label: '睡眠', description: '开始计时或补记睡眠', icon: Moon, tone: 'plum' },
       { type: 'AD_VITAMIN', label: 'AD / 维D', description: '分别记录两种补充剂', icon: Pill, tone: 'orange' },
       { type: 'MEMO', label: '备忘', description: '添加待办或提醒', icon: CalendarCheck, tone: 'indigo' },
     ],
@@ -127,7 +127,7 @@ export const recordTypeGroups: RecordTypeGroup[] = [
       { type: 'TEMPERATURE', label: '体温', description: '记录摄氏体温', icon: Thermometer, tone: 'red' },
       { type: 'WEIGHT', label: '体重', description: '记录公斤数', icon: Scale, tone: 'emerald' },
       { type: 'HEIGHT', label: '身高', description: '记录厘米数', icon: Ruler, tone: 'blue' },
-      { type: 'MEDICATION', label: '服药', description: '记录药物和剂量', icon: Pill, tone: 'violet' },
+      { type: 'MEDICATION', label: '服药', description: '记录药物和剂量', icon: Pill, tone: 'indigo' },
       { type: 'VACCINE', label: '疫苗', description: '记录疫苗和针次', icon: Syringe, tone: 'teal' },
       { type: 'TOOTH_ERUPTION', label: '长牙', description: '选择牙位并记录萌出时间', icon: SmilePlus, tone: 'emerald' },
       { type: 'CUSTOM', label: '自定义', description: '记录其他健康事项', icon: FilePenLine, tone: 'indigo' },
@@ -145,14 +145,14 @@ export const quickRecordGroupMeta: QuickRecordMeta[] = [
 
 export const toneClasses: Record<RecordTypeMeta['tone'], { icon: string; soft: string; border: string; text: string }> = {
   pink: { icon: 'text-pink-600', soft: 'bg-pink-50', border: 'border-pink-200', text: 'text-pink-700' },
-  blue: { icon: 'text-blue-600', soft: 'bg-blue-50', border: 'border-blue-200', text: 'text-blue-700' },
+  blue: { icon: 'text-brand-600', soft: 'bg-brand-50', border: 'border-brand-200', text: 'text-brand-700' },
   amber: { icon: 'text-amber-600', soft: 'bg-amber-50', border: 'border-amber-200', text: 'text-amber-700' },
-  violet: { icon: 'text-violet-600', soft: 'bg-violet-50', border: 'border-violet-200', text: 'text-violet-700' },
+  plum: { icon: 'text-plum-600', soft: 'bg-plum-50', border: 'border-plum-200', text: 'text-plum-700' },
   orange: { icon: 'text-orange-600', soft: 'bg-orange-50', border: 'border-orange-200', text: 'text-orange-700' },
   emerald: { icon: 'text-emerald-600', soft: 'bg-emerald-50', border: 'border-emerald-200', text: 'text-emerald-700' },
   red: { icon: 'text-red-600', soft: 'bg-red-50', border: 'border-red-200', text: 'text-red-700' },
-  teal: { icon: 'text-teal-600', soft: 'bg-teal-50', border: 'border-teal-200', text: 'text-teal-700' },
-  indigo: { icon: 'text-indigo-600', soft: 'bg-indigo-50', border: 'border-indigo-200', text: 'text-indigo-700' },
+  teal: { icon: 'text-sage-600', soft: 'bg-sage-50', border: 'border-sage-200', text: 'text-sage-700' },
+  indigo: { icon: 'text-clay-600', soft: 'bg-clay-50', border: 'border-clay-200', text: 'text-clay-700' },
 }
 
 export function getRecordTypeMeta(type: ComposerRecordType) {

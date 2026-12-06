@@ -578,7 +578,7 @@ export default function ReminderManager({ onBack }: Props) {
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-violet-600" />
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-brand-600" />
       </div>
     )
   }
@@ -589,18 +589,18 @@ export default function ReminderManager({ onBack }: Props) {
     <div className="max-w-4xl mx-auto px-3 sm:px-4 py-4 space-y-4 sm:space-y-5">
       {/* Header */}
       <div className="flex items-center space-x-3">
-        <button onClick={onBack} className="mobile-touch-target rounded-xl p-2 transition hover:bg-gray-100">
+        <button onClick={onBack} className="mobile-touch-target rounded-xl p-2 transition hover:bg-surface-sunken">
           <ArrowLeft size={20} />
         </button>
         <div className="flex items-center space-x-2">
-          <Bell size={22} className="text-violet-600" />
-          <h1 className="text-xl font-bold text-gray-900">提醒管理</h1>
+          <Bell size={22} className="text-brand-600" />
+          <h1 className="text-xl font-bold text-foreground">提醒管理</h1>
         </div>
       </div>
 
       {/* Feature intro */}
-      <div className="bg-violet-50 border border-violet-200 rounded-xl p-4">
-        <p className="text-sm text-violet-700">
+      <div className="bg-brand-50 border border-brand-200 rounded-xl p-4">
+        <p className="text-sm text-brand-700">
           <span className="font-medium">智能提醒</span>
           {' '}— 到时间后通过 Webhook 向外部发送通知（如微信、Telegram）。使用前请先在
           <button onClick={onBack} className="underline font-medium mx-0.5">设置 → Webhook 管理</button>
@@ -612,24 +612,24 @@ export default function ReminderManager({ onBack }: Props) {
       <div className="bg-white rounded-2xl p-4 shadow-sm sm:p-5">
         <div className="flex items-center justify-between gap-3">
           <div className="flex-1">
-            <p className="font-medium text-gray-900 text-sm">添加疫苗记录时自动创建体温监测提醒</p>
-            <p className="text-xs text-gray-400 mt-0.5">开启后，记录疫苗接种将自动添加定期测温提醒</p>
+            <p className="font-medium text-foreground text-sm">添加疫苗记录时自动创建体温监测提醒</p>
+            <p className="text-xs text-foreground-subtle mt-0.5">开启后，记录疫苗接种将自动添加定期测温提醒</p>
           </div>
           <button
             onClick={() => saveAutoConfig(!autoVaccineEnabled)}
             disabled={configLoading}
-            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors flex-shrink-0 ${autoVaccineEnabled ? 'bg-violet-500' : 'bg-gray-300'}`}
+            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors flex-shrink-0 ${autoVaccineEnabled ? 'bg-brand-500' : 'bg-surface-deep'}`}
           >
             <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${autoVaccineEnabled ? 'translate-x-6' : 'translate-x-1'}`} />
           </button>
         </div>
 
         {autoVaccineEnabled && (
-          <div className="mt-3 pt-2 border-t border-gray-100">
+          <div className="mt-3 pt-2 border-t border-border-soft">
             <button
               type="button"
               onClick={() => setConfigExpanded(!configExpanded)}
-              className="w-full flex items-center justify-between text-xs text-gray-500 hover:text-gray-700 py-1"
+              className="w-full flex items-center justify-between text-xs text-foreground-muted hover:text-foreground-soft py-1"
             >
               <span>{autoWindowDays}天 · 每{autoRepeatHours}小时 · {autoScheduleStart}-{autoScheduleEnd}</span>
               {configExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
@@ -639,41 +639,41 @@ export default function ReminderManager({ onBack }: Props) {
               <div className="mt-2 space-y-3">
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs text-gray-500 mb-1">监测天数</label>
+                    <label className="block text-xs text-foreground-muted mb-1">监测天数</label>
                     <div className="flex items-center gap-1">
                       <input
                         type="number" min={1} max={7} value={autoWindowDays}
                         onChange={e => setAutoWindowDays(Math.max(1, Math.min(7, parseInt(e.target.value) || 3)))}
                         onBlur={saveAutoDefaults}
-                        className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center focus:ring-2 focus:ring-violet-500 focus:border-transparent outline-none"
+                        className="w-full px-2 py-1.5 border border-border-strong rounded-lg text-sm text-center focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
                       />
-                      <span className="text-xs text-gray-400">天</span>
+                      <span className="text-xs text-foreground-subtle">天</span>
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs text-gray-500 mb-1">提醒频率</label>
+                    <label className="block text-xs text-foreground-muted mb-1">提醒频率</label>
                     <div className="flex items-center gap-1">
-                      <span className="text-xs text-gray-400">每</span>
+                      <span className="text-xs text-foreground-subtle">每</span>
                       <input
                         type="number" min={1} max={24} value={autoRepeatHours}
                         onChange={e => setAutoRepeatHours(Math.max(1, Math.min(24, parseInt(e.target.value) || 5)))}
                         onBlur={saveAutoDefaults}
-                        className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-sm text-center focus:ring-2 focus:ring-violet-500 focus:border-transparent outline-none"
+                        className="w-full px-2 py-1.5 border border-border-strong rounded-lg text-sm text-center focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
                       />
-                      <span className="text-xs text-gray-400">小时</span>
+                      <span className="text-xs text-foreground-subtle">小时</span>
                     </div>
                   </div>
                 </div>
                 <div>
-                  <label className="block text-xs text-gray-500 mb-1">活跃时段</label>
+                  <label className="block text-xs text-foreground-muted mb-1">活跃时段</label>
                   <div className="flex items-center gap-2">
                     <input type="time" value={autoScheduleStart}
                       onChange={e => setAutoScheduleStart(e.target.value)} onBlur={saveAutoDefaults}
-                      className="flex-1 px-2 py-1.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-violet-500 focus:border-transparent outline-none" />
-                    <span className="text-xs text-gray-400">—</span>
+                      className="flex-1 px-2 py-1.5 border border-border-strong rounded-lg text-sm focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none" />
+                    <span className="text-xs text-foreground-subtle">—</span>
                     <input type="time" value={autoScheduleEnd}
                       onChange={e => setAutoScheduleEnd(e.target.value)} onBlur={saveAutoDefaults}
-                      className="flex-1 px-2 py-1.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-violet-500 focus:border-transparent outline-none" />
+                      className="flex-1 px-2 py-1.5 border border-border-strong rounded-lg text-sm focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none" />
                   </div>
                 </div>
               </div>
@@ -685,13 +685,13 @@ export default function ReminderManager({ onBack }: Props) {
       {/* Rule List */}
       <div className="bg-white rounded-2xl p-4 shadow-sm sm:p-5">
         <div className="flex items-center justify-between gap-3 mb-4">
-          <h2 className="text-lg font-bold text-gray-900">
+          <h2 className="text-lg font-bold text-foreground">
             我的提醒
-            <span className="text-sm font-normal text-gray-400 ml-2">({rules.length})</span>
+            <span className="text-sm font-normal text-foreground-subtle ml-2">({rules.length})</span>
           </h2>
           <button
             onClick={openCreateModal}
-            className="mobile-touch-target inline-flex items-center rounded-xl px-2 py-2 text-violet-600 transition hover:text-violet-700"
+            className="mobile-touch-target inline-flex items-center rounded-xl px-2 py-2 text-brand-600 transition hover:text-brand-700"
           >
             <Plus size={20} className="mr-1" />
             创建
@@ -699,10 +699,10 @@ export default function ReminderManager({ onBack }: Props) {
         </div>
 
         {rules.length === 0 ? (
-          <div className="text-center py-8 text-gray-500">
-            <Bell size={48} className="mx-auto mb-2 text-gray-300" />
+          <div className="text-center py-8 text-foreground-muted">
+            <Bell size={48} className="mx-auto mb-2 text-foreground-subtle" />
             <p>还没有创建提醒规则</p>
-            <p className="text-sm mt-1 text-gray-400">创建一个来自动监测宝宝状态</p>
+            <p className="text-sm mt-1 text-foreground-subtle">创建一个来自动监测宝宝状态</p>
           </div>
         ) : (
           <>
@@ -711,19 +711,19 @@ export default function ReminderManager({ onBack }: Props) {
               {rules.filter(r => !isExpiredEventWindow(r)).map(rule => (
                 <div
                   key={rule.id}
-                  className={`rounded-xl border p-4 transition ${rule.enabled ? 'border-gray-100 bg-gray-50' : 'border-gray-100 bg-gray-50/50 opacity-60'}`}
+                  className={`rounded-xl border p-4 transition ${rule.enabled ? 'border-border-soft bg-surface-muted' : 'border-border-soft bg-surface-muted opacity-60'}`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="text-lg">{getTypeIcon(rule.triggerType, rule.triggerConfig)}</span>
-                        <p className="font-medium text-gray-900 truncate">
+                        <p className="font-medium text-foreground truncate">
                           {rule.name || getTypeLabel(rule.triggerType)}
                         </p>
                       </div>
-                      <p className="text-sm text-gray-500 mt-1">{getRuleSummary(rule)}</p>
+                      <p className="text-sm text-foreground-muted mt-1">{getRuleSummary(rule)}</p>
                       {rule.lastFiredAt && (
-                        <p className="text-xs text-gray-400 mt-1 flex items-center gap-1">
+                        <p className="text-xs text-foreground-subtle mt-1 flex items-center gap-1">
                           上次触发: {formatDistanceToNow(new Date(rule.lastFiredAt), { locale: zhCN, addSuffix: true })}
                         </p>
                       )}
@@ -732,7 +732,7 @@ export default function ReminderManager({ onBack }: Props) {
                       {/* Toggle switch */}
                       <button
                         onClick={() => handleToggle(rule.id, !rule.enabled)}
-                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${rule.enabled ? 'bg-violet-500' : 'bg-gray-300'}`}
+                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${rule.enabled ? 'bg-brand-500' : 'bg-surface-deep'}`}
                       >
                         <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${rule.enabled ? 'translate-x-6' : 'translate-x-1'}`} />
                       </button>
@@ -740,15 +740,15 @@ export default function ReminderManager({ onBack }: Props) {
                       <div className="relative">
                         <button
                           onClick={() => setMenuOpen(menuOpen === rule.id ? null : rule.id)}
-                          className="mobile-touch-target rounded-xl p-2 text-gray-400 transition hover:bg-gray-100 hover:text-gray-600"
+                          className="mobile-touch-target rounded-xl p-2 text-foreground-subtle transition hover:bg-surface-sunken hover:text-foreground-soft"
                         >
                           <MoreVertical size={16} />
                         </button>
                         {menuOpen === rule.id && (
-                          <div className="absolute right-0 top-full mt-1 z-20 bg-white rounded-xl shadow-lg border border-gray-100 py-1 min-w-[100px]">
+                          <div className="absolute right-0 top-full mt-1 z-20 bg-white rounded-xl shadow-lg border border-border-soft py-1 min-w-[100px]">
                             <button
                               onClick={() => handleEdit(rule)}
-                              className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition"
+                              className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-foreground-soft hover:bg-surface-muted transition"
                             >
                               <Edit2 size={14} />
                               编辑
@@ -771,11 +771,11 @@ export default function ReminderManager({ onBack }: Props) {
 
             {/* Expired rules section */}
             {rules.filter(r => isExpiredEventWindow(r)).length > 0 && (
-              <div className="mt-4 pt-3 border-t border-gray-100">
+              <div className="mt-4 pt-3 border-t border-border-soft">
                 <button
                   type="button"
                   onClick={() => setExpiredExpanded(!expiredExpanded)}
-                  className="flex items-center gap-2 text-sm text-gray-400 hover:text-gray-600 transition"
+                  className="flex items-center gap-2 text-sm text-foreground-subtle hover:text-foreground-soft transition"
                 >
                   {expiredExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                   已过期 ({rules.filter(r => isExpiredEventWindow(r)).length})
@@ -785,28 +785,28 @@ export default function ReminderManager({ onBack }: Props) {
                     {rules.filter(r => isExpiredEventWindow(r)).map(rule => (
                       <div
                         key={rule.id}
-                        className="rounded-xl border border-gray-100 bg-gray-50/50 p-4 opacity-60"
+                        className="rounded-xl border border-border-soft bg-surface-muted p-4 opacity-60"
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2">
                               <span className="text-lg">{getTypeIcon(rule.triggerType, rule.triggerConfig)}</span>
-                              <p className="font-medium text-gray-900 truncate">
+                              <p className="font-medium text-foreground truncate">
                                 {rule.name || getTypeLabel(rule.triggerType)}
                               </p>
-                              <span className="text-xs bg-gray-200 text-gray-500 px-1.5 py-0.5 rounded-full flex-shrink-0">已过期</span>
+                              <span className="text-xs bg-surface-deep text-foreground-muted px-1.5 py-0.5 rounded-full flex-shrink-0">已过期</span>
                             </div>
-                            <p className="text-sm text-gray-500 mt-1">{getRuleSummary(rule)}</p>
+                            <p className="text-sm text-foreground-muted mt-1">{getRuleSummary(rule)}</p>
                           </div>
                           <div className="relative flex-shrink-0">
                             <button
                               onClick={() => setMenuOpen(menuOpen === rule.id ? null : rule.id)}
-                              className="mobile-touch-target rounded-xl p-2 text-gray-400 transition hover:bg-gray-100 hover:text-gray-600"
+                              className="mobile-touch-target rounded-xl p-2 text-foreground-subtle transition hover:bg-surface-sunken hover:text-foreground-soft"
                             >
                               <MoreVertical size={16} />
                             </button>
                             {menuOpen === rule.id && (
-                              <div className="absolute right-0 top-full mt-1 z-20 bg-white rounded-xl shadow-lg border border-gray-100 py-1 min-w-[100px]">
+                              <div className="absolute right-0 top-full mt-1 z-20 bg-white rounded-xl shadow-lg border border-border-soft py-1 min-w-[100px]">
                                 <button
                                   onClick={() => { setMenuOpen(null); handleDelete(rule.id) }}
                                   className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-red-600 hover:bg-red-50 transition"
@@ -832,13 +832,13 @@ export default function ReminderManager({ onBack }: Props) {
       <div className="bg-white rounded-2xl p-4 shadow-sm sm:p-5">
         <div className="flex items-center justify-between gap-3 mb-4">
           <div className="flex items-center gap-2">
-            <h2 className="text-lg font-bold text-gray-900">执行日志</h2>
+            <h2 className="text-lg font-bold text-foreground">执行日志</h2>
             {logsTotal > 0 && (
-              <span className="text-xs font-medium text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">{logsTotal}</span>
+              <span className="text-xs font-medium text-foreground-subtle bg-surface-sunken px-2 py-0.5 rounded-full">{logsTotal}</span>
             )}
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={fetchLogs} disabled={logsLoading} className="mobile-touch-target rounded-xl p-2 text-gray-400 transition hover:bg-gray-100 disabled:opacity-50">
+            <button onClick={fetchLogs} disabled={logsLoading} className="mobile-touch-target rounded-xl p-2 text-foreground-subtle transition hover:bg-surface-sunken disabled:opacity-50">
               <RefreshCw size={16} className={logsLoading ? 'animate-spin' : ''} />
             </button>
             {logsTotal > 0 && (
@@ -851,18 +851,18 @@ export default function ReminderManager({ onBack }: Props) {
         </div>
 
         {logs.length === 0 ? (
-          <div className="text-center py-8 text-gray-500">
-            <ScrollText size={48} className="mx-auto mb-2 text-gray-300" />
+          <div className="text-center py-8 text-foreground-muted">
+            <ScrollText size={48} className="mx-auto mb-2 text-foreground-subtle" />
             <p>暂无执行记录</p>
-            <p className="text-sm mt-1 text-gray-400">提醒触发后将在此显示（保留 72 小时）</p>
+            <p className="text-sm mt-1 text-foreground-subtle">提醒触发后将在此显示（保留 72 小时）</p>
           </div>
         ) : (
           <div className="space-y-1.5 max-h-[300px] overflow-y-auto">
             {logs.map(log => (
-              <div key={log.id} className="flex items-center gap-2 px-3 py-2 rounded-lg bg-gray-50 text-sm">
+              <div key={log.id} className="flex items-center gap-2 px-3 py-2 rounded-lg bg-surface-muted text-sm">
                 <span className={`flex-shrink-0 w-2 h-2 rounded-full ${log.status === 'success' ? 'bg-green-400' : log.status === 'failed' ? 'bg-red-400' : 'bg-yellow-400'}`} />
-                <span className="flex-1 min-w-0 truncate text-gray-700">{log.summary}</span>
-                <span className="flex-shrink-0 text-xs text-gray-400 tabular-nums">
+                <span className="flex-1 min-w-0 truncate text-foreground-soft">{log.summary}</span>
+                <span className="flex-shrink-0 text-xs text-foreground-subtle tabular-nums">
                   {formatDistanceToNow(new Date(log.timestamp), { locale: zhCN, addSuffix: true })}
                 </span>
               </div>
@@ -881,13 +881,13 @@ export default function ReminderManager({ onBack }: Props) {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
           <div className="bg-white rounded-2xl w-full max-w-md max-h-[85vh] overflow-y-auto shadow-xl">
             {/* Modal header */}
-            <div className="flex items-center justify-between p-5 pb-3 sticky top-0 bg-white rounded-t-2xl border-b border-gray-100">
-              <h3 className="text-lg font-bold text-gray-900">
+            <div className="flex items-center justify-between p-5 pb-3 sticky top-0 bg-white rounded-t-2xl border-b border-border-soft">
+              <h3 className="text-lg font-bold text-foreground">
                 {editingRule
                   ? getTypeIcon(formType) + ' 编辑提醒'
                   : modalStep === 'type' ? '创建提醒' : getTypeIcon(formType) + ' ' + getTypeLabel(formType)}
               </h3>
-              <button onClick={() => { setShowModal(false); setEditingRule(null) }} className="p-2 hover:bg-gray-100 rounded-lg transition">
+              <button onClick={() => { setShowModal(false); setEditingRule(null) }} className="p-2 hover:bg-surface-sunken rounded-lg transition">
                 <X size={20} />
               </button>
             </div>
@@ -898,52 +898,52 @@ export default function ReminderManager({ onBack }: Props) {
                 <div className="space-y-3">
                   <button
                     onClick={() => handleTypeSelect('interval')}
-                    className="w-full text-left rounded-xl border-2 border-gray-100 p-4 transition hover:border-violet-300 hover:bg-violet-50/50"
+                    className="w-full text-left rounded-xl border-2 border-border-soft p-4 transition hover:border-brand-300 hover:bg-brand-50/50"
                   >
                     <div className="flex items-center gap-3">
                       <span className="text-2xl">🍼</span>
                       <div>
-                        <p className="font-medium text-gray-900">喂养超时提醒</p>
-                        <p className="text-sm text-gray-500">超过设定时间没有喂养记录时提醒</p>
+                        <p className="font-medium text-foreground">喂养超时提醒</p>
+                        <p className="text-sm text-foreground-muted">超过设定时间没有喂养记录时提醒</p>
                       </div>
                     </div>
                   </button>
 
                   <button
                     onClick={() => handleTypeSelect('cron')}
-                    className="w-full text-left rounded-xl border-2 border-gray-100 p-4 transition hover:border-violet-300 hover:bg-violet-50/50"
+                    className="w-full text-left rounded-xl border-2 border-border-soft p-4 transition hover:border-brand-300 hover:bg-brand-50/50"
                   >
                     <div className="flex items-center gap-3">
                       <span className="text-2xl">⏰</span>
                       <div>
-                        <p className="font-medium text-gray-900">每日定时提醒</p>
-                        <p className="text-sm text-gray-500">每天固定时间提醒（如吃AD、吃药）</p>
+                        <p className="font-medium text-foreground">每日定时提醒</p>
+                        <p className="text-sm text-foreground-muted">每天固定时间提醒（如吃AD、吃药）</p>
                       </div>
                     </div>
                   </button>
 
                   <button
                     onClick={() => handleTypeSelect('event_window')}
-                    className="w-full text-left rounded-xl border-2 border-gray-100 p-4 transition hover:border-violet-300 hover:bg-violet-50/50"
+                    className="w-full text-left rounded-xl border-2 border-border-soft p-4 transition hover:border-brand-300 hover:bg-brand-50/50"
                   >
                     <div className="flex items-center gap-3">
                       <span className="text-2xl">💉</span>
                       <div>
-                        <p className="font-medium text-gray-900">疫苗后监测提醒</p>
-                        <p className="text-sm text-gray-500">接种疫苗后定期提醒测量体温</p>
+                        <p className="font-medium text-foreground">疫苗后监测提醒</p>
+                        <p className="text-sm text-foreground-muted">接种疫苗后定期提醒测量体温</p>
                       </div>
                     </div>
                   </button>
 
                   <button
                     onClick={() => handleTypeSelect('health_interval')}
-                    className="w-full text-left rounded-xl border-2 border-gray-100 p-4 transition hover:border-violet-300 hover:bg-violet-50/50"
+                    className="w-full text-left rounded-xl border-2 border-border-soft p-4 transition hover:border-brand-300 hover:bg-brand-50/50"
                   >
                     <div className="flex items-center gap-3">
                       <span className="text-2xl">🩺</span>
                       <div>
-                        <p className="font-medium text-gray-900">健康定期提醒</p>
-                        <p className="text-sm text-gray-500">每隔一段时间提醒检测身高体重等</p>
+                        <p className="font-medium text-foreground">健康定期提醒</p>
+                        <p className="text-sm text-foreground-muted">每隔一段时间提醒检测身高体重等</p>
                       </div>
                     </div>
                   </button>
@@ -957,7 +957,7 @@ export default function ReminderManager({ onBack }: Props) {
                   {!editingRule && (
                     <button
                       onClick={() => setModalStep('type')}
-                      className="text-sm text-violet-600 hover:text-violet-700 flex items-center gap-1"
+                      className="text-sm text-brand-600 hover:text-brand-700 flex items-center gap-1"
                     >
                       <ArrowLeft size={14} /> 重新选择类型
                     </button>
@@ -965,11 +965,11 @@ export default function ReminderManager({ onBack }: Props) {
 
                   {/* Baby selector (common) */}
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1.5">宝宝</label>
+                    <label className="block text-sm font-medium text-foreground-soft mb-1.5">宝宝</label>
                     <select
                       value={formBabyId}
                       onChange={e => setFormBabyId(e.target.value)}
-                      className="w-full px-3 py-2.5 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-violet-500 focus:border-transparent outline-none"
+                      className="w-full px-3 py-2.5 border border-border-strong rounded-lg bg-white focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
                     >
                       {babies.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
                     </select>
@@ -979,7 +979,7 @@ export default function ReminderManager({ onBack }: Props) {
                   {formType === 'interval' && (
                     <>
                       <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1.5">喂养类型</label>
+                        <label className="block text-sm font-medium text-foreground-soft mb-1.5">喂养类型</label>
                         <div className="flex flex-wrap gap-2">
                           {FEEDING_TYPES.map(ft => (
                             <button
@@ -994,8 +994,8 @@ export default function ReminderManager({ onBack }: Props) {
                               }}
                               className={`px-3 py-1.5 rounded-full text-sm border transition ${
                                 feedingTypes.includes(ft.value)
-                                  ? 'bg-violet-100 border-violet-300 text-violet-700'
-                                  : 'bg-white border-gray-200 text-gray-600 hover:border-violet-200'
+                                  ? 'bg-brand-100 border-brand-300 text-brand-700'
+                                  : 'bg-white border-border-strong text-foreground-soft hover:border-brand-200'
                               }`}
                             >
                               {ft.label}
@@ -1005,7 +1005,7 @@ export default function ReminderManager({ onBack }: Props) {
                       </div>
 
                       <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1.5">超时时长</label>
+                        <label className="block text-sm font-medium text-foreground-soft mb-1.5">超时时长</label>
                         <div className="flex items-center gap-2">
                           <input
                             type="number"
@@ -1013,40 +1013,40 @@ export default function ReminderManager({ onBack }: Props) {
                             max={24}
                             value={intervalHours}
                             onChange={e => setIntervalHours(Math.max(0, parseInt(e.target.value) || 0))}
-                            className="w-20 px-3 py-2.5 border border-gray-300 rounded-lg text-center focus:ring-2 focus:ring-violet-500 focus:border-transparent outline-none"
+                            className="w-20 px-3 py-2.5 border border-border-strong rounded-lg text-center focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
                           />
-                          <span className="text-sm text-gray-500">小时</span>
+                          <span className="text-sm text-foreground-muted">小时</span>
                           <input
                             type="number"
                             min={0}
                             max={59}
                             value={intervalMinutes}
                             onChange={e => setIntervalMinutes(Math.max(0, Math.min(59, parseInt(e.target.value) || 0)))}
-                            className="w-20 px-3 py-2.5 border border-gray-300 rounded-lg text-center focus:ring-2 focus:ring-violet-500 focus:border-transparent outline-none"
+                            className="w-20 px-3 py-2.5 border border-border-strong rounded-lg text-center focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
                           />
-                          <span className="text-sm text-gray-500">分钟</span>
+                          <span className="text-sm text-foreground-muted">分钟</span>
                         </div>
-                        <p className="text-xs text-gray-400 mt-1">距上次喂养超过此时间后触发提醒</p>
+                        <p className="text-xs text-foreground-subtle mt-1">距上次喂养超过此时间后触发提醒</p>
                       </div>
 
                       <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1.5">活跃时段</label>
+                        <label className="block text-sm font-medium text-foreground-soft mb-1.5">活跃时段</label>
                         <div className="flex items-center gap-2">
                           <input
                             type="time"
                             value={scheduleStart}
                             onChange={e => setScheduleStart(e.target.value)}
-                            className="flex-1 px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-violet-500 focus:border-transparent outline-none"
+                            className="flex-1 px-3 py-2.5 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
                           />
-                          <span className="text-gray-400">—</span>
+                          <span className="text-foreground-subtle">—</span>
                           <input
                             type="time"
                             value={scheduleEnd}
                             onChange={e => setScheduleEnd(e.target.value)}
-                            className="flex-1 px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-violet-500 focus:border-transparent outline-none"
+                            className="flex-1 px-3 py-2.5 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
                           />
                         </div>
-                        <p className="text-xs text-gray-400 mt-1">此时段外不会提醒（如夜间睡眠时）</p>
+                        <p className="text-xs text-foreground-subtle mt-1">此时段外不会提醒（如夜间睡眠时）</p>
                       </div>
                     </>
                   )}
@@ -1055,7 +1055,7 @@ export default function ReminderManager({ onBack }: Props) {
                   {formType === 'cron' && (
                     <>
                       <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1.5">提醒时间</label>
+                        <label className="block text-sm font-medium text-foreground-soft mb-1.5">提醒时间</label>
                         <div className="flex items-center gap-2">
                           <input
                             type="time"
@@ -1065,21 +1065,21 @@ export default function ReminderManager({ onBack }: Props) {
                               setCronHour(parseInt(h))
                               setCronMinute(parseInt(m))
                             }}
-                            className="flex-1 px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-violet-500 focus:border-transparent outline-none"
+                            className="flex-1 px-3 py-2.5 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
                           />
                         </div>
-                        <p className="text-xs text-gray-400 mt-1">每天此时间触发提醒（北京时间）</p>
+                        <p className="text-xs text-foreground-subtle mt-1">每天此时间触发提醒（北京时间）</p>
                       </div>
 
                       <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1.5">提醒内容</label>
+                        <label className="block text-sm font-medium text-foreground-soft mb-1.5">提醒内容</label>
                         <input
                           type="text"
                           value={cronContent}
                           onChange={e => setCronContent(e.target.value)}
                           placeholder="如：该给宝宝吃AD啦"
                           maxLength={100}
-                          className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-violet-500 focus:border-transparent outline-none"
+                          className="w-full px-3 py-2.5 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
                         />
                       </div>
                     </>
@@ -1089,38 +1089,38 @@ export default function ReminderManager({ onBack }: Props) {
                   {formType === 'event_window' && (
                     <>
                       <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1.5">疫苗信息（可选）</label>
+                        <label className="block text-sm font-medium text-foreground-soft mb-1.5">疫苗信息（可选）</label>
                         <input
                           type="text"
                           value={vaccineNote}
                           onChange={e => setVaccineNote(e.target.value)}
                           placeholder="如：乙肝疫苗 第2针/共3针"
                           maxLength={100}
-                          className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-violet-500 focus:border-transparent outline-none"
+                          className="w-full px-3 py-2.5 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1.5">接种时间</label>
+                        <label className="block text-sm font-medium text-foreground-soft mb-1.5">接种时间</label>
                         <div className="flex items-center gap-2">
                           <input
                             type="date"
                             value={anchorDate}
                             onChange={e => setAnchorDate(e.target.value)}
-                            className="flex-1 px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-violet-500 focus:border-transparent outline-none"
+                            className="flex-1 px-3 py-2.5 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
                           />
                           <input
                             type="time"
                             value={anchorTime}
                             onChange={e => setAnchorTime(e.target.value)}
-                            className="w-28 px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-violet-500 focus:border-transparent outline-none"
+                            className="w-28 px-3 py-2.5 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
                           />
                         </div>
                       </div>
 
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-sm font-medium text-gray-700 mb-1.5">监测天数</label>
+                          <label className="block text-sm font-medium text-foreground-soft mb-1.5">监测天数</label>
                           <div className="flex items-center gap-2">
                             <input
                               type="number"
@@ -1128,46 +1128,46 @@ export default function ReminderManager({ onBack }: Props) {
                               max={7}
                               value={windowDays}
                               onChange={e => setWindowDays(Math.max(1, Math.min(7, parseInt(e.target.value) || 1)))}
-                              className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-center focus:ring-2 focus:ring-violet-500 focus:border-transparent outline-none"
+                              className="w-full px-3 py-2.5 border border-border-strong rounded-lg text-center focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
                             />
-                            <span className="text-sm text-gray-500">天</span>
+                            <span className="text-sm text-foreground-muted">天</span>
                           </div>
                         </div>
                         <div>
-                          <label className="block text-sm font-medium text-gray-700 mb-1.5">提醒频率</label>
+                          <label className="block text-sm font-medium text-foreground-soft mb-1.5">提醒频率</label>
                           <div className="flex items-center gap-2">
-                            <span className="text-sm text-gray-500">每</span>
+                            <span className="text-sm text-foreground-muted">每</span>
                             <input
                               type="number"
                               min={1}
                               max={24}
                               value={repeatHours}
                               onChange={e => setRepeatHours(Math.max(1, Math.min(24, parseInt(e.target.value) || 1)))}
-                              className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-center focus:ring-2 focus:ring-violet-500 focus:border-transparent outline-none"
+                              className="w-full px-3 py-2.5 border border-border-strong rounded-lg text-center focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
                             />
-                            <span className="text-sm text-gray-500">小时</span>
+                            <span className="text-sm text-foreground-muted">小时</span>
                           </div>
                         </div>
                       </div>
 
                       <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1.5">活跃时段</label>
+                        <label className="block text-sm font-medium text-foreground-soft mb-1.5">活跃时段</label>
                         <div className="flex items-center gap-2">
                           <input
                             type="time"
                             value={ewScheduleStart}
                             onChange={e => setEwScheduleStart(e.target.value)}
-                            className="flex-1 px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-violet-500 focus:border-transparent outline-none"
+                            className="flex-1 px-3 py-2.5 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
                           />
-                          <span className="text-gray-400">—</span>
+                          <span className="text-foreground-subtle">—</span>
                           <input
                             type="time"
                             value={ewScheduleEnd}
                             onChange={e => setEwScheduleEnd(e.target.value)}
-                            className="flex-1 px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-violet-500 focus:border-transparent outline-none"
+                            className="flex-1 px-3 py-2.5 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
                           />
                         </div>
-                        <p className="text-xs text-gray-400 mt-1">此时段外不会提醒</p>
+                        <p className="text-xs text-foreground-subtle mt-1">此时段外不会提醒</p>
                       </div>
                     </>
                   )}
@@ -1176,7 +1176,7 @@ export default function ReminderManager({ onBack }: Props) {
                   {formType === 'health_interval' && (
                     <>
                       <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1.5">检测项目</label>
+                        <label className="block text-sm font-medium text-foreground-soft mb-1.5">检测项目</label>
                         <div className="flex flex-wrap gap-2">
                           {HEALTH_TYPES.map(ht => (
                             <button
@@ -1191,8 +1191,8 @@ export default function ReminderManager({ onBack }: Props) {
                               }}
                               className={`px-3 py-1.5 rounded-full text-sm border transition ${
                                 healthTypes.includes(ht.value)
-                                  ? 'bg-violet-100 border-violet-300 text-violet-700'
-                                  : 'bg-white border-gray-200 text-gray-600 hover:border-violet-200'
+                                  ? 'bg-brand-100 border-brand-300 text-brand-700'
+                                  : 'bg-white border-border-strong text-foreground-soft hover:border-brand-200'
                               }`}
                             >
                               {ht.label}
@@ -1202,7 +1202,7 @@ export default function ReminderManager({ onBack }: Props) {
                       </div>
 
                       <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1.5">提醒间隔</label>
+                        <label className="block text-sm font-medium text-foreground-soft mb-1.5">提醒间隔</label>
                         <div className="flex items-center gap-2">
                           <input
                             type="number"
@@ -1210,53 +1210,53 @@ export default function ReminderManager({ onBack }: Props) {
                             max={90}
                             value={healthDays}
                             onChange={e => setHealthDays(Math.max(0, Math.min(90, parseInt(e.target.value) || 0)))}
-                            className="w-16 px-2 py-2.5 border border-gray-300 rounded-lg text-center focus:ring-2 focus:ring-violet-500 focus:border-transparent outline-none"
+                            className="w-16 px-2 py-2.5 border border-border-strong rounded-lg text-center focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
                           />
-                          <span className="text-sm text-gray-500">天</span>
+                          <span className="text-sm text-foreground-muted">天</span>
                           <input
                             type="number"
                             min={0}
                             max={23}
                             value={healthHours}
                             onChange={e => setHealthHours(Math.max(0, Math.min(23, parseInt(e.target.value) || 0)))}
-                            className="w-16 px-2 py-2.5 border border-gray-300 rounded-lg text-center focus:ring-2 focus:ring-violet-500 focus:border-transparent outline-none"
+                            className="w-16 px-2 py-2.5 border border-border-strong rounded-lg text-center focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
                           />
-                          <span className="text-sm text-gray-500">小时</span>
+                          <span className="text-sm text-foreground-muted">小时</span>
                         </div>
-                        <p className="text-xs text-gray-400 mt-1">距上次检测超过此时间后提醒</p>
+                        <p className="text-xs text-foreground-subtle mt-1">距上次检测超过此时间后提醒</p>
                       </div>
 
                       <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1.5">提醒内容（可选）</label>
+                        <label className="block text-sm font-medium text-foreground-soft mb-1.5">提醒内容（可选）</label>
                         <input
                           type="text"
                           value={healthContent}
                           onChange={e => setHealthContent(e.target.value)}
                           placeholder="如：该关注下宝宝的身高、体重了"
                           maxLength={100}
-                          className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-violet-500 focus:border-transparent outline-none"
+                          className="w-full px-3 py-2.5 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
                         />
-                        <p className="text-xs text-gray-400 mt-1">留空则使用默认提醒文案</p>
+                        <p className="text-xs text-foreground-subtle mt-1">留空则使用默认提醒文案</p>
                       </div>
 
                       <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1.5">活跃时段</label>
+                        <label className="block text-sm font-medium text-foreground-soft mb-1.5">活跃时段</label>
                         <div className="flex items-center gap-2">
                           <input
                             type="time"
                             value={healthScheduleStart}
                             onChange={e => setHealthScheduleStart(e.target.value)}
-                            className="flex-1 px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-violet-500 focus:border-transparent outline-none"
+                            className="flex-1 px-3 py-2.5 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
                           />
-                          <span className="text-gray-400">—</span>
+                          <span className="text-foreground-subtle">—</span>
                           <input
                             type="time"
                             value={healthScheduleEnd}
                             onChange={e => setHealthScheduleEnd(e.target.value)}
-                            className="flex-1 px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-violet-500 focus:border-transparent outline-none"
+                            className="flex-1 px-3 py-2.5 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
                           />
                         </div>
-                        <p className="text-xs text-gray-400 mt-1">此时段外不会提醒（如夜间睡眠时）</p>
+                        <p className="text-xs text-foreground-subtle mt-1">此时段外不会提醒（如夜间睡眠时）</p>
                       </div>
                     </>
                   )}
@@ -1265,7 +1265,7 @@ export default function ReminderManager({ onBack }: Props) {
                   <button
                     onClick={handleCreate}
                     disabled={saving || !formBabyId || (formType === 'interval' && intervalHours === 0 && intervalMinutes === 0) || (formType === 'health_interval' && healthDays === 0 && healthHours === 0)}
-                    className="w-full py-3 px-4 bg-violet-600 hover:bg-violet-700 disabled:bg-violet-400 text-white font-medium rounded-lg transition"
+                    className="w-full py-3 px-4 bg-brand-600 hover:bg-brand-700 disabled:bg-brand-400 text-white font-medium rounded-lg transition"
                   >
                     {saving ? (editingRule ? '保存中...' : '创建中...') : (editingRule ? '保存修改' : '创建提醒')}
                   </button>

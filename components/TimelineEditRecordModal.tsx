@@ -292,10 +292,10 @@ export default function TimelineEditRecordModal({ record, onSave, onCancel, savi
         className="mobile-sheet w-full max-w-lg overflow-y-auto bg-white px-4 pt-3 shadow-xl sm:rounded-2xl sm:px-5 sm:pt-5"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-gray-200 sm:hidden" />
+        <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-surface-deep sm:hidden" />
         <div className="sticky top-0 z-10 -mx-4 flex items-center justify-between bg-white/95 px-4 pb-3 backdrop-blur sm:static sm:mx-0 sm:bg-transparent sm:px-0 sm:pb-4">
-          <h3 className="text-lg font-bold text-gray-900">编辑{getTypeLabel()}</h3>
-          <button type="button" onClick={onCancel} className="mobile-touch-target inline-flex items-center justify-center rounded-full text-gray-400 transition hover:bg-gray-100 hover:text-gray-600">
+          <h3 className="text-lg font-bold text-foreground">编辑{getTypeLabel()}</h3>
+          <button type="button" onClick={onCancel} className="mobile-touch-target inline-flex items-center justify-center rounded-full text-foreground-subtle transition hover:bg-surface-sunken hover:text-foreground-soft">
             <X size={22} />
           </button>
         </div>

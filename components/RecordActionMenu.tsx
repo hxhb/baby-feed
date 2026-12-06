@@ -66,7 +66,7 @@ export default function RecordActionMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => onOpenChange(!open)}
-        className="mobile-touch-target inline-flex items-center justify-center rounded-element p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+        className="mobile-touch-target inline-flex items-center justify-center rounded-element p-2 text-foreground-subtle transition hover:bg-surface-sunken hover:text-foreground-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
       >
         <MoreVertical size={16} aria-hidden="true" />
       </button>
@@ -76,7 +76,7 @@ export default function RecordActionMenu({
           ref={menuRef}
           role="menu"
           data-menu-placement={openUpward ? 'top' : 'bottom'}
-          className={`absolute right-0 z-[60] min-w-[112px] rounded-element border border-slate-100 bg-white py-1 shadow-elevated ${openUpward ? 'bottom-full mb-1' : 'top-full mt-1'}`}
+          className={`absolute right-0 z-[60] min-w-[112px] rounded-element border border-border-soft bg-white py-1 shadow-elevated ${openUpward ? 'bottom-full mb-1' : 'top-full mt-1'}`}
         >
           <button
             type="button"
@@ -85,7 +85,7 @@ export default function RecordActionMenu({
               onOpenChange(false)
               onEdit()
             }}
-            className="flex min-h-11 w-full items-center gap-2 px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:bg-slate-50"
+            className="flex min-h-11 w-full items-center gap-2 px-3 py-2 text-sm text-foreground-soft transition hover:bg-surface-muted focus-visible:outline-none focus-visible:bg-surface-muted"
           >
             <Pencil size={14} aria-hidden="true" />
             编辑

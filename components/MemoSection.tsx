@@ -140,7 +140,7 @@ export default function MemoSection({ memoRecords: initialMemos, babyId }: Props
   const pendingGroups = [
     { key: 'overdue', label: '已逾期', description: '需要优先处理', icon: AlertCircle, iconClass: 'text-red-600', memos: overdueMemos },
     { key: 'upcoming', label: '近 7 天', description: '即将到期', icon: Clock3, iconClass: 'text-amber-600', memos: upcomingMemos },
-    { key: 'later', label: '稍后', description: '按到期时间排列', icon: CalendarClock, iconClass: 'text-blue-600', memos: laterMemos },
+    { key: 'later', label: '稍后', description: '按到期时间排列', icon: CalendarClock, iconClass: 'text-brand-600', memos: laterMemos },
   ].filter(group => group.memos.length > 0)
 
   useEffect(() => {
@@ -372,44 +372,44 @@ export default function MemoSection({ memoRecords: initialMemos, babyId }: Props
         <StatsPanel>
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 items-start gap-2.5">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-orange-50 text-brand-700">
                 <ClipboardList size={18} aria-hidden="true" />
               </span>
               <div className="min-w-0">
-                <h2 id="memo-section-title" className="text-sm font-bold text-slate-900">备忘与待办</h2>
-                <p className="mt-0.5 text-xs leading-5 text-slate-500">按到期时间整理，重要事项更容易找到</p>
+                <h2 id="memo-section-title" className="text-sm font-bold text-foreground">备忘与待办</h2>
+                <p className="mt-0.5 text-xs leading-5 text-foreground-muted">按到期时间整理，重要事项更容易找到</p>
               </div>
             </div>
             <button
               type="button"
               onClick={() => setShowForm(true)}
-              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-button bg-blue-600 px-3.5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-button bg-brand-600 px-3.5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
             >
               <Plus size={17} aria-hidden="true" />
               添加备忘
             </button>
           </div>
 
-          <div className="mt-4 grid grid-cols-3 divide-x divide-slate-200 rounded-lg border border-slate-200 bg-slate-50 py-2.5">
+          <div className="mt-4 grid grid-cols-3 divide-x divide-border-strong rounded-lg border border-border-strong bg-surface-muted py-2.5">
             <div className="px-2 text-center">
-              <p className="text-lg font-bold tabular-nums text-slate-900">{pendingMemos.length}</p>
-              <p className="text-[11px] font-medium text-slate-500">待处理</p>
+              <p className="text-lg font-bold tabular-nums text-foreground">{pendingMemos.length}</p>
+              <p className="text-[11px] font-medium text-foreground-muted">待处理</p>
             </div>
             <div className="px-2 text-center">
-              <p className={`text-lg font-bold tabular-nums ${upcomingMemos.length > 0 ? 'text-amber-700' : 'text-slate-900'}`}>{upcomingMemos.length}</p>
-              <p className="text-[11px] font-medium text-slate-500">近 7 天</p>
+              <p className={`text-lg font-bold tabular-nums ${upcomingMemos.length > 0 ? 'text-amber-700' : 'text-foreground'}`}>{upcomingMemos.length}</p>
+              <p className="text-[11px] font-medium text-foreground-muted">近 7 天</p>
             </div>
             <div className="px-2 text-center">
-              <p className={`text-lg font-bold tabular-nums ${overdueMemos.length > 0 ? 'text-red-600' : 'text-slate-900'}`}>{overdueMemos.length}</p>
-              <p className="text-[11px] font-medium text-slate-500">已逾期</p>
+              <p className={`text-lg font-bold tabular-nums ${overdueMemos.length > 0 ? 'text-red-600' : 'text-foreground'}`}>{overdueMemos.length}</p>
+              <p className="text-[11px] font-medium text-foreground-muted">已逾期</p>
             </div>
           </div>
         </StatsPanel>
 
         <StatsPanel padding="none">
-          <div className="border-b border-slate-200 p-2">
+          <div className="border-b border-border-strong p-2">
             <div
-              className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1"
+              className="grid grid-cols-2 gap-1 rounded-lg bg-surface-sunken p-1"
               role="tablist"
               aria-label="筛选备忘状态"
               onKeyDown={handleTabKeyDown}
@@ -422,7 +422,7 @@ export default function MemoSection({ memoRecords: initialMemos, babyId }: Props
                 aria-selected={activeView === 'pending'}
                 tabIndex={activeView === 'pending' ? 0 : -1}
                 onClick={() => setActiveView('pending')}
-                className={`min-h-11 rounded-button px-3 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${activeView === 'pending' ? 'bg-white text-blue-700 shadow-card' : 'text-slate-500 hover:bg-white/60 hover:text-slate-700'}`}
+                className={`min-h-11 rounded-button px-3 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${activeView === 'pending' ? 'bg-white text-brand-700 shadow-card' : 'text-foreground-muted hover:bg-white/60 hover:text-foreground-soft'}`}
               >
                 待办 <span className="ml-1 tabular-nums">{pendingMemos.length}</span>
               </button>
@@ -434,7 +434,7 @@ export default function MemoSection({ memoRecords: initialMemos, babyId }: Props
                 aria-selected={activeView === 'completed'}
                 tabIndex={activeView === 'completed' ? 0 : -1}
                 onClick={() => setActiveView('completed')}
-                className={`min-h-11 rounded-button px-3 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${activeView === 'completed' ? 'bg-white text-emerald-700 shadow-card' : 'text-slate-500 hover:bg-white/60 hover:text-slate-700'}`}
+                className={`min-h-11 rounded-button px-3 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${activeView === 'completed' ? 'bg-white text-emerald-700 shadow-card' : 'text-foreground-muted hover:bg-white/60 hover:text-foreground-soft'}`}
               >
                 已完成 <span className="ml-1 tabular-nums">{completedMemos.length}</span>
               </button>
@@ -447,7 +447,7 @@ export default function MemoSection({ memoRecords: initialMemos, babyId }: Props
             aria-labelledby="memo-tab-pending"
             tabIndex={activeView === 'pending' ? 0 : -1}
             hidden={activeView !== 'pending'}
-            className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+            className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
           >
             {activeView !== 'pending' ? null : memos.length === 0 ? (
               <StatsEmptyState
@@ -461,15 +461,15 @@ export default function MemoSection({ memoRecords: initialMemos, babyId }: Props
                   const GroupIcon = group.icon
                   return (
                     <section key={group.key} aria-labelledby={`memo-group-${group.key}`}>
-                      <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-slate-50 px-4 py-2.5">
+                      <div className="flex items-center justify-between gap-3 border-b border-border-soft bg-surface-muted px-4 py-2.5">
                         <div className="flex min-w-0 items-center gap-2">
                           <GroupIcon size={15} className={group.iconClass} aria-hidden="true" />
-                          <h3 id={`memo-group-${group.key}`} className="text-xs font-bold text-slate-700">{group.label}</h3>
-                          <span className="text-[11px] text-slate-400">{group.description}</span>
+                          <h3 id={`memo-group-${group.key}`} className="text-xs font-bold text-foreground-soft">{group.label}</h3>
+                          <span className="text-[11px] text-foreground-subtle">{group.description}</span>
                         </div>
-                        <span className="shrink-0 text-xs font-semibold tabular-nums text-slate-500">{group.memos.length}</span>
+                        <span className="shrink-0 text-xs font-semibold tabular-nums text-foreground-muted">{group.memos.length}</span>
                       </div>
-                      <div className="divide-y divide-slate-100">
+                      <div className="divide-y divide-border-soft">
                         {group.memos.map(renderMemoItem)}
                       </div>
                     </section>
@@ -491,7 +491,7 @@ export default function MemoSection({ memoRecords: initialMemos, babyId }: Props
             aria-labelledby="memo-tab-completed"
             tabIndex={activeView === 'completed' ? 0 : -1}
             hidden={activeView !== 'completed'}
-            className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+            className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
           >
             {activeView !== 'completed' ? null : memos.length === 0 ? (
               <StatsEmptyState
@@ -501,12 +501,12 @@ export default function MemoSection({ memoRecords: initialMemos, babyId }: Props
               />
             ) : completedMemos.length > 0 ? (
               <div>
-                <div className="flex items-center gap-2 border-b border-slate-100 bg-emerald-50/50 px-4 py-2.5">
+                <div className="flex items-center gap-2 border-b border-border-soft bg-emerald-50/50 px-4 py-2.5">
                   <CheckCircle2 size={15} className="text-emerald-600" aria-hidden="true" />
-                  <h3 className="text-xs font-bold text-slate-700">最近完成</h3>
-                  <span className="text-[11px] text-slate-400">按完成时间排列</span>
+                  <h3 className="text-xs font-bold text-foreground-soft">最近完成</h3>
+                  <span className="text-[11px] text-foreground-subtle">按完成时间排列</span>
                 </div>
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-border-soft">
                   {completedMemos.map(renderMemoItem)}
                 </div>
               </div>
@@ -590,11 +590,11 @@ function MemoItem({ memo, onToggle, onEdit, onDelete, toggling, deleting, menuOp
     completed: 'bg-emerald-50 text-emerald-700',
     overdue: 'bg-red-50 text-red-700',
     today: 'bg-amber-50 text-amber-700',
-    upcoming: 'bg-blue-50 text-blue-700',
+    upcoming: 'bg-orange-50 text-brand-700',
   }[dayLabel.tone] : ''
 
   return (
-    <article className={`relative flex items-start gap-1.5 px-3 py-3 transition-colors duration-200 sm:px-4 ${memo.completed ? 'bg-slate-50/40' : overdue ? 'bg-red-50/20' : 'bg-white hover:bg-slate-50/70'}`}>
+    <article className={`relative flex items-start gap-1.5 px-3 py-3 transition-colors duration-200 sm:px-4 ${memo.completed ? 'bg-surface-muted' : overdue ? 'bg-red-50/20' : 'bg-white hover:bg-surface-muted'}`}>
       <button
         type="button"
         onClick={onToggle}
@@ -603,14 +603,14 @@ function MemoItem({ memo, onToggle, onEdit, onDelete, toggling, deleting, menuOp
         aria-label={memo.completed ? `将${memo.title}标记为未完成` : `将${memo.title}标记为已完成`}
         title={memo.completed ? '标记为未完成' : '标记为已完成'}
       >
-        <span className={`flex h-5 w-5 items-center justify-center rounded-md border transition-colors ${memo.completed ? 'border-emerald-500 bg-emerald-500 text-white' : overdue ? 'border-red-300 bg-white text-transparent' : 'border-slate-300 bg-white text-transparent'}`}>
+        <span className={`flex h-5 w-5 items-center justify-center rounded-md border transition-colors ${memo.completed ? 'border-emerald-500 bg-emerald-500 text-white' : overdue ? 'border-red-300 bg-white text-transparent' : 'border-border-strong bg-white text-transparent'}`}>
           {memo.completed ? <Check size={13} strokeWidth={3} aria-hidden="true" /> : null}
         </span>
       </button>
 
       <div className="min-w-0 flex-1 py-1">
         <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-          <p className={`min-w-0 text-sm font-semibold leading-5 ${memo.completed ? 'text-slate-400 line-through' : 'text-slate-900'}`}>
+          <p className={`min-w-0 text-sm font-semibold leading-5 ${memo.completed ? 'text-foreground-subtle line-through' : 'text-foreground'}`}>
             {memo.title}
           </p>
           {dayLabel ? (
@@ -619,12 +619,12 @@ function MemoItem({ memo, onToggle, onEdit, onDelete, toggling, deleting, menuOp
             </span>
           ) : null}
         </div>
-        <div className={`mt-1 flex items-center gap-1.5 text-[11px] ${memo.completed ? 'text-slate-400' : overdue ? 'text-red-600' : 'text-slate-500'}`}>
+        <div className={`mt-1 flex items-center gap-1.5 text-[11px] ${memo.completed ? 'text-foreground-subtle' : overdue ? 'text-red-600' : 'text-foreground-muted'}`}>
           <CalendarClock size={13} aria-hidden="true" />
           <time dateTime={memo.scheduledAt}>{formatBeijingDateTimeLabel(memo.scheduledAt)}</time>
         </div>
         {memo.content ? (
-          <p className={`mt-1.5 text-xs leading-5 ${memo.completed ? 'text-slate-400' : 'text-slate-600'}`}>
+          <p className={`mt-1.5 text-xs leading-5 ${memo.completed ? 'text-foreground-subtle' : 'text-foreground-soft'}`}>
             {memo.content}
           </p>
         ) : null}

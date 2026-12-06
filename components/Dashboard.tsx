@@ -124,14 +124,14 @@ interface Props {
 
 const quickRecordToneClasses: Record<RecordTypeMeta['tone'], { button: string; icon: string; text: string }> = {
   pink: { button: 'border-pink-100/60 from-pink-50 to-pink-100/80 focus-visible:ring-pink-500', icon: 'text-pink-500', text: 'text-pink-700' },
-  blue: { button: 'border-blue-100/60 from-blue-50 to-blue-100/80 focus-visible:ring-blue-500', icon: 'text-blue-500', text: 'text-blue-700' },
+  blue: { button: 'border-brand-100/60 from-brand-50 to-brand-100/80 focus-visible:ring-brand-500', icon: 'text-brand-500', text: 'text-brand-700' },
   amber: { button: 'border-amber-100/60 from-amber-50 to-amber-100/80 focus-visible:ring-amber-500', icon: 'text-amber-500', text: 'text-amber-700' },
-  violet: { button: 'border-violet-100/60 from-violet-50 to-violet-100/80 focus-visible:ring-violet-500', icon: 'text-violet-500', text: 'text-violet-700' },
+  plum: { button: 'border-plum-100/60 from-plum-50 to-plum-100/80 focus-visible:ring-plum-500', icon: 'text-plum-500', text: 'text-plum-700' },
   orange: { button: 'border-orange-100/60 from-orange-50 to-orange-100/80 focus-visible:ring-orange-500', icon: 'text-orange-500', text: 'text-orange-700' },
   emerald: { button: 'border-green-100/60 from-green-50 to-green-100/80 focus-visible:ring-emerald-500', icon: 'text-emerald-500', text: 'text-green-700' },
   red: { button: 'border-red-100/60 from-red-50 to-red-100/80 focus-visible:ring-red-500', icon: 'text-red-500', text: 'text-red-700' },
-  teal: { button: 'border-teal-100/60 from-teal-50 to-teal-100/80 focus-visible:ring-teal-500', icon: 'text-teal-500', text: 'text-teal-700' },
-  indigo: { button: 'border-indigo-100/60 from-indigo-50 to-indigo-100/80 focus-visible:ring-indigo-500', icon: 'text-indigo-500', text: 'text-indigo-700' },
+  teal: { button: 'border-sage-100/60 from-sage-50 to-sage-100/80 focus-visible:ring-brand-500', icon: 'text-sage-500', text: 'text-sage-700' },
+  indigo: { button: 'border-clay-100/60 from-clay-50 to-clay-100/80 focus-visible:ring-brand-500', icon: 'text-clay-500', text: 'text-clay-700' },
 }
 
 function buildDailyStats(feedingData: FeedingRecord[], healthData: HealthRecord[]): DailyStats {
@@ -381,9 +381,9 @@ export default function Dashboard({
     return (
       <div className="max-w-4xl mx-auto px-4 py-8">
         <div className="text-center py-16">
-          <BabyIcon size={64} className="mx-auto text-gray-300 mb-4" />
-          <h2 className="text-2xl font-bold text-gray-900 mb-2">还没有添加宝宝</h2>
-          <p className="text-gray-600 mb-6">请先添加宝宝信息开始记录</p>
+          <BabyIcon size={64} className="mx-auto text-foreground-subtle mb-4" />
+          <h2 className="text-2xl font-bold text-foreground mb-2">还没有添加宝宝</h2>
+          <p className="text-foreground-soft mb-6">请先添加宝宝信息开始记录</p>
           <Link
             href="/settings"
             className="inline-flex items-center px-6 py-3 gradient-primary text-white rounded-button shadow-elevated hover:opacity-90 transition"
@@ -411,15 +411,15 @@ export default function Dashboard({
     <div className="max-w-4xl mx-auto px-3 sm:px-4 py-3.5 space-y-3.5">
 
       {selectedBaby && (
-        <div className="bg-gradient-to-br from-white via-[#fffaf5] to-[#fff2ea] rounded-card p-4 shadow-card border border-orange-100/90">
+        <div className="dashboard-hero rounded-card p-4 shadow-card border border-orange-100/90">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 sm:w-13 sm:h-13 bg-gradient-to-br from-brand-100 via-rose-100 to-amber-100 rounded-2xl flex items-center justify-center flex-shrink-0 shadow-sm border border-white/80">
+            <div className="baby-avatar w-12 h-12 sm:w-13 sm:h-13 rounded-2xl flex items-center justify-center flex-shrink-0 shadow-sm border border-white/80">
               <BabyIcon size={24} className="text-brand-600 sm:hidden" />
               <BabyIcon size={26} className="text-brand-600 hidden sm:block" />
             </div>
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-lg sm:text-xl font-bold text-[#33261e] truncate">{selectedBaby.name}</h2>
+                <h2 className="text-lg sm:text-xl font-bold text-foreground truncate">{selectedBaby.name}</h2>
                 <span className="shrink-0 text-[11px] font-medium text-amber-800/70 bg-amber-50/90 border border-amber-200/60 px-2 py-0.5 rounded-full">
                   {todayDateStr.slice(5).replace('-', '月')}日
                 </span>
@@ -456,8 +456,8 @@ export default function Dashboard({
           {(stats?.ongoingSleepStart || stats?.lastFeedingTime) && (
             <div className="mt-3 flex flex-wrap items-center gap-1.5">
               {stats.ongoingSleepStart && (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-violet-50 border border-violet-200/70 text-violet-700 text-xs font-medium">
-                  <span className="h-2 w-2 rounded-full bg-violet-500 animate-pulse" />
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-plum-50 border border-plum-200/70 text-plum-700 text-xs font-medium">
+                  <span className="h-2 w-2 rounded-full bg-plum-500 animate-pulse" />
                   正在睡觉 · {formatBeijingTime(stats.ongoingSleepStart)}入睡
                   {ongoingSleepMinutes !== null && `（已睡${formatDurationChinese(ongoingSleepMinutes, true)}）`}
                 </span>
@@ -487,7 +487,7 @@ export default function Dashboard({
             </span>
             <span className="text-[11px] text-stone-400">今日</span>
           </div>
-          <p className="text-2xl font-extrabold text-[#33261e] tracking-tight tabular-nums leading-tight">
+          <p className="text-2xl font-extrabold text-foreground tracking-tight tabular-nums leading-tight">
             {(stats?.breastFeedingCount || 0) + (stats?.breastBottleCount || 0)}
             <span className="text-xs font-semibold text-stone-500 ml-0.5">次</span>
           </p>
@@ -503,13 +503,13 @@ export default function Dashboard({
 
         <div className="bg-white rounded-card p-3 shadow-card border border-orange-100/80">
           <div className="flex items-center justify-between mb-1">
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-sky-600">
-              <Milk size={15} className="text-sky-500" />
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-sage-600">
+              <Milk size={15} className="text-sage-500" />
               奶粉
             </span>
             <span className="text-[11px] text-stone-400">总量</span>
           </div>
-          <p className="text-2xl font-extrabold text-[#33261e] tracking-tight tabular-nums leading-tight">
+          <p className="text-2xl font-extrabold text-foreground tracking-tight tabular-nums leading-tight">
             {stats?.totalFormulaAmount || 0}
             <span className="text-xs font-semibold text-stone-500 ml-0.5">ml</span>
           </p>
@@ -520,13 +520,13 @@ export default function Dashboard({
 
         <div className="bg-white rounded-card p-3 shadow-card border border-orange-100/80">
           <div className="flex items-center justify-between mb-1">
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-violet-600">
-              <Moon size={15} className="text-violet-500" />
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-plum-600">
+              <Moon size={15} className="text-plum-500" />
               睡眠
             </span>
             <span className="text-[11px] text-stone-400">当日计入</span>
           </div>
-          <p className="text-xl sm:text-2xl font-extrabold text-[#33261e] tracking-tight tabular-nums leading-tight">
+          <p className="text-xl sm:text-2xl font-extrabold text-foreground tracking-tight tabular-nums leading-tight">
             {formatDurationChinese(stats?.sleepDurationMinutes || 0, true)}
           </p>
           <p className="text-[11px] text-stone-500 mt-1">
@@ -544,12 +544,12 @@ export default function Dashboard({
           </div>
           <div className="flex items-baseline gap-2.5 mt-0.5">
             <div>
-              <span className="text-xl font-extrabold text-[#33261e] tabular-nums">{stats?.peeCount || 0}</span>
+              <span className="text-xl font-extrabold text-foreground tabular-nums">{stats?.peeCount || 0}</span>
               <span className="text-[11px] text-stone-500 ml-0.5">小便</span>
             </div>
-            <span className="text-orange-200">·</span>
+            <span className="text-[var(--border-strong)]">·</span>
             <div>
-              <span className="text-xl font-extrabold text-[#33261e] tabular-nums">{stats?.poopCount || 0}</span>
+              <span className="text-xl font-extrabold text-foreground tabular-nums">{stats?.poopCount || 0}</span>
               <span className="text-[11px] text-stone-500 ml-0.5">大便</span>
             </div>
           </div>
@@ -599,8 +599,8 @@ export default function Dashboard({
           </span>
         )}
         {stats?.height && (
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200/70">
-            <Ruler size={12} className="text-sky-600" />
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-sage-50 text-sage-700 border border-sage-200/70">
+            <Ruler size={12} className="text-sage-600" />
             身高 {stats.height}cm
           </span>
         )}
@@ -639,7 +639,7 @@ export default function Dashboard({
 
               return (
                 <div key={memo.id} className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border ${containerClass}`}>
-                  <span className="text-xs text-[#33261e] truncate max-w-[9rem]">{memo.title}</span>
+                  <span className="text-xs text-foreground truncate max-w-[9rem]">{memo.title}</span>
                   <span className={`shrink-0 text-[10px] font-bold ${isOverdue ? 'text-red-600' : isToday ? 'text-amber-700' : 'text-brand-600'}`}>
                     {badgeText}
                   </span>
@@ -652,7 +652,7 @@ export default function Dashboard({
 
       <div className="bg-white rounded-card p-3.5 shadow-card border border-orange-100/80">
         <div className="flex items-center justify-between mb-2.5">
-          <h3 className="text-sm font-bold text-[#33261e]">快捷记录</h3>
+          <h3 className="text-sm font-bold text-foreground">快捷记录</h3>
           <Link
             href="/settings"
             className="inline-flex items-center gap-1 text-xs font-medium text-stone-400 hover:text-brand-600 transition"
@@ -685,7 +685,7 @@ export default function Dashboard({
       <div className="bg-white rounded-card p-3.5 shadow-card border border-orange-100/80">
         <div className="flex items-center justify-between mb-2.5">
           <div className="flex items-center gap-2">
-            <h3 className="text-sm font-bold text-[#33261e]">今日记录</h3>
+            <h3 className="text-sm font-bold text-foreground">今日记录</h3>
             <span className="text-[11px] font-medium text-stone-400 bg-orange-50/80 px-2 py-0.5 rounded-full">
               共 {sortedTodayRecords.length} 条
             </span>
@@ -715,14 +715,14 @@ export default function Dashboard({
                     key={record.id}
                     className="flex items-center gap-2.5 py-2.5 first:pt-1 last:pb-1"
                   >
-                    <span className="w-11 shrink-0 font-mono text-xs font-semibold text-amber-900/60 tabular-nums">
+                    <span className="w-11 shrink-0 font-mono text-xs font-semibold text-clay-700 tabular-nums">
                       {formatBeijingTime(time)}
                     </span>
                     <div className="w-7 h-7 rounded-full bg-orange-50/90 border border-orange-100/80 flex items-center justify-center flex-shrink-0">
                       {getRecordIcon(record.type)}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="break-words text-sm font-medium leading-5 text-[#33261e]">
+                      <p className="break-words text-sm font-medium leading-5 text-foreground">
                         {getRecordTitle(record as DisplayRecord)}
                       </p>
                       {record.notes && (

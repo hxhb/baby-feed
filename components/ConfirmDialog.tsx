@@ -36,7 +36,7 @@ export default function ConfirmDialog({
   }, [])
 
   const Icon = variant === 'danger' ? AlertTriangle : CheckCircle2
-  const iconColor = variant === 'danger' ? 'text-red-500' : 'text-blue-500'
+  const iconColor = variant === 'danger' ? 'text-red-500' : 'text-brand-500'
   const confirmClassName = variant === 'danger'
     ? 'bg-red-500 hover:bg-red-600 text-white'
     : 'gradient-primary text-white shadow-elevated'
@@ -45,7 +45,7 @@ export default function ConfirmDialog({
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 px-4" onClick={() => !loading && onCancel()}>
       <div
         aria-busy={loading}
-        className="bg-white rounded-card p-5 sm:p-6 max-w-sm w-full shadow-elevated border border-blue-50"
+        className="bg-white rounded-card p-5 sm:p-6 max-w-sm w-full shadow-elevated border border-orange-50"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start gap-3 mb-4">
@@ -53,8 +53,8 @@ export default function ConfirmDialog({
             <Icon size={22} />
           </div>
           <div>
-            <h3 className="text-lg font-bold text-slate-900">{title}</h3>
-            <p className="text-sm text-slate-600 mt-1">{message}</p>
+            <h3 className="text-lg font-bold text-foreground">{title}</h3>
+            <p className="text-sm text-foreground-soft mt-1">{message}</p>
           </div>
         </div>
         {errorMessage ? (
@@ -67,7 +67,7 @@ export default function ConfirmDialog({
             type="button"
             onClick={onCancel}
             disabled={loading}
-            className="flex-1 py-2.5 px-4 bg-slate-100 text-slate-700 font-medium rounded-button hover:bg-slate-200 transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+            className="flex-1 py-2.5 px-4 bg-surface-sunken text-foreground-soft font-medium rounded-button hover:bg-surface-deep transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {cancelLabel}
           </button>

@@ -196,7 +196,7 @@ export default function ApiKeyManager({ onBack }: Props) {
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-brand-600"></div>
       </div>
     )
   }
@@ -207,25 +207,25 @@ export default function ApiKeyManager({ onBack }: Props) {
       <div className="flex items-center space-x-3">
         <button
           onClick={onBack}
-          className="mobile-touch-target rounded-xl p-2 transition hover:bg-gray-100"
+          className="mobile-touch-target rounded-xl p-2 transition hover:bg-surface-sunken"
         >
           <ArrowLeft size={20} />
         </button>
         <div className="flex items-center space-x-2 min-w-0">
-          <Key size={22} className="text-blue-600 flex-shrink-0" />
-          <h1 className="text-xl font-bold text-gray-900 truncate">API Key 管理</h1>
+          <Key size={22} className="text-brand-600 flex-shrink-0" />
+          <h1 className="text-xl font-bold text-foreground truncate">API Key 管理</h1>
         </div>
       </div>
 
       {/* 说明卡片 */}
-      <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 sm:p-5">
+      <div className="bg-orange-50 border border-orange-200 rounded-xl p-4 sm:p-5">
         <div className="flex items-start space-x-3">
-          <Shield size={18} className="text-blue-500 mt-0.5 flex-shrink-0" />
-          <div className="text-sm text-blue-700">
+          <Shield size={18} className="text-brand-500 mt-0.5 flex-shrink-0" />
+          <div className="text-sm text-brand-700">
             <p className="font-medium mb-1">外部集成认证</p>
             <p>
               创建 API Key 后，外部程序（如 iOS 快捷指令、自动化脚本等）可以通过
-              <code className="bg-blue-100 px-1.5 py-0.5 rounded text-xs mx-1">Authorization: Bearer your-api-key</code>
+              <code className="bg-orange-100 px-1.5 py-0.5 rounded text-xs mx-1">Authorization: Bearer your-api-key</code>
               请求头调用本系统的 API 接口。
             </p>
           </div>
@@ -233,28 +233,28 @@ export default function ApiKeyManager({ onBack }: Props) {
       </div>
 
       {/* API 文档链接 */}
-      <div className="bg-white rounded-card p-4 shadow-card border border-blue-50">
+      <div className="bg-white rounded-card p-4 shadow-card border border-orange-50">
         <a
           href="https://github.com/hxhb/baby-feed/blob/master/docs/HTTP_REQUESTS.md"
           target="_blank"
           rel="noopener noreferrer"
-          className="flex items-center gap-3 text-blue-600 hover:text-blue-700 transition"
+          className="flex items-center gap-3 text-brand-600 hover:text-brand-700 transition"
         >
           <FileText size={20} className="shrink-0" />
           <div className="flex-1 min-w-0">
             <p className="text-sm font-semibold">API 接口文档</p>
-            <p className="text-xs text-slate-500 mt-0.5">查看所有支持的 HTTP API 端点和请求格式</p>
+            <p className="text-xs text-foreground-muted mt-0.5">查看所有支持的 HTTP API 端点和请求格式</p>
           </div>
-          <ExternalLink size={16} className="shrink-0 text-slate-400" />
+          <ExternalLink size={16} className="shrink-0 text-foreground-subtle" />
         </a>
       </div>
 
       {/* Key 列表 */}
       <div className="bg-white rounded-2xl p-4 shadow-sm sm:p-5 lg:p-6">
         <div className="flex items-center justify-between gap-3 mb-4">
-          <h2 className="text-lg font-bold text-gray-900">
+          <h2 className="text-lg font-bold text-foreground">
             我的 Key
-            <span className="text-sm font-normal text-gray-400 ml-2">({keys.length}/10)</span>
+            <span className="text-sm font-normal text-foreground-subtle ml-2">({keys.length}/10)</span>
           </h2>
           <button
             onClick={() => {
@@ -263,7 +263,7 @@ export default function ApiKeyManager({ onBack }: Props) {
               setShowCreateModal(true)
             }}
             disabled={keys.length >= 10}
-            className="mobile-touch-target inline-flex items-center rounded-xl px-2 py-2 text-blue-600 transition disabled:cursor-not-allowed disabled:opacity-50 hover:text-blue-700"
+            className="mobile-touch-target inline-flex items-center rounded-xl px-2 py-2 text-brand-600 transition disabled:cursor-not-allowed disabled:opacity-50 hover:text-brand-700"
           >
             <Plus size={20} className="mr-1" />
             创建
@@ -271,10 +271,10 @@ export default function ApiKeyManager({ onBack }: Props) {
         </div>
 
         {keys.length === 0 ? (
-          <div className="text-center py-8 text-gray-500">
-            <Key size={48} className="mx-auto mb-2 text-gray-300" />
+          <div className="text-center py-8 text-foreground-muted">
+            <Key size={48} className="mx-auto mb-2 text-foreground-subtle" />
             <p>还没有创建 API Key</p>
-            <p className="text-sm mt-1 text-gray-400">创建一个来启用外部集成</p>
+            <p className="text-sm mt-1 text-foreground-subtle">创建一个来启用外部集成</p>
           </div>
         ) : (
           <div className="space-y-3">
@@ -286,23 +286,23 @@ export default function ApiKeyManager({ onBack }: Props) {
                   className={`rounded-xl border p-4 transition ${
                     expired
                       ? 'border-red-200 bg-red-50/50'
-                      : 'border-gray-100 bg-gray-50'
+                      : 'border-border-soft bg-surface-muted'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="font-medium text-gray-900 break-all sm:truncate">{apiKey.name}</p>
+                        <p className="font-medium text-foreground break-all sm:truncate">{apiKey.name}</p>
                         {expired && (
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-700">
                             已过期
                           </span>
                         )}
                       </div>
-                      <p className="text-sm text-gray-500 mt-1 font-mono break-all">
+                      <p className="text-sm text-foreground-muted mt-1 font-mono break-all">
                         {apiKey.prefix}••••••••
                       </p>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-xs text-gray-400">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-xs text-foreground-subtle">
                         <span>
                           创建于 {format(new Date(apiKey.createdAt), 'yyyy-MM-dd HH:mm', { locale: zhCN })}
                         </span>
@@ -330,7 +330,7 @@ export default function ApiKeyManager({ onBack }: Props) {
                       onClick={() => handleDelete(apiKey.id, apiKey.name)}
                       disabled={deleteLoading === apiKey.id}
                       title="删除 API Key"
-                      className="mobile-touch-target ml-2 flex-shrink-0 rounded-xl p-2 text-gray-400 transition hover:bg-red-50 hover:text-red-500 disabled:opacity-50"
+                      className="mobile-touch-target ml-2 flex-shrink-0 rounded-xl p-2 text-foreground-subtle transition hover:bg-red-50 hover:text-red-500 disabled:opacity-50"
                     >
                       <Trash2 size={16} />
                     </button>
@@ -346,9 +346,9 @@ export default function ApiKeyManager({ onBack }: Props) {
       <div className="bg-white rounded-2xl p-4 shadow-sm sm:p-5 lg:p-6">
         <div className="flex items-center justify-between gap-3 mb-4">
           <div className="flex items-center gap-2">
-            <h2 className="text-lg font-bold text-gray-900">请求日志</h2>
+            <h2 className="text-lg font-bold text-foreground">请求日志</h2>
             {logsTotal > 0 && (
-              <span className="text-xs font-medium text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">
+              <span className="text-xs font-medium text-foreground-subtle bg-surface-sunken px-2 py-0.5 rounded-full">
                 {logsTotal}
               </span>
             )}
@@ -358,7 +358,7 @@ export default function ApiKeyManager({ onBack }: Props) {
               onClick={fetchLogs}
               disabled={logsLoading}
               title="刷新"
-              className="mobile-touch-target rounded-xl p-2 text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 disabled:opacity-50"
+              className="mobile-touch-target rounded-xl p-2 text-foreground-subtle transition hover:bg-surface-sunken hover:text-foreground-soft disabled:opacity-50"
             >
               <RefreshCw size={16} className={logsLoading ? 'animate-spin' : ''} />
             </button>
@@ -376,41 +376,41 @@ export default function ApiKeyManager({ onBack }: Props) {
         </div>
 
         {logs.length === 0 ? (
-          <div className="text-center py-8 text-gray-500">
-            <ScrollText size={48} className="mx-auto mb-2 text-gray-300" />
+          <div className="text-center py-8 text-foreground-muted">
+            <ScrollText size={48} className="mx-auto mb-2 text-foreground-subtle" />
             <p>暂无请求记录</p>
-            <p className="text-sm mt-1 text-gray-400">通过 API Key 发起的请求将在此显示（仅保留 24 小时）</p>
+            <p className="text-sm mt-1 text-foreground-subtle">通过 API Key 发起的请求将在此显示（仅保留 24 小时）</p>
           </div>
         ) : (
           <div className="space-y-1.5 max-h-[400px] overflow-y-auto">
             {logs.map(log => (
-              <div key={log.id} className="flex items-center gap-2 px-3 py-2 rounded-lg bg-gray-50 text-sm">
+              <div key={log.id} className="flex items-center gap-2 px-3 py-2 rounded-lg bg-surface-muted text-sm">
                 {/* Status dot */}
                 <span className="flex-shrink-0 w-2 h-2 rounded-full bg-green-400" />
                 {/* Method badge */}
                 <span className={`flex-shrink-0 text-xs font-mono font-bold px-1.5 py-0.5 rounded ${
-                  log.meta.method === 'GET' ? 'bg-blue-100 text-blue-700' :
+                  log.meta.method === 'GET' ? 'bg-orange-100 text-brand-700' :
                   log.meta.method === 'POST' ? 'bg-green-100 text-green-700' :
                   log.meta.method === 'PUT' ? 'bg-amber-100 text-amber-700' :
                   log.meta.method === 'DELETE' ? 'bg-red-100 text-red-700' :
-                  'bg-gray-100 text-gray-700'
+                  'bg-surface-sunken text-foreground-soft'
                 }`}>
                   {log.meta.method}
                 </span>
                 {/* Path */}
-                <span className="flex-1 min-w-0 truncate text-gray-700 font-mono text-xs">
+                <span className="flex-1 min-w-0 truncate text-foreground-soft font-mono text-xs">
                   {log.meta.path}
                 </span>
                 {/* Key name */}
-                <span className="hidden sm:inline flex-shrink-0 text-xs text-gray-400 max-w-[100px] truncate">
+                <span className="hidden sm:inline flex-shrink-0 text-xs text-foreground-subtle max-w-[100px] truncate">
                   {log.groupLabel}
                 </span>
                 {/* IP */}
-                <span className="hidden sm:inline flex-shrink-0 text-xs text-gray-400 font-mono">
+                <span className="hidden sm:inline flex-shrink-0 text-xs text-foreground-subtle font-mono">
                   {log.meta.ip}
                 </span>
                 {/* Time */}
-                <span className="flex-shrink-0 text-xs text-gray-400 tabular-nums">
+                <span className="flex-shrink-0 text-xs text-foreground-subtle tabular-nums">
                   {formatDistanceToNow(new Date(log.timestamp), { locale: zhCN, addSuffix: true })}
                 </span>
               </div>
@@ -421,10 +421,10 @@ export default function ApiKeyManager({ onBack }: Props) {
 
       {/* 使用示例 */}
       <div className="bg-white rounded-2xl p-4 shadow-sm sm:p-5 lg:p-6">
-        <h2 className="text-lg font-bold text-gray-900 mb-3">使用示例</h2>
+        <h2 className="text-lg font-bold text-foreground mb-3">使用示例</h2>
         <div className="space-y-3">
           <div>
-            <p className="text-sm font-medium text-gray-700 mb-1">查询喂养记录</p>
+            <p className="text-sm font-medium text-foreground-soft mb-1">查询喂养记录</p>
             <div className="bg-gray-900 rounded-lg p-3 overflow-x-auto">
               <code className="text-sm text-green-400 whitespace-pre">
 {`curl -H "Authorization: Bearer bfk_your_key" \\
@@ -433,7 +433,7 @@ export default function ApiKeyManager({ onBack }: Props) {
             </div>
           </div>
           <div>
-            <p className="text-sm font-medium text-gray-700 mb-1">添加喂养记录</p>
+            <p className="text-sm font-medium text-foreground-soft mb-1">添加喂养记录</p>
             <div className="bg-gray-900 rounded-lg p-3 overflow-x-auto">
               <code className="text-sm text-green-400 whitespace-pre">
 {`curl -X POST \\
@@ -454,10 +454,10 @@ export default function ApiKeyManager({ onBack }: Props) {
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-2xl p-6 w-full max-w-md">
             <div className="flex items-center justify-between mb-6">
-              <h3 className="text-xl font-bold text-gray-900">创建 API Key</h3>
+              <h3 className="text-xl font-bold text-foreground">创建 API Key</h3>
               <button
                 onClick={() => setShowCreateModal(false)}
-                className="p-2 hover:bg-gray-100 rounded-lg transition"
+                className="p-2 hover:bg-surface-sunken rounded-lg transition"
               >
                 <X size={20} />
               </button>
@@ -465,7 +465,7 @@ export default function ApiKeyManager({ onBack }: Props) {
 
             <form onSubmit={handleCreate} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label className="block text-sm font-medium text-foreground-soft mb-2">
                   名称 / 用途描述
                 </label>
                 <input
@@ -474,19 +474,19 @@ export default function ApiKeyManager({ onBack }: Props) {
                   onChange={(e) => setNewKeyName(e.target.value)}
                   required
                   maxLength={100}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                  className="w-full px-4 py-3 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
                   placeholder="例如：iOS快捷指令、Home Assistant"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label className="block text-sm font-medium text-foreground-soft mb-2">
                   有效期
                 </label>
                 <select
                   value={newKeyExpiry}
                   onChange={(e) => setNewKeyExpiry(e.target.value)}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none bg-white"
+                  className="w-full px-4 py-3 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none bg-white"
                 >
                   <option value="0">永不过期</option>
                   <option value="7">7 天</option>
@@ -500,7 +500,7 @@ export default function ApiKeyManager({ onBack }: Props) {
               <button
                 type="submit"
                 disabled={createLoading || !newKeyName.trim()}
-                className="w-full py-3 px-4 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-medium rounded-lg transition"
+                className="w-full py-3 px-4 bg-brand-600 hover:bg-brand-700 disabled:bg-brand-400 text-white font-medium rounded-lg transition"
               >
                 {createLoading ? '创建中...' : '创建'}
               </button>
@@ -514,13 +514,13 @@ export default function ApiKeyManager({ onBack }: Props) {
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-2xl p-6 w-full max-w-md">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-xl font-bold text-gray-900">API Key 已创建</h3>
+              <h3 className="text-xl font-bold text-foreground">API Key 已创建</h3>
               <button
                 onClick={() => {
                   setShowNewKeyModal(false)
                   setNewlyCreatedKey('')
                 }}
-                className="p-2 hover:bg-gray-100 rounded-lg transition"
+                className="p-2 hover:bg-surface-sunken rounded-lg transition"
               >
                 <X size={20} />
               </button>
@@ -544,7 +544,7 @@ export default function ApiKeyManager({ onBack }: Props) {
               </div>
               <button
                 onClick={() => handleCopy(newlyCreatedKey)}
-                className="absolute top-3 right-3 p-1.5 text-gray-400 hover:text-white rounded transition"
+                className="absolute top-3 right-3 p-1.5 text-foreground-subtle hover:text-white rounded transition"
                 title="复制"
               >
                 {<Copy size={16} />}
@@ -556,7 +556,7 @@ export default function ApiKeyManager({ onBack }: Props) {
                 setShowNewKeyModal(false)
                 setNewlyCreatedKey('')
               }}
-              className="w-full mt-4 py-3 px-4 bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium rounded-lg transition"
+              className="w-full mt-4 py-3 px-4 bg-surface-sunken hover:bg-surface-deep text-foreground-soft font-medium rounded-lg transition"
             >
               我已保存，关闭
             </button>

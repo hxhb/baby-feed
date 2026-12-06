@@ -185,13 +185,13 @@ function DeleteConfirmDialog({
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 px-4">
       <div className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-xl">
-        <h3 className="text-lg font-bold text-gray-900 mb-2">确认删除</h3>
-        <p className="text-gray-600 mb-6">确定要删除这条记录吗？此操作不可恢复。</p>
+        <h3 className="text-lg font-bold text-foreground mb-2">确认删除</h3>
+        <p className="text-foreground-soft mb-6">确定要删除这条记录吗？此操作不可恢复。</p>
         <div className="flex gap-3">
           <button
             type="button"
             onClick={onCancel}
-            className="flex-1 py-2.5 px-4 bg-gray-100 text-gray-700 font-medium rounded-lg hover:bg-gray-200 transition"
+            className="flex-1 py-2.5 px-4 bg-surface-sunken text-foreground-soft font-medium rounded-lg hover:bg-surface-deep transition"
           >
             取消
           </button>
@@ -232,9 +232,9 @@ const TimelineRecordItem = memo(function TimelineRecordItem({
   const isMenuOpen = menuOpenId === record.id
 
   return (
-    <div className="flex items-center justify-between gap-2 px-3 py-2.5 bg-[#fffdf9] hover:bg-orange-50/40 rounded-element border border-orange-100/70 transition">
+    <div className="flex items-center justify-between gap-2 px-3 py-2.5 bg-surface hover:bg-orange-50/40 rounded-element border border-orange-100/70 transition">
       <div className="flex items-center gap-2.5 min-w-0 flex-1">
-        <span className="w-11 shrink-0 font-mono text-xs font-semibold text-amber-900/65 tabular-nums">
+        <span className="w-11 shrink-0 font-mono text-xs font-semibold text-clay-700 tabular-nums">
           {formatBeijingTime(time)}
         </span>
         <div className="w-8 h-8 rounded-full bg-orange-50/90 border border-orange-100/80 flex items-center justify-center flex-shrink-0">
@@ -242,7 +242,7 @@ const TimelineRecordItem = memo(function TimelineRecordItem({
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <p className="break-words text-sm font-medium leading-5 text-[#33261e]">
+            <p className="break-words text-sm font-medium leading-5 text-foreground">
               {getRecordTitle(record as DisplayRecord)}
             </p>
             {intervalLabel && (
@@ -295,7 +295,7 @@ const TimelineRecordSection = memo(function TimelineRecordSection({
   return (
     <div>
       <div className="flex items-center gap-2 px-3 pt-3 pb-1.5">
-        <span className="text-xs font-bold text-[#33261e]/80">{label}</span>
+        <span className="text-xs font-bold text-foreground-soft">{label}</span>
         <span className="text-[10px] text-stone-400 font-mono">{timeRange}</span>
         <div className="flex-1 h-px bg-orange-100/80"></div>
         <span className="text-[11px] font-medium text-stone-400">{records.length}条</span>
@@ -856,7 +856,7 @@ export default function TimelineComponent({
     return (
       <div className="max-w-4xl mx-auto px-4 py-8">
         <div className="text-center py-16">
-          <h2 className="text-2xl font-bold text-[#33261e] mb-2">还没有添加宝宝</h2>
+          <h2 className="text-2xl font-bold text-foreground mb-2">还没有添加宝宝</h2>
           <p className="text-stone-600 mb-6">请先添加宝宝信息开始记录</p>
           <Link href="/settings" className="inline-flex items-center px-6 py-3 gradient-primary text-white rounded-button shadow-elevated hover:opacity-95 transition">
             添加宝宝
@@ -899,7 +899,7 @@ export default function TimelineComponent({
             disabled={!previousValidDate}
             className={`mobile-touch-target inline-flex flex-shrink-0 items-center justify-center rounded-xl transition ${
               previousValidDate
-                ? 'bg-orange-50/70 text-[#33261e] hover:bg-orange-100/70'
+                ? 'bg-orange-50/70 text-foreground hover:bg-orange-100/70'
                 : 'cursor-not-allowed bg-stone-50 text-stone-300'
             }`}
           >
@@ -907,7 +907,7 @@ export default function TimelineComponent({
           </button>
           <div ref={datePickerWrapperRef} className="relative min-w-0 flex-1 text-center">
             <div className="px-2 py-1">
-              <h2 className="text-base font-bold text-[#33261e]">{formatDateLabel(currentDate)}</h2>
+              <h2 className="text-base font-bold text-foreground">{formatDateLabel(currentDate)}</h2>
               <button
                 type="button"
                 onClick={openCalendarPicker}
@@ -934,7 +934,7 @@ export default function TimelineComponent({
             {isCalendarOpen && (
               <div className="absolute left-1/2 top-full z-20 mt-2 w-full max-w-xs -translate-x-1/2 rounded-2xl border border-orange-100 bg-white p-3 text-left shadow-xl">
                 <div className="mb-2">
-                  <p className="text-sm font-semibold text-[#33261e]">快捷切换日期</p>
+                  <p className="text-sm font-semibold text-foreground">快捷切换日期</p>
                   <p className="mt-1 text-xs text-stone-500">只支持切换到已有记录的日期</p>
                 </div>
                 <input
@@ -944,7 +944,7 @@ export default function TimelineComponent({
                   max={validDates[0] || currentDateStr}
                   onChange={handleCalendarDateChange}
                   list="timeline-valid-dates"
-                  className="w-full rounded-xl border border-orange-200/80 bg-orange-50/40 px-3 py-2.5 text-sm text-[#33261e] outline-none transition focus:border-brand-500 focus:bg-white"
+                  className="w-full rounded-xl border border-orange-200/80 bg-orange-50/40 px-3 py-2.5 text-sm text-foreground outline-none transition focus:border-brand-500 focus:bg-white"
                 />
                 <datalist id="timeline-valid-dates">
                   {validDates.map((dateStr) => (
@@ -997,7 +997,7 @@ export default function TimelineComponent({
             disabled={!nextValidDate}
             className={`mobile-touch-target inline-flex flex-shrink-0 items-center justify-center rounded-xl transition ${
               nextValidDate
-                ? 'bg-orange-50/70 text-[#33261e] hover:bg-orange-100/70'
+                ? 'bg-orange-50/70 text-foreground hover:bg-orange-100/70'
                 : 'cursor-not-allowed bg-stone-50 text-stone-300'
             }`}
           >
@@ -1008,7 +1008,7 @@ export default function TimelineComponent({
 
       <div className="bg-white rounded-card p-3 shadow-card border border-orange-100/80 space-y-2.5">
         <div className="flex items-center justify-between">
-          <h3 className="font-bold text-[#33261e] text-sm">当日概览</h3>
+          <h3 className="font-bold text-foreground text-sm">当日概览</h3>
           <div className="flex items-center gap-1.5">
             <span
               className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
@@ -1039,7 +1039,7 @@ export default function TimelineComponent({
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           <div className="rounded-element bg-pink-50/50 border border-pink-100/80 px-2.5 py-2">
             <p className="text-[11px] font-semibold text-pink-600">母乳</p>
-            <p className="text-lg font-extrabold text-[#33261e] tabular-nums leading-tight mt-0.5">
+            <p className="text-lg font-extrabold text-foreground tabular-nums leading-tight mt-0.5">
               {timelineSummary.breastFeedingCount + timelineSummary.breastBottleCount}
               <span className="text-xs font-medium text-stone-500 ml-0.5">次</span>
             </p>
@@ -1052,9 +1052,9 @@ export default function TimelineComponent({
               </p>
             )}
           </div>
-          <div className="rounded-element bg-sky-50/50 border border-sky-100/80 px-2.5 py-2">
-            <p className="text-[11px] font-semibold text-sky-600">奶粉</p>
-            <p className="text-lg font-extrabold text-[#33261e] tabular-nums leading-tight mt-0.5">
+          <div className="rounded-element bg-sage-50/50 border border-sage-100/80 px-2.5 py-2">
+            <p className="text-[11px] font-semibold text-sage-600">奶粉</p>
+            <p className="text-lg font-extrabold text-foreground tabular-nums leading-tight mt-0.5">
               {timelineSummary.totalFormulaAmount}
               <span className="text-xs font-medium text-stone-500 ml-0.5">ml</span>
             </p>
@@ -1062,9 +1062,9 @@ export default function TimelineComponent({
               共喂 {timelineSummary.formulaCount}次
             </p>
           </div>
-          <div className="rounded-element bg-violet-50/50 border border-violet-100/80 px-2.5 py-2">
-            <p className="text-[11px] font-semibold text-violet-600">睡眠</p>
-            <p className="text-lg font-extrabold text-[#33261e] tabular-nums leading-tight mt-0.5">
+          <div className="rounded-element bg-plum-50/50 border border-plum-100/80 px-2.5 py-2">
+            <p className="text-[11px] font-semibold text-plum-600">睡眠</p>
+            <p className="text-lg font-extrabold text-foreground tabular-nums leading-tight mt-0.5">
               {timelineSummary.sleepTotalMinutes > 0
                 ? formatDurationChinese(timelineSummary.sleepTotalMinutes, true)
                 : '0分'}
@@ -1075,7 +1075,7 @@ export default function TimelineComponent({
           </div>
           <div className="rounded-element bg-amber-50/50 border border-amber-100/80 px-2.5 py-2">
             <p className="text-[11px] font-semibold text-amber-600">大小便</p>
-            <p className="text-base font-extrabold text-[#33261e] tabular-nums leading-tight mt-0.5">
+            <p className="text-base font-extrabold text-foreground tabular-nums leading-tight mt-0.5">
               小便 {timelineSummary.peeCount} · 大便 {timelineSummary.poopCount}
             </p>
             <p className="text-[10px] text-stone-500 leading-tight mt-0.5">

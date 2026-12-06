@@ -350,7 +350,7 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
   if (loading || settingsLoading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-brand-600"></div>
       </div>
     )
   }
@@ -362,28 +362,28 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
         {onBack && (
           <button
             onClick={onBack}
-            className="mobile-touch-target rounded-element p-2 transition hover:bg-slate-100 active:scale-95"
+            className="mobile-touch-target rounded-element p-2 transition hover:bg-surface-sunken active:scale-95"
           >
-            <ArrowLeft size={20} className="text-slate-600" />
+            <ArrowLeft size={20} className="text-foreground-soft" />
           </button>
         )}
         <div className="flex items-center space-x-2">
-          <UserCog size={22} className="text-blue-600" />
-          <h1 className="text-xl font-bold text-gray-900">站点管理</h1>
+          <UserCog size={22} className="text-brand-600" />
+          <h1 className="text-xl font-bold text-foreground">站点管理</h1>
         </div>
       </div>
 
       {/* 注册开关 */}
       <div className="bg-white rounded-2xl p-5 shadow-sm">
-        <h2 className="text-lg font-bold text-gray-900 mb-4 flex items-center space-x-2">
-          <Database size={18} className="text-gray-500" />
+        <h2 className="text-lg font-bold text-foreground mb-4 flex items-center space-x-2">
+          <Database size={18} className="text-foreground-muted" />
           <span>站点设置</span>
         </h2>
         
         <div className="flex items-center justify-between py-3">
           <div>
-            <p className="font-medium text-gray-900">允许新用户注册</p>
-            <p className="text-sm text-gray-500 mt-0.5">
+            <p className="font-medium text-foreground">允许新用户注册</p>
+            <p className="text-sm text-foreground-muted mt-0.5">
               {allowRegistration ? '当前允许新用户注册账号' : '当前已关闭注册，只有管理员可以邀请用户'}
             </p>
           </div>
@@ -394,7 +394,7 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
             {allowRegistration ? (
               <ToggleRight size={36} className="text-green-500" />
             ) : (
-              <ToggleLeft size={36} className="text-gray-400" />
+              <ToggleLeft size={36} className="text-foreground-subtle" />
             )}
           </button>
         </div>
@@ -403,26 +403,26 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
       {/* 邀请注册 */}
       <div className="bg-white rounded-2xl p-5 shadow-sm">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-bold text-gray-900 flex items-center space-x-2">
-            <UserPlus size={18} className="text-gray-500" />
+          <h2 className="text-lg font-bold text-foreground flex items-center space-x-2">
+            <UserPlus size={18} className="text-foreground-muted" />
             <span>邀请注册</span>
           </h2>
           <button
             onClick={handleCreateInvite}
             disabled={inviteLoading}
-            className="inline-flex items-center rounded-xl bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-700 transition hover:bg-blue-100 disabled:opacity-50"
+            className="inline-flex items-center rounded-xl bg-orange-50 px-3 py-2 text-sm font-semibold text-brand-700 transition hover:bg-orange-100 disabled:opacity-50"
           >
             <Link2 size={14} className="mr-1.5" />
             {inviteLoading ? '生成中...' : '生成邀请链接'}
           </button>
         </div>
 
-        <p className="text-sm text-gray-500 mb-3">
+        <p className="text-sm text-foreground-muted mb-3">
           生成一次性邀请链接，即使关闭了注册，被邀请人也可以通过该链接注册账号。链接用后即废。
         </p>
 
         {inviteCodes.length === 0 ? (
-          <div className="text-center py-4 text-sm text-gray-400">
+          <div className="text-center py-4 text-sm text-foreground-subtle">
             暂无邀请码，点击上方按钮生成
           </div>
         ) : (
@@ -431,12 +431,12 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
               <div
                 key={invite.code}
                 className={`flex items-center justify-between rounded-xl border p-3 ${
-                  invite.usedBy ? 'border-gray-100 bg-gray-50 opacity-60' : 'border-blue-100 bg-blue-50/50'
+                  invite.usedBy ? 'border-border-soft bg-surface-muted opacity-60' : 'border-orange-100 bg-orange-50/50'
                 }`}
               >
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-mono text-gray-600 truncate">{invite.code.slice(0, 8)}••••</p>
-                  <p className="text-[11px] text-gray-400 mt-0.5">
+                  <p className="text-xs font-mono text-foreground-soft truncate">{invite.code.slice(0, 8)}••••</p>
+                  <p className="text-[11px] text-foreground-subtle mt-0.5">
                     {invite.usedBy
                       ? `已使用 · ${new Date(invite.usedAt!).toLocaleDateString('zh-CN')}`
                       : `未使用 · 创建于 ${new Date(invite.createdAt).toLocaleDateString('zh-CN')}`}
@@ -446,7 +446,7 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
                   {!invite.usedBy && (
                     <button
                       onClick={() => handleCopyInviteUrl(invite.code)}
-                      className="p-2 text-blue-600 hover:bg-blue-100 rounded-lg transition"
+                      className="p-2 text-brand-600 hover:bg-orange-100 rounded-lg transition"
                       title="复制邀请链接"
                     >
                       <Copy size={14} />
@@ -454,7 +454,7 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
                   )}
                   <button
                     onClick={() => handleDeleteInvite(invite.code)}
-                    className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition"
+                    className="p-2 text-foreground-subtle hover:text-red-500 hover:bg-red-50 rounded-lg transition"
                     title="删除邀请码"
                   >
                     <Trash2 size={14} />
@@ -468,10 +468,10 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
 
       {/* 用户列表 */}
       <div className="bg-white rounded-2xl p-5 shadow-sm">
-        <h2 className="text-lg font-bold text-gray-900 mb-4 flex items-center space-x-2">
-          <Users size={18} className="text-gray-500" />
+        <h2 className="text-lg font-bold text-foreground mb-4 flex items-center space-x-2">
+          <Users size={18} className="text-foreground-muted" />
           <span>注册用户</span>
-          <span className="text-sm font-normal text-gray-400">({users.length})</span>
+          <span className="text-sm font-normal text-foreground-subtle">({users.length})</span>
         </h2>
 
         <div className="space-y-3">
@@ -484,25 +484,25 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
               <div
                 key={user.id}
                 className={`p-4 rounded-xl border transition ${
-                  isCurrentUser ? 'border-blue-200 bg-blue-50/50' : 'border-gray-100 bg-gray-50'
+                  isCurrentUser ? 'border-orange-200 bg-orange-50/50' : 'border-border-soft bg-surface-muted'
                 }`}
               >
                 <div className="flex items-start justify-between">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center space-x-2">
-                      <p className="font-medium text-gray-900 truncate">{user.name}</p>
+                      <p className="font-medium text-foreground truncate">{user.name}</p>
                       {isAdmin && (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-700">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-orange-100 text-brand-700">
                           <Shield size={10} className="mr-0.5" />
                           管理员
                         </span>
                       )}
                       {isCurrentUser && (
-                        <span className="text-xs text-gray-400">(我)</span>
+                        <span className="text-xs text-foreground-subtle">(我)</span>
                       )}
                     </div>
-                    <p className="text-sm text-gray-500 mt-0.5 truncate">{user.email}</p>
-                    <div className="flex items-center space-x-3 mt-1.5 text-xs text-gray-400">
+                    <p className="text-sm text-foreground-muted mt-0.5 truncate">{user.email}</p>
+                    <div className="flex items-center space-x-3 mt-1.5 text-xs text-foreground-subtle">
                       <span>
                         注册于 {format(new Date(user.createdAt), 'yyyy-MM-dd', { locale: zhCN })}
                       </span>
@@ -517,7 +517,7 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
                     <div className="relative flex-shrink-0">
                       <button
                         onClick={() => setMenuOpen(menuOpen === user.id ? null : user.id)}
-                        className="mobile-touch-target rounded-element p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+                        className="mobile-touch-target rounded-element p-2 text-foreground-subtle transition hover:bg-surface-sunken hover:text-foreground-soft"
                       >
                         <MoreVertical size={16} />
                       </button>
@@ -525,17 +525,17 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
                       {menuOpen === user.id && (
                         <>
                           <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(null)} />
-                          <div className="absolute right-0 top-full mt-1 z-20 bg-white rounded-element shadow-elevated border border-slate-100 py-1 min-w-[140px]">
+                          <div className="absolute right-0 top-full mt-1 z-20 bg-white rounded-element shadow-elevated border border-border-soft py-1 min-w-[140px]">
                             <button
                               onClick={() => openUserModal(user, 'editInfo')}
-                              className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 transition"
+                              className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-foreground-soft hover:bg-surface-muted transition"
                             >
                               <UserPen size={14} />
                               修改信息
                             </button>
                             <button
                               onClick={() => openUserModal(user, 'changePassword')}
-                              className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 transition"
+                              className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-foreground-soft hover:bg-surface-muted transition"
                             >
                               <KeyRound size={14} />
                               修改密码
@@ -543,7 +543,7 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
                             <button
                               onClick={() => handleToggleRole(user.id, user.role)}
                               disabled={isLoading}
-                              className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 transition disabled:opacity-50"
+                              className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-foreground-soft hover:bg-surface-muted transition disabled:opacity-50"
                             >
                               {isAdmin ? <ShieldOff size={14} /> : <Shield size={14} />}
                               {isAdmin ? '取消管理员' : '设为管理员'}
@@ -574,10 +574,10 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
           className="w-full max-w-md rounded-t-3xl bg-white p-5 pb-safe shadow-2xl sm:rounded-2xl sm:p-6"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="mx-auto mb-4 h-1.5 w-12 rounded-full bg-gray-200 sm:hidden" />
+          <div className="mx-auto mb-4 h-1.5 w-12 rounded-full bg-surface-deep sm:hidden" />
           <div className="flex items-center justify-between mb-6">
-            <h3 className="text-xl font-bold text-slate-900">修改用户信息</h3>
-            <button onClick={closeUserModal} className="mobile-touch-target inline-flex items-center justify-center rounded-full p-2 text-slate-400 transition hover:bg-gray-100 hover:text-slate-600">
+            <h3 className="text-xl font-bold text-foreground">修改用户信息</h3>
+            <button onClick={closeUserModal} className="mobile-touch-target inline-flex items-center justify-center rounded-full p-2 text-foreground-subtle transition hover:bg-surface-sunken hover:text-foreground-soft">
               <X size={20} />
             </button>
           </div>
@@ -587,12 +587,12 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
               <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mb-4">
                 <Check size={32} className="text-green-600" />
               </div>
-              <p className="text-lg font-medium text-slate-900">用户信息修改成功</p>
+              <p className="text-lg font-medium text-foreground">用户信息修改成功</p>
             </div>
           ) : (
             <form onSubmit={handleUpdateUserInfo} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
+                <label className="block text-sm font-medium text-foreground-soft mb-2">
                   用户名
                 </label>
                 <input
@@ -601,13 +601,13 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
                   onChange={(e) => setEditName(e.target.value)}
                   required
                   maxLength={50}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                  className="w-full px-4 py-3 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
                   placeholder="请输入用户名"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
+                <label className="block text-sm font-medium text-foreground-soft mb-2">
                   邮箱
                 </label>
                 <input
@@ -616,7 +616,7 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
                   onChange={(e) => setEditEmail(e.target.value)}
                   required
                   maxLength={255}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                  className="w-full px-4 py-3 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
                   placeholder="请输入邮箱"
                 />
               </div>
@@ -645,10 +645,10 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
           className="w-full max-w-md rounded-t-3xl bg-white p-5 pb-safe shadow-2xl sm:rounded-2xl sm:p-6"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="mx-auto mb-4 h-1.5 w-12 rounded-full bg-gray-200 sm:hidden" />
+          <div className="mx-auto mb-4 h-1.5 w-12 rounded-full bg-surface-deep sm:hidden" />
           <div className="flex items-center justify-between mb-6">
-            <h3 className="text-xl font-bold text-slate-900">修改用户密码</h3>
-            <button onClick={closeUserModal} className="mobile-touch-target inline-flex items-center justify-center rounded-full p-2 text-slate-400 transition hover:bg-gray-100 hover:text-slate-600">
+            <h3 className="text-xl font-bold text-foreground">修改用户密码</h3>
+            <button onClick={closeUserModal} className="mobile-touch-target inline-flex items-center justify-center rounded-full p-2 text-foreground-subtle transition hover:bg-surface-sunken hover:text-foreground-soft">
               <X size={20} />
             </button>
           </div>
@@ -658,19 +658,19 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
               <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mb-4">
                 <Check size={32} className="text-green-600" />
               </div>
-              <p className="text-lg font-medium text-slate-900">密码修改成功</p>
-              <p className="text-sm text-slate-500 mt-1">用户下次登录时需使用新密码</p>
+              <p className="text-lg font-medium text-foreground">密码修改成功</p>
+              <p className="text-sm text-foreground-muted mt-1">用户下次登录时需使用新密码</p>
             </div>
           ) : (
             <form onSubmit={handleUpdateUserPassword} className="space-y-4">
-              <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 mb-4">
-                <p className="text-sm text-blue-700">
+              <div className="bg-orange-50 border border-orange-200 rounded-xl p-3 mb-4">
+                <p className="text-sm text-brand-700">
                   正在为用户 <span className="font-semibold">{selectedUser.name}</span> 重置密码
                 </p>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
+                <label className="block text-sm font-medium text-foreground-soft mb-2">
                   新密码
                 </label>
                 <div className="relative">
@@ -680,22 +680,22 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
                     onChange={(e) => setNewUserPassword(e.target.value)}
                     required
                     minLength={8}
-                    className="w-full px-4 py-3 pr-12 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                    className="w-full px-4 py-3 pr-12 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
                     placeholder="至少8位，包含字母和数字"
                   />
                   <button
                     type="button"
                     onClick={() => setShowNewUserPassword(!showNewUserPassword)}
-                    className="mobile-touch-target absolute right-2 top-1/2 inline-flex -translate-y-1/2 items-center justify-center rounded-full p-2 text-slate-400 transition hover:bg-gray-100 hover:text-slate-600"
+                    className="mobile-touch-target absolute right-2 top-1/2 inline-flex -translate-y-1/2 items-center justify-center rounded-full p-2 text-foreground-subtle transition hover:bg-surface-sunken hover:text-foreground-soft"
                   >
                     {showNewUserPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                   </button>
                 </div>
-                <p className="text-xs text-slate-400 mt-1">至少 8 位，包含字母和数字</p>
+                <p className="text-xs text-foreground-subtle mt-1">至少 8 位，包含字母和数字</p>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
+                <label className="block text-sm font-medium text-foreground-soft mb-2">
                   确认新密码
                 </label>
                 <input
@@ -703,7 +703,7 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
                   value={confirmNewUserPassword}
                   onChange={(e) => setConfirmNewUserPassword(e.target.value)}
                   required
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                  className="w-full px-4 py-3 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
                   placeholder="再次输入新密码"
                 />
               </div>
@@ -732,10 +732,10 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
           className="w-full max-w-md rounded-t-3xl bg-white p-5 pb-safe shadow-2xl sm:rounded-2xl sm:p-6"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="mx-auto mb-4 h-1.5 w-12 rounded-full bg-gray-200 sm:hidden" />
+          <div className="mx-auto mb-4 h-1.5 w-12 rounded-full bg-surface-deep sm:hidden" />
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-xl font-bold text-red-600">删除用户</h3>
-            <button onClick={closeUserModal} className="mobile-touch-target inline-flex items-center justify-center rounded-full p-2 text-slate-400 transition hover:bg-gray-100 hover:text-slate-600">
+            <button onClick={closeUserModal} className="mobile-touch-target inline-flex items-center justify-center rounded-full p-2 text-foreground-subtle transition hover:bg-surface-sunken hover:text-foreground-soft">
               <X size={20} />
             </button>
           </div>
@@ -761,14 +761,14 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
 
               <div className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
+                  <label className="block text-sm font-medium text-foreground-soft mb-2">
                     请输入 <span className="font-bold text-red-600">确认删除</span> 以继续
                   </label>
                   <input
                     type="text"
                     value={deleteConfirmText}
                     onChange={(e) => setDeleteConfirmText(e.target.value)}
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent outline-none"
+                    className="w-full px-4 py-3 border border-border-strong rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent outline-none"
                     placeholder="确认删除"
                   />
                 </div>
@@ -809,7 +809,7 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
                 <button
                   onClick={() => setDeleteStep(1)}
                   disabled={deleteLoading2}
-                  className="mobile-touch-target flex-1 py-3 px-4 bg-slate-100 text-slate-600 font-medium rounded-xl transition hover:bg-slate-200 active:scale-[0.98] disabled:opacity-50"
+                  className="mobile-touch-target flex-1 py-3 px-4 bg-surface-sunken text-foreground-soft font-medium rounded-xl transition hover:bg-surface-deep active:scale-[0.98] disabled:opacity-50"
                 >
                   取消
                 </button>

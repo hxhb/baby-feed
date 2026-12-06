@@ -149,7 +149,7 @@ export default function HealthRecordFields({
   const showMedicationNameError = type === 'MEDICATION' && !!validationMessage
   const showVaccineNameError = type === 'VACCINE' && !!validationMessage
   const showVaccineSuggestions = (vaccineSuggestionsLoading || vaccineSuggestions.length > 0) && !!onApplyVaccineSuggestion
-  const cardClassName = mode === 'create' ? 'rounded-2xl bg-gray-50/70 p-3' : 'space-y-3'
+  const cardClassName = mode === 'create' ? 'rounded-2xl bg-surface-muted p-3' : 'space-y-3'
   const [historyRecords, setHistoryRecords] = useState<HealthHistoryRecord[]>([])
   const [historyRecordsKey, setHistoryRecordsKey] = useState('')
   const [historyLoading, setHistoryLoading] = useState(false)
@@ -241,16 +241,16 @@ export default function HealthRecordFields({
     return (
       <div className={cardClassName}>
         {historyEnabled && (historyLoading || previousMeasurement) ? (
-          <p className="mb-2 border-b border-gray-200 pb-2 text-xs text-gray-500">
+          <p className="mb-2 border-b border-border-strong pb-2 text-xs text-foreground-muted">
             {historyLoading ? '正在获取上次记录...' : (
               <>
-                上次记录：<span className="font-semibold text-gray-800">{previousMeasurement?.value} 千克</span>
+                上次记录：<span className="font-semibold text-foreground">{previousMeasurement?.value} 千克</span>
                 <span className="ml-1.5">{previousMeasurement ? formatBeijingDateTimeLabel(previousMeasurement.recordedAt) : ''}</span>
               </>
             )}
           </p>
         ) : null}
-        <label className="mb-1.5 block text-sm font-medium text-gray-700">
+        <label className="mb-1.5 block text-sm font-medium text-foreground-soft">
           体重（千克）
         </label>
         <input
@@ -262,7 +262,7 @@ export default function HealthRecordFields({
           step="0.01"
           aria-invalid={showWeightError}
           aria-describedby={showWeightError ? 'health-weight-error' : undefined}
-          className="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-blue-500"
+          className="w-full rounded-xl border border-border-strong px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand-500"
           placeholder="例如：3.5"
         />
         {showWeightError ? (
@@ -278,16 +278,16 @@ export default function HealthRecordFields({
     return (
       <div className={cardClassName}>
         {historyEnabled && (historyLoading || previousMeasurement) ? (
-          <p className="mb-2 border-b border-gray-200 pb-2 text-xs text-gray-500">
+          <p className="mb-2 border-b border-border-strong pb-2 text-xs text-foreground-muted">
             {historyLoading ? '正在获取上次记录...' : (
               <>
-                上次记录：<span className="font-semibold text-gray-800">{previousMeasurement?.value} 厘米</span>
+                上次记录：<span className="font-semibold text-foreground">{previousMeasurement?.value} 厘米</span>
                 <span className="ml-1.5">{previousMeasurement ? formatBeijingDateTimeLabel(previousMeasurement.recordedAt) : ''}</span>
               </>
             )}
           </p>
         ) : null}
-        <label className="mb-1.5 block text-sm font-medium text-gray-700">
+        <label className="mb-1.5 block text-sm font-medium text-foreground-soft">
           身高（厘米）
         </label>
         <input
@@ -299,7 +299,7 @@ export default function HealthRecordFields({
           step="0.1"
           aria-invalid={showHeightError}
           aria-describedby={showHeightError ? 'health-height-error' : undefined}
-          className="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-blue-500"
+          className="w-full rounded-xl border border-border-strong px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand-500"
           placeholder="例如：50"
         />
         {showHeightError ? (
@@ -314,7 +314,7 @@ export default function HealthRecordFields({
   if (type === 'TEMPERATURE') {
     return (
       <div className={cardClassName}>
-        <label className="mb-1.5 block text-sm font-medium text-gray-700">
+        <label className="mb-1.5 block text-sm font-medium text-foreground-soft">
           体温（摄氏度）
         </label>
         <input
@@ -327,7 +327,7 @@ export default function HealthRecordFields({
           step="0.1"
           aria-invalid={showTemperatureError}
           aria-describedby={showTemperatureError ? 'health-temperature-error' : undefined}
-          className="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-blue-500"
+          className="w-full rounded-xl border border-border-strong px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand-500"
           placeholder="例如：36.5"
         />
         {showTemperatureError ? (
@@ -345,13 +345,13 @@ export default function HealthRecordFields({
         {historyEnabled && (historyLoading || medicationSuggestions.length > 0) ? (
           <div>
             <div className="mb-2 flex items-center justify-between gap-2">
-              <p className="text-xs font-medium text-gray-500">近 3 天用药</p>
+              <p className="text-xs font-medium text-foreground-muted">近 3 天用药</p>
               {!historyLoading ? (
-                <span className="text-[11px] text-gray-400">{medicationSuggestions.length} 个快捷项</span>
+                <span className="text-[11px] text-foreground-subtle">{medicationSuggestions.length} 个快捷项</span>
               ) : null}
             </div>
             {historyLoading ? (
-              <p className="text-xs text-gray-500">正在整理近期用药记录...</p>
+              <p className="text-xs text-foreground-muted">正在整理近期用药记录...</p>
             ) : (
               <div className="grid gap-2 sm:grid-cols-2">
                 {medicationSuggestions.map(suggestion => {
@@ -363,19 +363,19 @@ export default function HealthRecordFields({
                       type="button"
                       aria-pressed={isSelected}
                       onClick={() => applyMedicationSuggestion(suggestion)}
-                      className={`flex min-h-14 items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                      className={`flex min-h-14 items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
                         isSelected
-                          ? 'border-blue-400 bg-blue-50'
-                          : 'border-gray-200 bg-white hover:border-blue-200 hover:bg-blue-50/50'
+                          ? 'border-brand-400 bg-orange-50'
+                          : 'border-border-strong bg-white hover:border-orange-200 hover:bg-orange-50/50'
                       }`}
                     >
-                      <Pill size={17} className={isSelected ? 'shrink-0 text-blue-600' : 'shrink-0 text-gray-400'} aria-hidden="true" />
+                      <Pill size={17} className={isSelected ? 'shrink-0 text-brand-600' : 'shrink-0 text-foreground-subtle'} aria-hidden="true" />
                       <span className="min-w-0 flex-1">
-                        <span className="block break-words text-sm font-semibold text-gray-900">
+                        <span className="block break-words text-sm font-semibold text-foreground">
                           {suggestion.medicationName}
                           {suggestion.medicationDose ? ` · ${suggestion.medicationDose}` : ''}
                         </span>
-                        <span className="mt-0.5 block text-xs text-gray-500">
+                        <span className="mt-0.5 block text-xs text-foreground-muted">
                           {formatBeijingDateTimeLabel(suggestion.latestRecordedAt)}
                         </span>
                       </span>
@@ -387,8 +387,8 @@ export default function HealthRecordFields({
           </div>
         ) : null}
         <div className={mode === 'create' ? 'grid gap-2.5 sm:grid-cols-2' : 'space-y-3'}>
-          <div className={mode === 'create' ? 'rounded-2xl bg-gray-50/70 p-3' : ''}>
-            <label className="mb-1.5 block text-sm font-medium text-gray-700">
+          <div className={mode === 'create' ? 'rounded-2xl bg-surface-muted p-3' : ''}>
+            <label className="mb-1.5 block text-sm font-medium text-foreground-soft">
               药物名称
             </label>
             <input
@@ -397,7 +397,7 @@ export default function HealthRecordFields({
               onChange={(e) => setters.setMedicationName(e.target.value)}
               aria-invalid={showMedicationNameError}
               aria-describedby={showMedicationNameError ? 'health-medication-name-error' : undefined}
-              className="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-blue-500"
+              className="w-full rounded-xl border border-border-strong px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand-500"
               placeholder="例如：布洛芬"
             />
             {showMedicationNameError ? (
@@ -406,15 +406,15 @@ export default function HealthRecordFields({
               </p>
             ) : null}
           </div>
-          <div className={mode === 'create' ? 'rounded-2xl bg-gray-50/70 p-3' : ''}>
-            <label className="mb-1.5 block text-sm font-medium text-gray-700">
+          <div className={mode === 'create' ? 'rounded-2xl bg-surface-muted p-3' : ''}>
+            <label className="mb-1.5 block text-sm font-medium text-foreground-soft">
               剂量（可选）
             </label>
             <input
               type="text"
               value={values.medicationDose}
               onChange={(e) => setters.setMedicationDose(e.target.value)}
-              className="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-blue-500"
+              className="w-full rounded-xl border border-border-strong px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand-500"
               placeholder="例如：2ml"
             />
           </div>
@@ -425,30 +425,30 @@ export default function HealthRecordFields({
 
   if (type === 'VACCINE') {
     return (
-      <div className={mode === 'create' ? 'rounded-2xl bg-gray-50/70 p-3' : 'space-y-3'}>
+      <div className={mode === 'create' ? 'rounded-2xl bg-surface-muted p-3' : 'space-y-3'}>
         <div className="flex items-start justify-between gap-3">
           <div>
-            <label className="mb-1.5 block text-sm font-medium text-gray-700">
+            <label className="mb-1.5 block text-sm font-medium text-foreground-soft">
               疫苗名称
             </label>
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-foreground-muted">
               支持从已打过但尚未完成的多针疫苗中一键带出下一针信息。
             </p>
           </div>
           {showVaccineSuggestions && vaccineSuggestions.length > 0 ? (
-            <span className="shrink-0 rounded-full bg-teal-100 px-2.5 py-1 text-[11px] font-medium text-teal-700">
+            <span className="shrink-0 rounded-full bg-sage-100 px-2.5 py-1 text-[11px] font-medium text-sage-700">
               {vaccineSuggestions.length} 个快捷项
             </span>
           ) : null}
         </div>
         {showVaccineSuggestions && vaccineSuggestionsLoading ? (
-          <div className="mt-3 rounded-2xl border border-dashed border-teal-200 bg-white/80 px-3 py-2.5 text-xs text-gray-500">
+          <div className="mt-3 rounded-2xl border border-dashed border-sage-200 bg-white/80 px-3 py-2.5 text-xs text-foreground-muted">
             正在整理已打过的多针疫苗...
           </div>
         ) : null}
         {showVaccineSuggestions && !vaccineSuggestionsLoading && vaccineSuggestions.length > 0 ? (
           <div className="mt-3">
-            <p className="mb-2 text-xs font-medium text-gray-500">快捷添加下一针</p>
+            <p className="mb-2 text-xs font-medium text-foreground-muted">快捷添加下一针</p>
             <div className="grid gap-2">
               {vaccineSuggestions.map((suggestion) => {
                 const isSelected = selectedVaccineSuggestionKey === suggestion.key
@@ -459,27 +459,27 @@ export default function HealthRecordFields({
                     onClick={() => onApplyVaccineSuggestion?.(suggestion)}
                     className={`w-full rounded-2xl border px-3 py-3 text-left transition ${
                       isSelected
-                        ? 'border-teal-500 bg-teal-50 shadow-sm'
-                        : 'border-teal-100 bg-white hover:border-teal-200 hover:bg-teal-50/50'
+                        ? 'border-sage-500 bg-sage-50 shadow-sm'
+                        : 'border-sage-100 bg-white hover:border-sage-200 hover:bg-sage-50/50'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="break-words text-sm font-semibold text-gray-900">
+                        <p className="break-words text-sm font-semibold text-foreground">
                           {suggestion.vaccineName}
                           {suggestion.vaccineManufacturer ? `（${suggestion.vaccineManufacturer}）` : ''}
                         </p>
-                        <p className="mt-1 text-xs text-gray-500">
+                        <p className="mt-1 text-xs text-foreground-muted">
                           最近一针记录于 {formatSuggestionTime(suggestion.latestRecordedAt)}
                         </p>
                       </div>
                       <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium ${
-                        isSelected ? 'bg-white text-teal-700' : 'bg-teal-50 text-teal-700'
+                        isSelected ? 'bg-white text-sage-700' : 'bg-sage-50 text-sage-700'
                       }`}>
                         已打 {suggestion.currentDoseNumber} 针 / 共 {suggestion.totalDoses} 针
                       </span>
                     </div>
-                    <p className="mt-2 text-xs font-medium text-teal-700">
+                    <p className="mt-2 text-xs font-medium text-sage-700">
                       下一针：第 {suggestion.nextDoseNumber} 针
                     </p>
                   </button>
@@ -495,7 +495,7 @@ export default function HealthRecordFields({
             onChange={(e) => setters.setVaccineName(e.target.value)}
             aria-invalid={showVaccineNameError}
             aria-describedby={showVaccineNameError ? 'health-vaccine-name-error' : undefined}
-            className="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-blue-500"
+            className="w-full rounded-xl border border-border-strong px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand-500"
             placeholder="例如：乙肝疫苗"
           />
         </div>
@@ -505,20 +505,20 @@ export default function HealthRecordFields({
           </p>
         ) : null}
         <div className={mode === 'create' ? 'mt-3' : ''}>
-          <label className="mb-1.5 block text-sm font-medium text-gray-700">
+          <label className="mb-1.5 block text-sm font-medium text-foreground-soft">
             生产厂商（可选）
           </label>
           <input
             type="text"
             value={values.vaccineManufacturer}
             onChange={(e) => setters.setVaccineManufacturer(e.target.value)}
-            className="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-blue-500"
+            className="w-full rounded-xl border border-border-strong px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand-500"
             placeholder="例如：北京生物"
           />
         </div>
         <div className={`${mode === 'create' ? 'mt-3 ' : ''}grid gap-2.5 sm:grid-cols-2`}>
           <div>
-            <label className="mb-1.5 block text-sm font-medium text-gray-700">
+            <label className="mb-1.5 block text-sm font-medium text-foreground-soft">
               当前第几针
             </label>
             <input
@@ -528,12 +528,12 @@ export default function HealthRecordFields({
               step="1"
               value={values.vaccineDoseNumber}
               onChange={(e) => setters.setVaccineDoseNumber(e.target.value)}
-              className="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-blue-500"
+              className="w-full rounded-xl border border-border-strong px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand-500"
               placeholder="例如：1"
             />
           </div>
           <div>
-            <label className="mb-1.5 block text-sm font-medium text-gray-700">
+            <label className="mb-1.5 block text-sm font-medium text-foreground-soft">
               总共几针
             </label>
             <input
@@ -543,12 +543,12 @@ export default function HealthRecordFields({
               step="1"
               value={values.vaccineTotalDoses}
               onChange={(e) => setters.setVaccineTotalDoses(e.target.value)}
-              className="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-blue-500"
+              className="w-full rounded-xl border border-border-strong px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand-500"
               placeholder="例如：3"
             />
           </div>
         </div>
-        <p className="mt-2 text-xs text-gray-500">
+        <p className="mt-2 text-xs text-foreground-muted">
           可同时记录疫苗名称、生产厂商和针次进度，后续回看会更完整。
         </p>
       </div>
@@ -574,7 +574,7 @@ export default function HealthRecordFields({
                 className={`mobile-touch-target ${mode === 'create' ? 'min-h-[78px] ' : ''}rounded-lg border px-2 py-2 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
                   values.diaperType === option.value
                     ? 'border-amber-500 bg-amber-50'
-                    : 'border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50'
+                    : 'border-border-strong bg-white hover:border-border-strong hover:bg-surface-muted'
                 }`}
               >
                 <span className="flex h-5 items-center justify-center gap-0.5" aria-hidden="true">
@@ -582,22 +582,22 @@ export default function HealthRecordFields({
                     <span key={icon} className={`${option.icons.length > 1 ? 'text-[15px]' : 'text-[18px]'} leading-none`}>{icon}</span>
                   ))}
                 </span>
-                <span className={`mt-1 block text-xs ${values.diaperType === option.value ? 'font-medium text-amber-700' : 'text-gray-600'}`}>
+                <span className={`mt-1 block text-xs ${values.diaperType === option.value ? 'font-medium text-amber-700' : 'text-foreground-soft'}`}>
                   {option.label}
                 </span>
               </button>
             )
           })}
         </div>
-        <div className={mode === 'create' ? 'rounded-2xl bg-gray-50/70 p-3' : ''}>
-          <label className="mb-1.5 block text-sm font-medium text-gray-700">
+        <div className={mode === 'create' ? 'rounded-2xl bg-surface-muted p-3' : ''}>
+          <label className="mb-1.5 block text-sm font-medium text-foreground-soft">
             状态（可选）
           </label>
           <input
             type="text"
             value={values.diaperStatus}
             onChange={(e) => setters.setDiaperStatus(e.target.value)}
-            className="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-blue-500"
+            className="w-full rounded-xl border border-border-strong px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand-500"
             placeholder="例如：正常、稀便等"
           />
         </div>
@@ -656,8 +656,8 @@ export default function HealthRecordFields({
 
     return (
       <div className="space-y-2.5">
-        <div className={mode === 'create' ? 'rounded-2xl bg-gray-50/70 p-3' : ''}>
-          <label className="mb-1.5 block text-sm font-medium text-gray-700">
+        <div className={mode === 'create' ? 'rounded-2xl bg-surface-muted p-3' : ''}>
+          <label className="mb-1.5 block text-sm font-medium text-foreground-soft">
             入睡时间
           </label>
           <input
@@ -675,20 +675,20 @@ export default function HealthRecordFields({
               }
             }}
             aria-invalid={showSleepError}
-            className="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-blue-500"
+            className="w-full rounded-xl border border-border-strong px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand-500"
           />
           {showSleepError ? (
             <p className="mt-1.5 text-sm text-red-600">{validationMessage}</p>
           ) : null}
         </div>
 
-        <div className={mode === 'create' ? 'rounded-2xl bg-gray-50/70 p-3' : ''}>
+        <div className={mode === 'create' ? 'rounded-2xl bg-surface-muted p-3' : ''}>
           <div className="mb-1.5 flex items-center justify-between">
-            <label className="block text-sm font-medium text-gray-700">
+            <label className="block text-sm font-medium text-foreground-soft">
               睡眠时长（可选）
             </label>
             {currentDurationMinutes > 0 ? (
-              <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-medium text-indigo-700">
+              <span className="rounded-full bg-clay-100 px-2 py-0.5 text-xs font-medium text-clay-700">
                 {formatDurationDisplay(currentDurationMinutes)}
               </span>
             ) : null}
@@ -702,10 +702,10 @@ export default function HealthRecordFields({
                 onClick={() => handleDurationSelect(preset.minutes)}
                 className={`mobile-touch-target rounded-xl border-2 px-2 py-2 text-center text-xs font-medium transition ${
                   currentDurationMinutes === preset.minutes
-                    ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
+                    ? 'border-clay-500 bg-clay-50 text-clay-700'
                     : values.sleepStartTime
-                      ? 'border-gray-200 text-gray-600 hover:border-gray-300'
-                      : 'cursor-not-allowed border-gray-100 text-gray-300'
+                      ? 'border-border-strong text-foreground-soft hover:border-border-strong'
+                      : 'cursor-not-allowed border-border-soft text-foreground-subtle'
                 }`}
               >
                 {preset.label}
@@ -721,17 +721,17 @@ export default function HealthRecordFields({
               placeholder="自定义分钟数"
               value={currentDurationMinutes > 0 && !durationPresets.some(p => p.minutes === currentDurationMinutes) ? currentDurationMinutes : ''}
               onChange={(e) => handleCustomDuration(e.target.value)}
-              className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-blue-500 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-300"
+              className="w-full rounded-xl border border-border-strong px-3 py-2 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand-500 disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-foreground-subtle"
             />
-            <span className="shrink-0 text-xs text-gray-500">分钟</span>
+            <span className="shrink-0 text-xs text-foreground-muted">分钟</span>
           </div>
           {!values.sleepStartTime ? (
-            <p className="mt-1.5 text-xs text-gray-400">请先填写入睡时间</p>
+            <p className="mt-1.5 text-xs text-foreground-subtle">请先填写入睡时间</p>
           ) : null}
         </div>
 
-        <div className={mode === 'create' ? 'rounded-2xl bg-gray-50/70 p-3' : ''}>
-          <label className="mb-1.5 block text-sm font-medium text-gray-700">
+        <div className={mode === 'create' ? 'rounded-2xl bg-surface-muted p-3' : ''}>
+          <label className="mb-1.5 block text-sm font-medium text-foreground-soft">
             睡醒时间（可选）
           </label>
           <input
@@ -739,24 +739,24 @@ export default function HealthRecordFields({
             value={values.sleepEndTime}
             disabled={!values.sleepStartTime}
             onChange={(e) => setters.setSleepEndTime(e.target.value)}
-            className="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-blue-500 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-300"
+            className="w-full rounded-xl border border-border-strong px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand-500 disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-foreground-subtle"
           />
           {values.sleepStartTime && currentDurationMinutes > 0 ? (
-            <p className="mt-1.5 text-xs text-gray-500">
+            <p className="mt-1.5 text-xs text-foreground-muted">
               睡眠时长：{formatDurationDisplay(currentDurationMinutes)}
             </p>
           ) : null}
         </div>
 
-        <div className={mode === 'create' ? 'rounded-2xl bg-gray-50/70 p-3' : ''}>
-          <label className="mb-1.5 block text-sm font-medium text-gray-700">
+        <div className={mode === 'create' ? 'rounded-2xl bg-surface-muted p-3' : ''}>
+          <label className="mb-1.5 block text-sm font-medium text-foreground-soft">
             睡眠质量（可选）
           </label>
           <input
             type="text"
             value={values.sleepQuality}
             onChange={(e) => setters.setSleepQuality(e.target.value)}
-            className="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-blue-500"
+            className="w-full rounded-xl border border-border-strong px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand-500"
             placeholder="例如：安稳、易醒"
           />
         </div>
@@ -768,7 +768,7 @@ export default function HealthRecordFields({
     const showCustomNameError = !!validationMessage
     return (
       <div>
-        <label htmlFor="custom-health-name" className="mb-1.5 block text-sm font-medium text-gray-700">
+        <label htmlFor="custom-health-name" className="mb-1.5 block text-sm font-medium text-foreground-soft">
           记录名称 <span className="text-red-600">*</span>
         </label>
         <input
@@ -780,7 +780,7 @@ export default function HealthRecordFields({
           aria-invalid={showCustomNameError}
           aria-describedby={showCustomNameError ? 'custom-health-name-error' : undefined}
           onChange={(event) => setters.setCustomName(event.target.value)}
-          className={`min-h-12 w-full rounded-lg border bg-white px-3.5 text-base text-slate-950 outline-none transition focus:ring-2 ${showCustomNameError ? 'border-red-400 focus:border-red-500 focus:ring-red-100' : 'border-slate-300 focus:border-blue-500 focus:ring-blue-100'}`}
+          className={`min-h-12 w-full rounded-lg border bg-white px-3.5 text-base text-foreground outline-none transition focus:ring-2 ${showCustomNameError ? 'border-red-400 focus:border-red-500 focus:ring-red-100' : 'border-border-strong focus:border-brand-500 focus:ring-brand-100'}`}
           placeholder="例如：皮肤状态、康复训练"
         />
         {showCustomNameError ? <p id="custom-health-name-error" className="mt-1.5 text-sm text-red-600">{validationMessage}</p> : null}
@@ -790,14 +790,14 @@ export default function HealthRecordFields({
 
   return (
     <fieldset>
-      <legend className="mb-1.5 text-sm font-medium text-slate-700">本次补充</legend>
+      <legend className="mb-1.5 text-sm font-medium text-foreground-soft">本次补充</legend>
       <div className="grid grid-cols-2 gap-2">
-        <label className={`flex min-h-12 cursor-pointer items-center gap-2.5 rounded-lg border px-3 transition-colors ${values.adGiven ? 'border-orange-300 bg-orange-50 text-orange-800' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`}>
-          <input type="checkbox" checked={values.adGiven} onChange={(event) => setters.setAdGiven(event.target.checked)} className="h-5 w-5 rounded border-slate-300 text-orange-600 focus:ring-orange-500" />
+        <label className={`flex min-h-12 cursor-pointer items-center gap-2.5 rounded-lg border px-3 transition-colors ${values.adGiven ? 'border-orange-300 bg-orange-50 text-orange-800' : 'border-border-strong bg-white text-foreground-soft hover:bg-surface-muted'}`}>
+          <input type="checkbox" checked={values.adGiven} onChange={(event) => setters.setAdGiven(event.target.checked)} className="h-5 w-5 rounded border-border-strong text-orange-600 focus:ring-orange-500" />
           <span className="text-sm font-semibold">AD</span>
         </label>
-        <label className={`flex min-h-12 cursor-pointer items-center gap-2.5 rounded-lg border px-3 transition-colors ${values.vitaminDGiven ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`}>
-          <input type="checkbox" checked={values.vitaminDGiven} onChange={(event) => setters.setVitaminDGiven(event.target.checked)} className="h-5 w-5 rounded border-slate-300 text-amber-600 focus:ring-amber-500" />
+        <label className={`flex min-h-12 cursor-pointer items-center gap-2.5 rounded-lg border px-3 transition-colors ${values.vitaminDGiven ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-border-strong bg-white text-foreground-soft hover:bg-surface-muted'}`}>
+          <input type="checkbox" checked={values.vitaminDGiven} onChange={(event) => setters.setVitaminDGiven(event.target.checked)} className="h-5 w-5 rounded border-border-strong text-amber-600 focus:ring-amber-500" />
           <span className="text-sm font-semibold">维生素D</span>
         </label>
       </div>

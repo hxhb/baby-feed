@@ -109,7 +109,7 @@ export default function AccountDangerZone() {
   }
 
   return (
-    <div className="bg-white rounded-card px-5 py-4 shadow-card border border-slate-200 sm:px-6">
+    <div className="bg-white rounded-card px-5 py-4 shadow-card border border-border-strong sm:px-6">
       <button
         type="button"
         onClick={() => setExpanded(value => !value)}
@@ -121,18 +121,18 @@ export default function AccountDangerZone() {
           <AlertTriangle size={17} />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold text-slate-900">账户与数据</span>
-          <span className="block text-xs text-slate-500">注销账户</span>
+          <span className="block text-sm font-semibold text-foreground">账户与数据</span>
+          <span className="block text-xs text-foreground-muted">注销账户</span>
         </span>
         <ChevronDown
           size={18}
-          className={`shrink-0 text-slate-400 transition-transform ${expanded ? 'rotate-180' : ''}`}
+          className={`shrink-0 text-foreground-subtle transition-transform ${expanded ? 'rotate-180' : ''}`}
         />
       </button>
 
       {expanded && (
-        <div id="account-danger-content" className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-slate-600">注销后，账户和全部记录将被永久删除。</p>
+        <div id="account-danger-content" className="mt-4 flex flex-col gap-3 border-t border-border-soft pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-foreground-soft">注销后，账户和全部记录将被永久删除。</p>
           <button
             type="button"
             onClick={() => setDialogOpen(true)}
@@ -153,20 +153,20 @@ export default function AccountDangerZone() {
           maxWidthClassName="sm:max-w-md"
           zIndexClassName="z-[80]"
         >
-          <header className="flex min-h-16 items-center gap-3 border-b border-slate-200 px-4 sm:px-5">
+          <header className="flex min-h-16 items-center gap-3 border-b border-border-strong px-4 sm:px-5">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600" aria-hidden="true">
               <AlertTriangle size={20} />
             </span>
             <div className="min-w-0 flex-1">
-              <h3 id="delete-account-title" className="text-lg font-semibold text-slate-950">注销账户</h3>
-              <p id="delete-account-description" className="text-sm text-slate-600">此操作不可撤销</p>
+              <h3 id="delete-account-title" className="text-lg font-semibold text-foreground">注销账户</h3>
+              <p id="delete-account-description" className="text-sm text-foreground-soft">此操作不可撤销</p>
             </div>
             <button
               type="button"
               onClick={closeDialog}
               disabled={deleting}
               aria-label="关闭注销账户面板"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-foreground-soft transition hover:bg-surface-sunken disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
             >
               <X size={21} />
             </button>
@@ -179,7 +179,7 @@ export default function AccountDangerZone() {
               </div>
 
               <div>
-                <label htmlFor="delete-account-password" className="mb-2 block text-sm font-medium text-slate-700">当前密码</label>
+                <label htmlFor="delete-account-password" className="mb-2 block text-sm font-medium text-foreground-soft">当前密码</label>
                 <input
                   id="delete-account-password"
                   type="password"
@@ -188,13 +188,13 @@ export default function AccountDangerZone() {
                   required
                   autoComplete="current-password"
                   data-autofocus
-                  className="min-h-12 w-full rounded-lg border border-slate-300 px-3.5 text-base outline-none transition focus:border-red-500 focus:ring-2 focus:ring-red-500/20 sm:text-sm"
+                  className="min-h-12 w-full rounded-lg border border-border-strong px-3.5 text-base outline-none transition focus:border-red-500 focus:ring-2 focus:ring-red-500/20 sm:text-sm"
                   placeholder="请输入当前密码"
                 />
               </div>
 
               <div>
-                <label htmlFor="delete-account-confirm" className="mb-2 block text-sm font-medium text-slate-700">
+                <label htmlFor="delete-account-confirm" className="mb-2 block text-sm font-medium text-foreground-soft">
                   输入 <span className="font-semibold text-red-700">确认注销</span>
                 </label>
                 <input
@@ -204,7 +204,7 @@ export default function AccountDangerZone() {
                   onChange={(event) => { setConfirmText(event.target.value); setError('') }}
                   required
                   autoComplete="off"
-                  className="min-h-12 w-full rounded-lg border border-slate-300 px-3.5 text-base outline-none transition focus:border-red-500 focus:ring-2 focus:ring-red-500/20 sm:text-sm"
+                  className="min-h-12 w-full rounded-lg border border-border-strong px-3.5 text-base outline-none transition focus:border-red-500 focus:ring-2 focus:ring-red-500/20 sm:text-sm"
                   placeholder="确认注销"
                 />
               </div>
@@ -214,19 +214,19 @@ export default function AccountDangerZone() {
               )}
             </div>
 
-            <footer className="grid grid-cols-2 gap-2 border-t border-slate-200 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] pt-3 sm:px-5 sm:pb-4">
+            <footer className="grid grid-cols-2 gap-2 border-t border-border-strong px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] pt-3 sm:px-5 sm:pb-4">
               <button
                 type="button"
                 onClick={closeDialog}
                 disabled={deleting}
-                className="min-h-11 rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500"
+                className="min-h-11 rounded-lg border border-border-strong px-3 text-sm font-semibold text-foreground-soft transition hover:bg-surface-muted disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-strong"
               >
                 取消
               </button>
               <button
                 type="submit"
                 disabled={deleting || confirmText !== '确认注销'}
-                className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-red-600 px-3 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2"
+                className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-red-600 px-3 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-surface-deep disabled:text-foreground-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2"
               >
                 {deleting && <Loader2 size={16} className="animate-spin" />}
                 {deleting ? '正在注销' : '确认注销'}

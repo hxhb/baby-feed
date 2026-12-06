@@ -113,14 +113,14 @@ export default function ToothEruptionFields({
     <fieldset className="space-y-3">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <legend className="text-sm font-semibold text-slate-900">选择本次长出的牙齿</legend>
-          <p className="mt-0.5 text-xs leading-5 text-slate-500">可以同时选择多颗，系统会按同一批萌出记录。</p>
+          <legend className="text-sm font-semibold text-foreground">选择本次长出的牙齿</legend>
+          <p className="mt-0.5 text-xs leading-5 text-foreground-muted">可以同时选择多颗，系统会按同一批萌出记录。</p>
         </div>
         <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold tabular-nums text-emerald-700">{totalCount}/20</span>
       </div>
 
       {loading ? (
-        <div className="flex min-h-40 items-center justify-center gap-2 text-sm text-slate-500">
+        <div className="flex min-h-40 items-center justify-center gap-2 text-sm text-foreground-muted">
           <Loader2 size={17} className="animate-spin" />正在加载牙位
         </div>
       ) : (
@@ -142,8 +142,8 @@ export default function ToothEruptionFields({
 
       {selectedCodes.length > 0 ? (
         <div className="border-l-2 border-emerald-400 pl-3">
-          <p className="text-sm font-semibold text-slate-900">本次选择 {selectedCodes.length} 颗</p>
-          <p className="mt-0.5 text-xs leading-5 text-slate-600">{formatToothNames(selectedCodes)}</p>
+          <p className="text-sm font-semibold text-foreground">本次选择 {selectedCodes.length} 颗</p>
+          <p className="mt-0.5 text-xs leading-5 text-foreground-soft">{formatToothNames(selectedCodes)}</p>
           {previewOrder ? <p className="mt-1 text-xs font-semibold text-emerald-700">预计顺序：{previewOrder}</p> : null}
         </div>
       ) : null}

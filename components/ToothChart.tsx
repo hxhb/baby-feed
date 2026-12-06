@@ -81,8 +81,8 @@ function ToothSurface({
   position: ToothDefinition['position']
   selected: boolean
 }) {
-  const lineColor = selected ? 'border-white/55' : 'border-slate-400/65'
-  const fillColor = selected ? 'bg-white/65' : 'bg-slate-400/65'
+  const lineColor = selected ? 'border-white/55' : 'border-[color:var(--border-strong)]'
+  const fillColor = selected ? 'bg-white/65' : 'bg-[color:var(--foreground-subtle)]/45'
 
   if (position === 'SECOND_MOLAR') {
     return (
@@ -150,12 +150,12 @@ function ToothGlyph({
     ? 'border-emerald-700 bg-emerald-500 text-white'
     : erupted
       ? 'border-emerald-600 bg-white text-emerald-700'
-      : 'border-slate-400 bg-slate-100 text-slate-600'
+      : 'border-border-strong bg-surface-sunken text-foreground-soft'
   const sideClasses = selected
     ? 'border-emerald-800 bg-emerald-700'
     : erupted
       ? 'border-emerald-700 bg-emerald-100'
-      : 'border-slate-500 bg-slate-300'
+      : 'border-border-strong bg-surface-deep'
   const faceShadow = selected
     ? 'inset 1px 2px 0 rgba(255,255,255,0.34), inset -1px -3px 4px rgba(4,120,87,0.28)'
     : erupted
@@ -207,7 +207,7 @@ export default function ToothChart({
 
   return (
     <div className={compact ? 'space-y-2' : 'space-y-3'}>
-      <div className="flex items-center justify-between px-2 text-xs font-medium text-slate-500" aria-hidden="true">
+      <div className="flex items-center justify-between px-2 text-xs font-medium text-foreground-muted" aria-hidden="true">
         <span>宝宝右侧</span>
         <span>宝宝左侧</span>
       </div>
@@ -289,8 +289,8 @@ export default function ToothChart({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-2 text-xs text-slate-600" aria-label="牙位状态图例">
-        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm border border-slate-400 bg-slate-200" />未长出</span>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-2 text-xs text-foreground-soft" aria-label="牙位状态图例">
+        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm border border-border-strong bg-surface-deep" />未长出</span>
         <span className="inline-flex items-center gap-1.5"><span className="flex h-3 w-3 items-center justify-center rounded-sm border border-emerald-600 bg-white text-emerald-700"><Check size={9} strokeWidth={3} /></span>已记录</span>
         {!readOnly ? <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-emerald-500" />本次选择</span> : null}
       </div>

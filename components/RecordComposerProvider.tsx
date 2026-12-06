@@ -477,19 +477,19 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
       {children}
 
       {activeTimer ? (
-        <div className="fixed inset-x-3 bottom-[calc(7rem+env(safe-area-inset-bottom,0px))] z-[70] mx-auto max-w-lg rounded-xl border border-slate-200 bg-white p-2.5 shadow-[0_12px_36px_rgba(15,23,42,0.18)] md:bottom-5" role="status" aria-live="polite">
+        <div className="fixed inset-x-3 bottom-[calc(7rem+env(safe-area-inset-bottom,0px))] z-[70] mx-auto max-w-lg rounded-xl border border-border-strong bg-white p-2.5 shadow-[0_12px_36px_rgba(15,23,42,0.18)] md:bottom-5" role="status" aria-live="polite">
           <div className="flex items-center gap-3">
-            <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${activeTimer.kind === 'breast' ? 'bg-pink-50 text-pink-600' : 'bg-violet-50 text-violet-600'}`}>
+            <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${activeTimer.kind === 'breast' ? 'bg-pink-50 text-pink-600' : 'bg-plum-50 text-plum-600'}`}>
               {activeTimer.kind === 'breast' ? <RotateCcw size={19} /> : <Moon size={19} />}
             </div>
-            <button type="button" onClick={() => openComposer(activeTimer.kind === 'breast' ? 'BREAST_MILK' : 'SLEEP')} className="min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
-              <p className="truncate text-sm font-semibold text-slate-950">{activeTimer.kind === 'breast' ? `亲喂 · ${activeTimer.side === 'left' ? '左侧' : '右侧'}` : '宝宝正在睡'}</p>
-              <p className="font-mono text-sm tabular-nums text-slate-600">{formatTimer(Math.max(0, Math.floor((timerNow - activeTimer.startedAt) / 1000)))}</p>
+            <button type="button" onClick={() => openComposer(activeTimer.kind === 'breast' ? 'BREAST_MILK' : 'SLEEP')} className="min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+              <p className="truncate text-sm font-semibold text-foreground">{activeTimer.kind === 'breast' ? `亲喂 · ${activeTimer.side === 'left' ? '左侧' : '右侧'}` : '宝宝正在睡'}</p>
+              <p className="font-mono text-sm tabular-nums text-foreground-soft">{formatTimer(Math.max(0, Math.floor((timerNow - activeTimer.startedAt) / 1000)))}</p>
             </button>
             {activeTimer.kind === 'breast' ? (
-              <button type="button" onClick={switchBreastSide} className="min-h-10 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">换侧</button>
+              <button type="button" onClick={switchBreastSide} className="min-h-10 rounded-lg border border-border-strong px-3 text-sm font-medium text-foreground-soft hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">换侧</button>
             ) : null}
-            <button type="button" onClick={finishTimer} className="min-h-10 rounded-lg bg-slate-900 px-3 text-sm font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-700">{activeTimer.kind === 'breast' ? '完成' : '醒了'}</button>
+            <button type="button" onClick={finishTimer} className="min-h-10 rounded-lg bg-slate-900 px-3 text-sm font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400">{activeTimer.kind === 'breast' ? '完成' : '醒了'}</button>
           </div>
         </div>
       ) : null}
@@ -504,11 +504,11 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
               <div ref={discardDialogRef} role="alertdialog" aria-modal="true" aria-labelledby="discard-title" aria-describedby="discard-description" className="w-full max-w-sm rounded-xl bg-white p-4 shadow-2xl">
                 <div className="flex items-center gap-3">
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600"><Trash2 size={18} /></div>
-                  <h3 id="discard-title" className="text-lg font-semibold text-slate-950">放弃这次填写？</h3>
+                  <h3 id="discard-title" className="text-lg font-semibold text-foreground">放弃这次填写？</h3>
                 </div>
-                <p id="discard-description" className="mt-2 text-sm leading-6 text-slate-600">关闭后，本次填写的内容将不会保存。</p>
+                <p id="discard-description" className="mt-2 text-sm leading-6 text-foreground-soft">关闭后，本次填写的内容将不会保存。</p>
                 <div className="mt-4 grid grid-cols-2 gap-2.5">
-                  <button type="button" onClick={cancelDiscard} data-autofocus className="min-h-11 rounded-lg border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">继续填写</button>
+                  <button type="button" onClick={cancelDiscard} data-autofocus className="min-h-11 rounded-lg border border-border-strong text-sm font-semibold text-foreground-soft hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">继续填写</button>
                   <button type="button" onClick={() => {
                     if (selectedType) {
                       setDrafts(current => ({
@@ -523,9 +523,9 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
             </div>
           ) : null}
         >
-            <header className="flex min-h-16 items-center gap-2 border-b border-slate-200 px-3 sm:px-5">
+            <header className="flex min-h-16 items-center gap-2 border-b border-border-strong px-3 sm:px-5">
               {selectedType ? (
-                <button type="button" onClick={() => setSelectedType(null)} aria-label="返回记录类型" data-autofocus className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                <button type="button" onClick={() => setSelectedType(null)} aria-label="返回记录类型" data-autofocus className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-foreground-soft hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
                   <ArrowLeft size={20} />
                 </button>
               ) : null}
@@ -535,9 +535,9 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
                     <SelectedTypeIcon size={20} className={selectedTone.icon} />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <h2 id="record-composer-title" className="truncate text-lg font-semibold text-slate-950">{selectedMeta.label}</h2>
-                    <p className="truncate text-sm text-slate-600">
-                      <span className="font-medium text-slate-700">{selectedBaby?.name || '宝宝'}</span>
+                    <h2 id="record-composer-title" className="truncate text-lg font-semibold text-foreground">{selectedMeta.label}</h2>
+                    <p className="truncate text-sm text-foreground-soft">
+                      <span className="font-medium text-foreground-soft">{selectedBaby?.name || '宝宝'}</span>
                       <span aria-hidden="true"> · </span>
                       {selectedMeta.description}
                     </p>
@@ -545,27 +545,27 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
                 </>
               ) : (
                 <div className="min-w-0 flex-1">
-                  <h2 id="record-composer-title" className="truncate text-lg font-semibold text-slate-950">{launcherTitle}</h2>
-                  <p className="truncate text-sm text-slate-600">{launcherScope ? '选择要添加的项目' : '刚刚发生了什么？'}</p>
+                  <h2 id="record-composer-title" className="truncate text-lg font-semibold text-foreground">{launcherTitle}</h2>
+                  <p className="truncate text-sm text-foreground-soft">{launcherScope ? '选择要添加的项目' : '刚刚发生了什么？'}</p>
                 </div>
               )}
-              <button type="button" onClick={closeComposer} aria-label="关闭记录面板" data-autofocus={!selectedType || undefined} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+              <button type="button" onClick={closeComposer} aria-label="关闭记录面板" data-autofocus={!selectedType || undefined} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-foreground-soft hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
                 <X size={21} />
               </button>
             </header>
 
             {babiesLoading ? (
-              <div className="flex min-h-80 flex-1 items-center justify-center text-slate-600"><Loader2 size={24} className="mr-2 animate-spin" />正在准备记录面板...</div>
+              <div className="flex min-h-80 flex-1 items-center justify-center text-foreground-soft"><Loader2 size={24} className="mr-2 animate-spin" />正在准备记录面板...</div>
             ) : babiesError ? (
               <div className="flex min-h-80 flex-1 flex-col items-center justify-center px-6 text-center">
-                <p className="font-medium text-slate-900">{babiesError}</p>
+                <p className="font-medium text-foreground">{babiesError}</p>
                 <button type="button" onClick={() => void loadBabies()} className="mt-4 min-h-11 rounded-button bg-brand-500 px-4 text-sm font-semibold text-white hover:bg-brand-600">重新加载</button>
               </div>
             ) : babies.length === 0 ? (
               <div className="flex min-h-80 flex-1 flex-col items-center justify-center px-6 text-center">
                 <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-50 text-brand-600"><Plus size={22} /></div>
-                <p className="mt-4 font-semibold text-slate-950">先添加宝宝信息</p>
-                <p className="mt-1 text-sm text-slate-600">有宝宝资料后才能创建记录。</p>
+                <p className="mt-4 font-semibold text-foreground">先添加宝宝信息</p>
+                <p className="mt-1 text-sm text-foreground-soft">有宝宝资料后才能创建记录。</p>
                 <button type="button" onClick={openBabySettings} className="mt-5 min-h-11 rounded-button gradient-primary px-4 text-sm font-semibold text-white shadow-elevated hover:opacity-95">前往设置</button>
               </div>
             ) : selectedType && selectedDraft ? (
@@ -588,15 +588,15 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
                   <div className="space-y-5">
                     {visibleRecordTypeGroups.map(group => (
                       <section key={group.label} aria-labelledby={`record-group-${group.label}`}>
-                        <h3 id={`record-group-${group.label}`} className="mb-2 text-sm font-semibold text-slate-900">{group.label}</h3>
+                        <h3 id={`record-group-${group.label}`} className="mb-2 text-sm font-semibold text-foreground">{group.label}</h3>
                         <div className="grid grid-cols-4 gap-x-2 gap-y-3 sm:grid-cols-5">
                           {group.types.map(item => {
                             const tone = toneClasses[item.tone]
                             const Icon = item.icon
                             return (
-                              <button key={item.type} type="button" onClick={() => { setSelectedType(item.type); ensureDraft(item.type) }} className="group flex min-h-[76px] flex-col items-center justify-center rounded-lg px-1.5 py-2 text-center transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
-                                <span className={`flex h-10 w-10 items-center justify-center rounded-lg ${tone.soft} transition-colors group-hover:ring-1 group-hover:ring-slate-200`}><Icon size={20} className={tone.icon} /></span>
-                                <span className="mt-1.5 text-xs font-medium text-slate-700 sm:text-sm">{item.label}</span>
+                              <button key={item.type} type="button" onClick={() => { setSelectedType(item.type); ensureDraft(item.type) }} className="group flex min-h-[76px] flex-col items-center justify-center rounded-lg px-1.5 py-2 text-center transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+                                <span className={`flex h-10 w-10 items-center justify-center rounded-lg ${tone.soft} transition-colors group-hover:ring-1 group-hover:ring-border-strong`}><Icon size={20} className={tone.icon} /></span>
+                                <span className="mt-1.5 text-xs font-medium text-foreground-soft sm:text-sm">{item.label}</span>
                               </button>
                             )
                           })}
@@ -617,11 +617,11 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300"><Check size={19} /></div>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold">已记录：{savedRecord.summary}</p>
-                {toastError ? <p className="mt-0.5 text-xs text-red-300">{toastError}</p> : <p className="mt-0.5 text-xs text-slate-300">数据已经保存</p>}
+                {toastError ? <p className="mt-0.5 text-xs text-red-300">{toastError}</p> : <p className="mt-0.5 text-xs text-foreground-subtle">数据已经保存</p>}
               </div>
             </div>
             <div className="grid grid-cols-2 gap-2 sm:ml-auto sm:flex sm:shrink-0">
-              <button type="button" disabled={undoing} onClick={() => void handleUndo()} className="flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-white px-3 text-sm font-semibold text-slate-950 shadow-sm hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 disabled:cursor-wait disabled:opacity-70">
+              <button type="button" disabled={undoing} onClick={() => void handleUndo()} className="flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-white px-3 text-sm font-semibold text-foreground shadow-sm hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--background)] disabled:cursor-wait disabled:opacity-70">
                 <RotateCcw size={15} />
                 {undoing ? '撤销中' : '撤销记录'}
               </button>

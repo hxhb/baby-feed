@@ -29,10 +29,10 @@ export default function RecordTabBar({ activeTab, onTabChange }: Props) {
             className={`mobile-touch-target flex items-center justify-center gap-1.5 rounded-button py-2.5 text-sm font-medium transition active:scale-[0.98] ${
               isActive
                 ? 'gradient-primary text-white shadow-elevated'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
+                : 'bg-surface-sunken text-foreground-soft hover:bg-surface-deep'
             }`}
           >
-            <Icon size={16} className={isActive ? 'text-white' : 'text-slate-400'} />
+            <Icon size={16} className={isActive ? 'text-white' : 'text-foreground-subtle'} />
             {tab.label}
           </button>
         )

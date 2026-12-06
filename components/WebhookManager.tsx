@@ -328,7 +328,7 @@ export default function WebhookManager({ onBack }: Props) {
       case 'pending':
         return <span className="inline-block w-2 h-2 rounded-full bg-amber-400" />
       default:
-        return <span className="inline-block w-2 h-2 rounded-full bg-slate-300" />
+        return <span className="inline-block w-2 h-2 rounded-full bg-surface-deep" />
     }
   }
 
@@ -346,26 +346,26 @@ export default function WebhookManager({ onBack }: Props) {
       <div className="flex items-center space-x-3">
         <button
           onClick={onBack}
-          className="mobile-touch-target rounded-element p-2 transition hover:bg-slate-100 active:scale-95"
+          className="mobile-touch-target rounded-element p-2 transition hover:bg-surface-sunken active:scale-95"
         >
-          <ArrowLeft size={20} className="text-slate-600" />
+          <ArrowLeft size={20} className="text-foreground-soft" />
         </button>
         <div className="flex items-center space-x-2 min-w-0">
-          <Webhook size={22} className="text-blue-500 flex-shrink-0" />
-          <h1 className="text-xl font-bold text-slate-900 truncate">Webhook 管理</h1>
+          <Webhook size={22} className="text-brand-500 flex-shrink-0" />
+          <h1 className="text-xl font-bold text-foreground truncate">Webhook 管理</h1>
         </div>
       </div>
 
       {/* Info Card */}
-      <div className="bg-white rounded-card p-4 sm:p-5 shadow-card border border-blue-50">
+      <div className="bg-white rounded-card p-4 sm:p-5 shadow-card border border-orange-50">
         <div className="flex items-start space-x-3">
-          <Shield size={18} className="text-blue-500 mt-0.5 flex-shrink-0" />
-          <div className="text-sm text-slate-600">
-            <p className="font-semibold text-slate-800 mb-1">实时事件通知</p>
+          <Shield size={18} className="text-brand-500 mt-0.5 flex-shrink-0" />
+          <div className="text-sm text-foreground-soft">
+            <p className="font-semibold text-foreground mb-1">实时事件通知</p>
             <p>
               配置 Webhook 后，当记录发生变化时系统会自动向您的 URL 发送 HTTP POST 请求。
               每个请求通过
-              <code className="bg-blue-50 px-1.5 py-0.5 rounded text-xs text-blue-700 mx-0.5">X-Webhook-Signature</code>
+              <code className="bg-orange-50 px-1.5 py-0.5 rounded text-xs text-brand-700 mx-0.5">X-Webhook-Signature</code>
               头携带 HMAC-SHA256 签名。
             </p>
           </div>
@@ -373,11 +373,11 @@ export default function WebhookManager({ onBack }: Props) {
       </div>
 
       {/* Endpoint List */}
-      <div className="bg-white rounded-card p-4 shadow-card border border-blue-50 sm:p-5">
+      <div className="bg-white rounded-card p-4 shadow-card border border-orange-50 sm:p-5">
         <div className="flex items-center justify-between gap-3 mb-4">
-          <h2 className="text-base font-bold text-slate-900">
+          <h2 className="text-base font-bold text-foreground">
             我的 Webhook
-            <span className="text-sm font-normal text-slate-400 ml-2">({endpoints.length}/10)</span>
+            <span className="text-sm font-normal text-foreground-subtle ml-2">({endpoints.length}/10)</span>
           </h2>
           <button
             onClick={() => {
@@ -395,9 +395,9 @@ export default function WebhookManager({ onBack }: Props) {
         </div>
 
         {endpoints.length === 0 ? (
-          <div className="text-center py-10 text-slate-400">
-            <Webhook size={40} className="mx-auto mb-3 text-slate-200" />
-            <p className="font-medium text-slate-500">还没有 Webhook</p>
+          <div className="text-center py-10 text-foreground-subtle">
+            <Webhook size={40} className="mx-auto mb-3 text-foreground-subtle" />
+            <p className="font-medium text-foreground-muted">还没有 Webhook</p>
             <p className="text-sm mt-1">创建一个来接收实时事件通知</p>
           </div>
         ) : (
@@ -407,7 +407,7 @@ export default function WebhookManager({ onBack }: Props) {
                 <div
                   className={`rounded-element border p-4 transition ${
                     endpoint.active
-                      ? 'border-slate-100 bg-slate-50/50'
+                      ? 'border-border-soft bg-surface-muted'
                       : 'border-amber-100 bg-amber-50/30'
                   }`}
                 >
@@ -415,8 +415,8 @@ export default function WebhookManager({ onBack }: Props) {
                     <div className="flex-1 min-w-0">
                       {/* Name + Status */}
                       <div className="flex items-center gap-2">
-                        <span className={`inline-block w-2 h-2 rounded-full flex-shrink-0 ${endpoint.active ? 'bg-emerald-500' : 'bg-slate-300'}`} />
-                        <p className="text-sm font-medium text-slate-800 truncate">
+                        <span className={`inline-block w-2 h-2 rounded-full flex-shrink-0 ${endpoint.active ? 'bg-emerald-500' : 'bg-surface-deep'}`} />
+                        <p className="text-sm font-medium text-foreground truncate">
                           {endpoint.description || '未命名 Webhook'}
                         </p>
                       </div>
@@ -425,11 +425,11 @@ export default function WebhookManager({ onBack }: Props) {
                       <div className="mt-1 ml-4">
                         {visibleUrls.has(endpoint.id) ? (
                           <div className="flex items-center gap-1.5">
-                            <p className="text-xs text-slate-500 truncate">{endpoint.url}</p>
+                            <p className="text-xs text-foreground-muted truncate">{endpoint.url}</p>
                             <button
                               type="button"
                               onClick={() => toggleUrlVisibility(endpoint.id)}
-                              className="text-[11px] text-blue-500 hover:text-blue-600 font-medium flex-shrink-0"
+                              className="text-[11px] text-brand-500 hover:text-brand-600 font-medium flex-shrink-0"
                             >
                               隐藏
                             </button>
@@ -438,7 +438,7 @@ export default function WebhookManager({ onBack }: Props) {
                           <button
                             type="button"
                             onClick={() => toggleUrlVisibility(endpoint.id)}
-                            className="text-[11px] text-blue-500 hover:text-blue-600 font-medium"
+                            className="text-[11px] text-brand-500 hover:text-brand-600 font-medium"
                           >
                             显示地址
                           </button>
@@ -450,7 +450,7 @@ export default function WebhookManager({ onBack }: Props) {
                         {endpoint.events.map(event => (
                           <span
                             key={event}
-                            className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-blue-50 text-blue-600"
+                            className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-orange-50 text-brand-600"
                           >
                             {EVENT_LABELS[event] || event}
                           </span>
@@ -458,7 +458,7 @@ export default function WebhookManager({ onBack }: Props) {
                       </div>
 
                       {/* Meta info */}
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 ml-4 text-[11px] text-slate-400">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 ml-4 text-[11px] text-foreground-subtle">
                         <span>{format(new Date(endpoint.createdAt), 'yyyy-MM-dd', { locale: zhCN })} 创建</span>
                         <span>·</span>
                         <span>投递 {endpoint.deliveriesCount} 次</span>
@@ -475,16 +475,16 @@ export default function WebhookManager({ onBack }: Props) {
                     <div className="relative flex-shrink-0">
                       <button
                         onClick={() => setMenuOpen(menuOpen === endpoint.id ? null : endpoint.id)}
-                        className="mobile-touch-target rounded-element p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+                        className="mobile-touch-target rounded-element p-2 text-foreground-subtle transition hover:bg-surface-sunken hover:text-foreground-soft"
                       >
                         <MoreVertical size={16} />
                       </button>
 
                       {menuOpen === endpoint.id && (
-                        <div className="absolute right-0 top-full mt-1 z-20 bg-white rounded-element shadow-elevated border border-slate-100 py-1 min-w-[140px]">
+                        <div className="absolute right-0 top-full mt-1 z-20 bg-white rounded-element shadow-elevated border border-border-soft py-1 min-w-[140px]">
                           <button
                             onClick={() => handleEditEvents(endpoint)}
-                            className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 transition"
+                            className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-foreground-soft hover:bg-surface-muted transition"
                           >
                             <Edit2 size={14} />
                             编辑事件
@@ -492,14 +492,14 @@ export default function WebhookManager({ onBack }: Props) {
                           <button
                             onClick={() => handleToggleActive(endpoint.id, endpoint.active)}
                             disabled={toggleLoading === endpoint.id}
-                            className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 transition"
+                            className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-foreground-soft hover:bg-surface-muted transition"
                           >
                             {endpoint.active ? <PowerOff size={14} /> : <Power size={14} />}
                             {endpoint.active ? '暂停' : '启用'}
                           </button>
                           <button
                             onClick={() => { setMenuOpen(null); handleViewDeliveries(endpoint.id) }}
-                            className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 transition"
+                            className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-foreground-soft hover:bg-surface-muted transition"
                           >
                             <Eye size={14} />
                             投递日志
@@ -507,7 +507,7 @@ export default function WebhookManager({ onBack }: Props) {
                           <button
                             onClick={() => handleClearDeliveries(endpoint.id)}
                             disabled={clearingDeliveries === endpoint.id}
-                            className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 transition"
+                            className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-foreground-soft hover:bg-surface-muted transition"
                           >
                             <RefreshCw size={14} />
                             清理日志
@@ -528,7 +528,7 @@ export default function WebhookManager({ onBack }: Props) {
                   {/* Delivery log toggle */}
                   <button
                     onClick={() => handleViewDeliveries(endpoint.id)}
-                    className="mt-3 ml-4 flex items-center gap-1 text-xs text-blue-500 hover:text-blue-600 font-medium transition"
+                    className="mt-3 ml-4 flex items-center gap-1 text-xs text-brand-500 hover:text-brand-600 font-medium transition"
                   >
                     {expandedEndpoint === endpoint.id ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                     {expandedEndpoint === endpoint.id ? '收起日志' : '投递日志'}
@@ -537,35 +537,35 @@ export default function WebhookManager({ onBack }: Props) {
 
                 {/* Delivery logs */}
                 {expandedEndpoint === endpoint.id && (
-                  <div className="mt-2 ml-6 rounded-element border border-slate-100 bg-white overflow-hidden">
+                  <div className="mt-2 ml-6 rounded-element border border-border-soft bg-white overflow-hidden">
                     {deliveryLoading ? (
                       <div className="flex items-center justify-center py-6">
-                        <RefreshCw size={16} className="animate-spin text-blue-500" />
+                        <RefreshCw size={16} className="animate-spin text-brand-500" />
                       </div>
                     ) : deliveryLogs.length === 0 ? (
-                      <div className="text-center py-6 text-xs text-slate-400">暂无投递记录</div>
+                      <div className="text-center py-6 text-xs text-foreground-subtle">暂无投递记录</div>
                     ) : (
-                      <div className="divide-y divide-slate-50">
+                      <div className="divide-y divide-border-soft">
                         {deliveryLogs.map(log => (
                           <div key={log.id} className="px-3 py-2.5 text-xs">
                             <div className="flex items-center justify-between gap-2">
                               <div className="flex items-center gap-2">
                                 {getStatusDot(log.status)}
-                                <span className="text-slate-700 font-medium">
+                                <span className="text-foreground-soft font-medium">
                                   {EVENT_LABELS[log.meta.eventType] || log.meta.eventType}
                                 </span>
                                 {log.meta.attemptNumber > 1 && (
-                                  <span className="text-slate-400">#{log.meta.attemptNumber}</span>
+                                  <span className="text-foreground-subtle">#{log.meta.attemptNumber}</span>
                                 )}
                               </div>
-                              <span className="text-slate-400 tabular-nums">
+                              <span className="text-foreground-subtle tabular-nums">
                                 {log.meta.sentAt
                                   ? format(new Date(log.meta.sentAt), 'MM-dd HH:mm:ss', { locale: zhCN })
                                   : '—'}
                               </span>
                             </div>
                             {log.summary && (
-                              <p className="mt-0.5 ml-4 text-slate-500 truncate">{log.summary}</p>
+                              <p className="mt-0.5 ml-4 text-foreground-muted truncate">{log.summary}</p>
                             )}
                             {log.meta.errorMessage && (
                               <p className="mt-1 text-red-500 break-all ml-4">{log.meta.errorMessage}</p>
@@ -583,10 +583,10 @@ export default function WebhookManager({ onBack }: Props) {
       </div>
 
       {/* Signature verification */}
-      <div className="bg-white rounded-card p-4 shadow-card border border-blue-50 sm:p-5">
-        <h2 className="text-base font-bold text-slate-900 mb-3">签名验证示例</h2>
-        <p className="text-xs text-slate-500 mb-3">
-          使用 Secret 验证 <code className="bg-slate-100 px-1 py-0.5 rounded text-[11px]">X-Webhook-Signature</code> 头确保请求来自本系统：
+      <div className="bg-white rounded-card p-4 shadow-card border border-orange-50 sm:p-5">
+        <h2 className="text-base font-bold text-foreground mb-3">签名验证示例</h2>
+        <p className="text-xs text-foreground-muted mb-3">
+          使用 Secret 验证 <code className="bg-surface-sunken px-1 py-0.5 rounded text-[11px]">X-Webhook-Signature</code> 头确保请求来自本系统：
         </p>
         <div className="bg-slate-900 rounded-element p-3 overflow-x-auto">
           <code className="text-xs text-green-400 whitespace-pre leading-relaxed">
@@ -613,62 +613,62 @@ function verifyWebhook(body, signature, secret) {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
           <div className="bg-white rounded-card p-5 sm:p-6 w-full max-w-md max-h-[85vh] overflow-y-auto shadow-elevated">
             <div className="flex items-center justify-between mb-5">
-              <h3 className="text-lg font-bold text-slate-900">创建 Webhook</h3>
+              <h3 className="text-lg font-bold text-foreground">创建 Webhook</h3>
               <button
                 onClick={() => setShowCreateModal(false)}
-                className="p-2 hover:bg-slate-100 rounded-element transition"
+                className="p-2 hover:bg-surface-sunken rounded-element transition"
               >
-                <X size={18} className="text-slate-400" />
+                <X size={18} className="text-foreground-subtle" />
               </button>
             </div>
 
             <form onSubmit={handleCreate} className="space-y-4">
               {/* URL */}
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1.5">目标 URL</label>
+                <label className="block text-sm font-medium text-foreground-soft mb-1.5">目标 URL</label>
                 <input
                   type="url"
                   value={newUrl}
                   onChange={(e) => setNewUrl(e.target.value)}
                   required
-                  className="w-full px-3.5 py-2.5 border border-slate-200 rounded-element focus:ring-2 focus:ring-blue-400 focus:border-blue-400 outline-none text-[16px] text-slate-800 placeholder:text-slate-400"
+                  className="w-full px-3.5 py-2.5 border border-border-strong rounded-element focus:ring-2 focus:ring-brand-400 focus:border-brand-400 outline-none text-[16px] text-foreground placeholder:text-foreground-subtle"
                   placeholder="https://your-server.com/webhook"
                 />
               </div>
 
               {/* Description */}
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1.5">描述<span className="text-slate-400 font-normal">（可选）</span></label>
+                <label className="block text-sm font-medium text-foreground-soft mb-1.5">描述<span className="text-foreground-subtle font-normal">（可选）</span></label>
                 <input
                   type="text"
                   value={newDescription}
                   onChange={(e) => setNewDescription(e.target.value)}
                   maxLength={200}
-                  className="w-full px-3.5 py-2.5 border border-slate-200 rounded-element focus:ring-2 focus:ring-blue-400 focus:border-blue-400 outline-none text-[16px] text-slate-800 placeholder:text-slate-400"
+                  className="w-full px-3.5 py-2.5 border border-border-strong rounded-element focus:ring-2 focus:ring-brand-400 focus:border-brand-400 outline-none text-[16px] text-foreground placeholder:text-foreground-subtle"
                   placeholder="例如：Home Assistant 集成"
                 />
               </div>
 
               {/* Event selection */}
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">订阅事件</label>
+                <label className="block text-sm font-medium text-foreground-soft mb-2">订阅事件</label>
 
                 {/* Select All */}
-                <label className="flex items-center gap-3 px-3 py-2 rounded-element border border-blue-200 bg-blue-50/50 mb-2.5 cursor-pointer transition hover:bg-blue-50">
+                <label className="flex items-center gap-3 px-3 py-2 rounded-element border border-orange-200 bg-orange-50/50 mb-2.5 cursor-pointer transition hover:bg-orange-50">
                   <input
                     type="checkbox"
                     checked={newEvents.includes('*')}
                     onChange={() => toggleEvent('*')}
-                    className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                    className="h-4 w-4 rounded border-border-strong text-brand-600 focus:ring-brand-500"
                   />
-                  <span className="text-sm font-medium text-blue-700">全部事件</span>
+                  <span className="text-sm font-medium text-brand-700">全部事件</span>
                 </label>
 
                 {/* Grouped events — compact row per category */}
-                <div className="rounded-element border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+                <div className="rounded-element border border-border-strong divide-y divide-border-soft overflow-hidden">
                   {EVENT_GROUPS.map(group => (
                     <div key={group.label} className="flex items-center justify-between px-3 py-2.5">
-                      <span className="text-sm text-slate-700 font-medium">{group.label}</span>
+                      <span className="text-sm text-foreground-soft font-medium">{group.label}</span>
                       <div className="flex items-center gap-3">
                         {group.events.map(event => {
                           const shortLabel = event.endsWith('.created') ? '增' : event.endsWith('.updated') ? '改' : event.endsWith('.deleted') ? '删' : event.endsWith('.fired') ? '通知' : '其他'
@@ -679,9 +679,9 @@ function verifyWebhook(body, signature, secret) {
                                 checked={newEvents.includes(event) || newEvents.includes('*')}
                                 onChange={() => toggleEvent(event)}
                                 disabled={newEvents.includes('*')}
-                                className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 disabled:opacity-40"
+                                className="h-3.5 w-3.5 rounded border-border-strong text-brand-600 focus:ring-brand-500 disabled:opacity-40"
                               />
-                              <span className="text-xs text-slate-500">{shortLabel}</span>
+                              <span className="text-xs text-foreground-muted">{shortLabel}</span>
                             </label>
                           )
                         })}
@@ -708,12 +708,12 @@ function verifyWebhook(body, signature, secret) {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
           <div className="bg-white rounded-card p-5 sm:p-6 w-full max-w-md shadow-elevated">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-bold text-slate-900">Webhook 已创建</h3>
+              <h3 className="text-lg font-bold text-foreground">Webhook 已创建</h3>
               <button
                 onClick={() => { setShowSecretModal(false); setNewlyCreatedSecret('') }}
-                className="p-2 hover:bg-slate-100 rounded-element transition"
+                className="p-2 hover:bg-surface-sunken rounded-element transition"
               >
-                <X size={18} className="text-slate-400" />
+                <X size={18} className="text-foreground-subtle" />
               </button>
             </div>
 
@@ -735,7 +735,7 @@ function verifyWebhook(body, signature, secret) {
               </div>
               <button
                 onClick={() => copyToClipboard(newlyCreatedSecret, 'Webhook Secret 已复制')}
-                className="absolute top-2.5 right-2.5 p-1.5 text-slate-400 hover:text-white rounded-element transition"
+                className="absolute top-2.5 right-2.5 p-1.5 text-foreground-subtle hover:text-white rounded-element transition"
                 title="复制"
               >
                 <Check size={14} />
@@ -744,7 +744,7 @@ function verifyWebhook(body, signature, secret) {
 
             <button
               onClick={() => { setShowSecretModal(false); setNewlyCreatedSecret('') }}
-              className="w-full mt-4 py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium rounded-button transition active:scale-[0.98]"
+              className="w-full mt-4 py-2.5 px-4 bg-surface-sunken hover:bg-surface-deep text-foreground-soft font-medium rounded-button transition active:scale-[0.98]"
             >
               我已保存，关闭
             </button>
@@ -762,13 +762,13 @@ function verifyWebhook(body, signature, secret) {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
           <div className="bg-white rounded-card p-5 sm:p-6 w-full max-w-md max-h-[85vh] overflow-y-auto shadow-elevated">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-bold text-slate-900">编辑订阅事件</h3>
-              <button onClick={() => setEditingEndpoint(null)} className="p-2 hover:bg-slate-100 rounded-element transition">
+              <h3 className="text-lg font-bold text-foreground">编辑订阅事件</h3>
+              <button onClick={() => setEditingEndpoint(null)} className="p-2 hover:bg-surface-sunken rounded-element transition">
                 <X size={20} />
               </button>
             </div>
 
-            <p className="text-xs text-slate-500 mb-4 truncate">{editingEndpoint.url}</p>
+            <p className="text-xs text-foreground-muted mb-4 truncate">{editingEndpoint.url}</p>
 
             {/* All events toggle — same style as create modal */}
             <label className="flex items-center gap-2 mb-3 cursor-pointer">
@@ -776,16 +776,16 @@ function verifyWebhook(body, signature, secret) {
                 type="checkbox"
                 checked={editEvents.includes('*')}
                 onChange={e => setEditEvents(e.target.checked ? ['*'] : [])}
-                className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                className="h-4 w-4 rounded border-border-strong text-brand-600 focus:ring-brand-500"
               />
-              <span className="text-sm font-medium text-blue-700">全部事件</span>
+              <span className="text-sm font-medium text-brand-700">全部事件</span>
             </label>
 
             {/* Grouped events — compact row per category (unified with create modal) */}
-            <div className="rounded-element border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+            <div className="rounded-element border border-border-strong divide-y divide-border-soft overflow-hidden">
               {EVENT_GROUPS.map(group => (
                 <div key={group.label} className="flex items-center justify-between px-3 py-2.5">
-                  <span className="text-sm text-slate-700 font-medium">{group.label}</span>
+                  <span className="text-sm text-foreground-soft font-medium">{group.label}</span>
                   <div className="flex items-center gap-3">
                     {group.events.map(event => {
                       const shortLabel = event.endsWith('.created') ? '增' : event.endsWith('.updated') ? '改' : event.endsWith('.deleted') ? '删' : event.endsWith('.fired') ? '通知' : '其他'
@@ -802,9 +802,9 @@ function verifyWebhook(body, signature, secret) {
                               )
                             }}
                             disabled={editEvents.includes('*')}
-                            className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 disabled:opacity-40"
+                            className="h-3.5 w-3.5 rounded border-border-strong text-brand-600 focus:ring-brand-500 disabled:opacity-40"
                           />
-                          <span className="text-xs text-slate-500">{shortLabel}</span>
+                          <span className="text-xs text-foreground-muted">{shortLabel}</span>
                         </label>
                       )
                     })}
@@ -816,7 +816,7 @@ function verifyWebhook(body, signature, secret) {
             <button
               onClick={handleSaveEvents}
               disabled={editLoading || (editEvents.length === 0)}
-              className="w-full mt-5 py-2.5 px-4 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-medium rounded-button transition"
+              className="w-full mt-5 py-2.5 px-4 bg-brand-600 hover:bg-brand-700 disabled:bg-brand-400 text-white font-medium rounded-button transition"
             >
               {editLoading ? '保存中...' : '保存'}
             </button>

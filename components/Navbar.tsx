@@ -82,7 +82,7 @@ export default function Navbar() {
 
   return (
     <>
-      <nav className="hidden md:block sticky top-0 z-50 border-b border-orange-100/90 bg-[#fffdf9]/95 backdrop-blur-md shadow-[0_2px_12px_rgba(176,114,72,0.06)]">
+      <nav className="hidden md:block sticky top-0 z-50 border-b border-orange-100/90 bg-[color:var(--surface-glass)] backdrop-blur-md shadow-card">
         <div className="max-w-7xl mx-auto px-4">
           <div className="flex justify-between h-14">
             <div className="flex items-center">
@@ -147,7 +147,7 @@ export default function Navbar() {
         </div>
       </nav>
 
-      <nav data-mobile-bottom-navigation className="md:hidden fixed inset-x-0 bottom-0 z-50 rounded-t-[28px] border-t border-orange-100/90 bg-[#fffdf9]/96 backdrop-blur-xl shadow-nav supports-[backdrop-filter]:bg-[#fffdf9]/92">
+      <nav data-mobile-bottom-navigation className="md:hidden fixed inset-x-0 bottom-0 z-50 rounded-t-[28px] border-t border-orange-100/90 bg-[color:var(--surface-glass)] backdrop-blur-xl shadow-nav">
         <div className="mx-auto flex max-w-md items-end justify-between gap-1 px-2 pt-2 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
           {navItems.map((item) => {
             const Icon = item.icon
@@ -165,7 +165,7 @@ export default function Navbar() {
                   onClick={() => openComposer()}
                   className="flex min-w-[5rem] flex-col items-center justify-end self-start border-0 !bg-transparent p-0 pt-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                 >
-                  <div className="mobile-touch-target -mt-5 flex h-[52px] w-[52px] items-center justify-center rounded-full gradient-primary shadow-elevated ring-4 ring-[#fffdf9] transition-transform active:scale-95">
+                  <div className="mobile-touch-target -mt-5 flex h-[52px] w-[52px] items-center justify-center rounded-full gradient-primary shadow-elevated ring-4 ring-surface transition-transform active:scale-95">
                     <Icon size={24} className="text-white" />
                   </div>
                   <span className={`mt-1 text-[11px] font-semibold ${isActive ? 'text-brand-600' : 'text-stone-400'}`}>

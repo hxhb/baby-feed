@@ -36,7 +36,7 @@ const AdaptiveDialog = forwardRef<HTMLDivElement, AdaptiveDialogProps>(function 
         aria-modal="true"
         aria-labelledby={labelledBy}
         aria-describedby={describedBy}
-        className={`flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-xl bg-white shadow-[0_24px_80px_rgba(15,23,42,0.28)] animate-[composer-enter_200ms_ease-out] sm:max-h-[80dvh] sm:rounded-xl ${maxWidthClassName} ${panelClassName}`}
+        className={`flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-xl bg-surface text-foreground shadow-[0_24px_80px_rgba(15,23,42,0.28)] animate-[composer-enter_200ms_ease-out] sm:max-h-[80dvh] sm:rounded-xl ${maxWidthClassName} ${panelClassName}`}
       >
         {children}
       </div>
