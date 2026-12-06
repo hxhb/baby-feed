@@ -25,6 +25,7 @@ import ToothGrowthStats from '@/components/ToothGrowthStats'
 import { generateWHOCurve } from '@/lib/who-growth-standards'
 import { getBeijingToday, formatDurationChinese } from '@/lib/time'
 import { buildVaccineProgressGroups } from '@/lib/vaccine-progress'
+import { buildBreastDailyRows, formatBreastDuration } from '@/lib/breast-trend'
 
 interface Baby {
   id: string
@@ -245,21 +246,21 @@ function GrowthTrendCard<T extends { timestamp: number }>({
   const timestamps = data.map(item => item.timestamp)
 
   return (
-    <div className="min-w-0 rounded-card border border-slate-200 bg-white p-3 shadow-card">
+    <div className="min-w-0 rounded-card border border-border-strong bg-surface p-3 shadow-card">
       <div className="mb-3">
-        <p className="text-sm font-semibold text-slate-900">{title}</p>
+        <p className="text-sm font-semibold text-foreground">{title}</p>
         <p className={`mt-1 text-xs ${descriptionClassName}`}>{description}</p>
       </div>
       {data.length > 0 ? (
         <StableResponsiveChart className="-ml-2 h-56 min-w-0 sm:h-64">
           <LineChart data={data} margin={{ top: 34, right: 28, left: -10, bottom: 0 }} style={{ outline: 'none' }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
             <XAxis
               dataKey="timestamp"
               type="number"
               domain={['dataMin', 'dataMax']}
               scale="time"
-              tick={{ fontSize: 11, fill: '#475569' }}
+              tick={{ fontSize: 11, fill: 'var(--chart-tick)' }}
               tickFormatter={formatAxisDate}
               tickCount={Math.min(data.length, 6)}
               axisLine={{ stroke: axisColor }}
@@ -267,7 +268,7 @@ function GrowthTrendCard<T extends { timestamp: number }>({
             />
             <YAxis
               domain={[`dataMin - ${yPadding}`, `dataMax + ${yPadding}`]}
-              tick={{ fontSize: 11, fill: '#475569' }}
+              tick={{ fontSize: 11, fill: 'var(--chart-tick)' }}
               tickFormatter={unit ? value => `${value}${unit}` : undefined}
               axisLine={{ stroke: axisColor }}
               tickLine={{ stroke: axisColor }}
@@ -278,10 +279,10 @@ function GrowthTrendCard<T extends { timestamp: number }>({
               const age = formatAge(datum.timestamp)
 
               return (
-                <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md">
-                  <p className="font-semibold text-slate-900">
+                <div className="rounded-lg border border-[color:var(--chart-tooltip-border)] bg-[color:var(--chart-tooltip-bg)] px-3 py-2 text-xs shadow-md">
+                  <p className="font-semibold text-foreground">
                     {formatTooltipDate(datum.timestamp)}
-                    {age ? <span className="ml-1.5 font-normal text-slate-400">({age})</span> : null}
+                    {age ? <span className="ml-1.5 font-normal text-foreground-subtle">({age})</span> : null}
                   </p>
                   <p className="mt-0.5" style={{ color }}>
                     {title.replace('趋势', '').trim()}：{String(payload[0].value)}{unit ? ` ${unit}` : ''}
@@ -400,8 +401,8 @@ export default function StatsComponent({
     const timestamp = raw?.timestamp as number | undefined
     const ageStr = rawDate ? formatBabyAge(rawDate) : timestamp ? formatBabyAge(timestamp) : null
     return (
-      <div className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs shadow-md">
-        <p className="font-semibold text-slate-900">{label}{ageStr ? <span className="ml-1.5 font-normal text-slate-400">({ageStr})</span> : null}</p>
+      <div className="rounded-lg border border-[color:var(--chart-tooltip-border)] bg-[color:var(--chart-tooltip-bg)] px-3 py-2 text-xs shadow-md">
+        <p className="font-semibold text-foreground">{label}{ageStr ? <span className="ml-1.5 font-normal text-foreground-subtle">({ageStr})</span> : null}</p>
         {formatItems(payload.map(p => ({ name: p.name, value: p.value })))}
       </div>
     )
@@ -435,10 +436,10 @@ export default function StatsComponent({
   }
 
   const palette = {
-    sky: '#0ea5e9',
-    blue: '#2563eb',
-    indigo: '#4f46e5',
-    teal: '#0f766e',
+    sage: '#6b9a7c',
+    clay: '#c08552',
+    brand: '#f27457',
+    coral: '#e0705f',
     emerald: '#059669',
     amber: '#d97706',
   }
@@ -605,12 +606,15 @@ export default function StatsComponent({
     return (
       <div className="max-w-4xl mx-auto px-4 py-8">
         <StatsPanel padding="none" className="px-4 py-16 text-center">
-          <h2 className="mb-2 text-2xl font-bold text-slate-900">还没有添加宝宝</h2>
-          <p className="text-slate-600">请先添加宝宝信息查看统计数据</p>
+          <h2 className="mb-2 text-2xl font-bold text-foreground">还没有添加宝宝</h2>
+          <p className="text-foreground-soft">请先添加宝宝信息查看统计数据</p>
         </StatsPanel>
       </div>
     )
   }
+
+  const breastDailyRows = buildBreastDailyRows(stats?.lastDays)
+  const breastTooltipByDate = new Map(breastDailyRows.map(row => [row.date, row.tooltipText]))
 
   const chartData = stats?.lastDays.map(day => {
     const parts = day.date.split('-')
@@ -623,10 +627,40 @@ export default function StatsComponent({
       亲喂次数: day.breastFeedingCount,
       瓶喂次数: day.breastBottleCount,
       奶粉次数: day.formulaCount,
+      breastTooltipText: breastTooltipByDate.get(day.date) ?? '无亲喂',
     }
   }) || []
   const isDenseRange = chartData.length > 14
+  const showFeedingBarLabels = chartData.length <= 10
   const dailyTickInterval = Math.max(0, Math.ceil(chartData.length / 6) - 1)
+
+  const renderFeedingBarLabel = (fill: string, suffix = '', narrowDx = 0) => {
+    return function FeedingBarLabel(props: LabelProps) {
+      const numericValue = Number(props.value)
+      if (!Number.isFinite(numericValue) || numericValue <= 0) return null
+      const barX = Number(props.x)
+      const barY = Number(props.y)
+      const barWidth = Number(props.width)
+      if (!Number.isFinite(barX) || !Number.isFinite(barY) || !Number.isFinite(barWidth)) return null
+      if (!showFeedingBarLabels && barWidth < 10) return null
+      const offsetX = barWidth < 12 ? narrowDx : 0
+      return (
+        <text
+          x={barX + barWidth / 2 + offsetX}
+          y={barY - 4}
+          textAnchor="middle"
+          fill={fill}
+          fontSize={barWidth < 12 ? 8.5 : 10}
+          fontWeight={600}
+          stroke="var(--chart-mask)"
+          strokeWidth={2.5}
+          paintOrder="stroke"
+        >
+          {`${numericValue}${suffix}`}
+        </text>
+      )
+    }
+  }
 
   const weightRecords = stats?.weightTrend || []
   const heightRecords = stats?.heightTrend || []
@@ -984,9 +1018,9 @@ export default function StatsComponent({
   const totalVaccineTypes = vaccineProgressSummary.length
   const completedVaccineTypes = vaccineProgressSummary.filter(v => v.isCompleted).length
   const recentVaccineCard = (
-    <div className="rounded-card border border-teal-100 bg-gradient-to-br from-teal-50/80 to-white p-2.5 shadow-card">
+    <div className="rounded-card border border-sage-100 bg-gradient-to-br from-sage-50/80 to-white p-2.5 shadow-card">
         <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-teal-600">
+        <div className="flex items-center gap-1.5 text-sage-600">
           <Syringe size={14} />
           <p className="text-sm font-bold">疫苗进度</p>
         </div>
@@ -995,7 +1029,7 @@ export default function StatsComponent({
             {pendingVaccines.length > 0 && (
               <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-700">待完成{pendingVaccines.length}种</span>
             )}
-            <span className="rounded-full bg-teal-100 px-1.5 py-0.5 text-[11px] font-bold text-teal-700">{completedVaccineTypes}/{totalVaccineTypes}种</span>
+            <span className="rounded-full bg-sage-100 px-1.5 py-0.5 text-[11px] font-bold text-sage-700">{completedVaccineTypes}/{totalVaccineTypes}种</span>
           </div>
         )}
       </div>
@@ -1007,13 +1041,13 @@ export default function StatsComponent({
             <div key={item.key} className="flex items-center gap-2 rounded-lg border border-amber-100 bg-amber-50/60 px-2.5 py-2">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
-                  <p className="text-sm font-bold text-slate-900 truncate">{item.vaccineName}</p>
+                  <p className="text-sm font-bold text-foreground truncate">{item.vaccineName}</p>
                   <span className="shrink-0 rounded-full bg-amber-200 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
                     {item.remainingDoses == null ? '待完善' : `差${item.remainingDoses}针`}
                   </span>
                 </div>
-                <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
-                  <span className="font-medium text-teal-600">{formatVaccineProgress(item.latestDoseNumber, item.totalDoses) || '未标注'}</span>
+                <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-foreground-muted">
+                  <span className="font-medium text-sage-600">{formatVaccineProgress(item.latestDoseNumber, item.totalDoses) || '未标注'}</span>
                   <span>·</span>
                   <span>{item.latestDate}</span>
                 </div>
@@ -1022,9 +1056,9 @@ export default function StatsComponent({
               {item.latestDoseNumber && item.totalDoses && (
                 <div className="shrink-0 w-12">
                   <div className="flex h-2 overflow-hidden rounded-full bg-amber-100">
-                    <div className="bg-teal-500 rounded-full transition-all" style={{ width: `${Math.round((item.latestDoseNumber / item.totalDoses) * 100)}%` }} />
+                    <div className="bg-sage-500 rounded-full transition-all" style={{ width: `${Math.round((item.latestDoseNumber / item.totalDoses) * 100)}%` }} />
                   </div>
-                  <p className="mt-0.5 text-center text-[10px] text-slate-400">{item.latestDoseNumber}/{item.totalDoses}</p>
+                  <p className="mt-0.5 text-center text-[10px] text-foreground-subtle">{item.latestDoseNumber}/{item.totalDoses}</p>
                 </div>
               )}
             </div>
@@ -1044,11 +1078,11 @@ export default function StatsComponent({
           )}
           {/* Latest record timestamp */}
           {latestVaccineRecord && (
-            <p className="text-[11px] text-slate-400 pl-0.5">最近接种 {formatRecordedSummaryTime(latestVaccineRecord.recordedAt)}</p>
+            <p className="text-[11px] text-foreground-subtle pl-0.5">最近接种 {formatRecordedSummaryTime(latestVaccineRecord.recordedAt)}</p>
           )}
         </div>
       ) : (
-        <p className="mt-2 text-xs text-slate-400">暂无疫苗记录，添加后可查看接种进度</p>
+        <p className="mt-2 text-xs text-foreground-subtle">暂无疫苗记录，添加后可查看接种进度</p>
       )}
     </div>
   )
@@ -1059,8 +1093,8 @@ export default function StatsComponent({
       {statsError && !stats ? (
         <StatsPanel className="text-center">
           <AlertTriangle size={24} className="mx-auto text-amber-600" aria-hidden="true" />
-          <p className="mt-2 text-sm font-semibold text-slate-900">统计数据暂时无法加载</p>
-          <p className="mt-1 text-xs text-slate-500" role="alert">{statsError}</p>
+          <p className="mt-2 text-sm font-semibold text-foreground">统计数据暂时无法加载</p>
+          <p className="mt-1 text-xs text-foreground-muted" role="alert">{statsError}</p>
           <button
             type="button"
             onClick={() => void fetchStats()}
@@ -1082,7 +1116,7 @@ export default function StatsComponent({
                 className="w-full lg:flex-1"
               />
               {activeSubpage !== 'memos' ? (
-                <div className="border-t border-slate-100 px-1 pt-2 lg:ml-auto lg:w-auto lg:shrink-0 lg:border-l lg:border-t-0 lg:pl-3 lg:pt-0">
+                <div className="border-t border-border-soft px-1 pt-2 lg:ml-auto lg:w-auto lg:shrink-0 lg:border-l lg:border-t-0 lg:pl-3 lg:pt-0">
                   <StatsRangePicker
                     value={rangeSelection.kind === 'preset' ? rangeSelection.days : 'custom'}
                     onChange={(days) => setRangeSelection({ kind: 'preset', days })}
@@ -1106,19 +1140,19 @@ export default function StatsComponent({
                 <div>
                   <div className="flex items-center gap-2">
                     <ChartColumn size={18} className="text-brand-600" />
-                    <h3 className="text-base font-bold text-[#33261e]">趋势工作台</h3>
+                    <h3 className="text-base font-bold text-foreground">趋势工作台</h3>
                   </div>
-                  <p className="mt-1 text-sm text-stone-500">
+                  <p className="mt-1 text-sm text-foreground-muted">
                     喂养、大小便与睡眠按所选周期统计；体重、身高、BMI、疫苗与牙齿展示全部历史记录。
                   </p>
                 </div>
 
                 <div className="mt-4 grid gap-4 xl:grid-cols-2">
-                  <div className="min-w-0 rounded-card border border-orange-100/90 bg-white p-3.5 shadow-card xl:col-span-2">
+                  <div className="min-w-0 rounded-card border border-orange-100/90 bg-surface p-3.5 shadow-card xl:col-span-2">
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <p className="text-sm font-semibold text-[#33261e]">喂养趋势</p>
-                        <p className="mt-0.5 text-xs text-stone-500">
+                        <p className="text-sm font-semibold text-foreground">喂养趋势</p>
+                        <p className="mt-0.5 text-xs text-foreground-muted">
                           左轴：奶量(ml) · 右轴：亲喂时长(分钟)
                         </p>
                       </div>
@@ -1126,39 +1160,45 @@ export default function StatsComponent({
                         双轴独立量纲
                       </span>
                     </div>
-                    <StableResponsiveChart className="min-w-0 h-56 sm:h-72 -ml-2">
-                      <ComposedChart data={chartData} margin={{ top: 25, right: 8, left: 0, bottom: 0 }} style={{ outline: 'none' }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#f3e8df" />
-                        <XAxis dataKey="date" interval={dailyTickInterval} minTickGap={24} tick={{ fontSize: 11, fill: '#78716c' }} axisLine={{ stroke: '#e7d8ca' }} tickLine={false} />
+                    <StableResponsiveChart className="min-w-0 h-60 sm:h-72 -mx-1">
+                      <ComposedChart data={chartData} margin={{ top: 24, right: 4, left: 0, bottom: 0 }} barGap={1} barCategoryGap="20%" style={{ outline: 'none' }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
+                        <XAxis dataKey="date" interval={dailyTickInterval} minTickGap={24} tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} axisLine={{ stroke: 'var(--chart-axis)' }} tickLine={false} />
                         <YAxis
                           yAxisId="ml"
-                          tick={{ fontSize: 11, fill: '#64748b' }}
+                          tick={{ fontSize: 10, fill: 'var(--chart-tick)' }}
                           tickFormatter={(v) => `${v}ml`}
                           axisLine={false}
                           tickLine={false}
-                          width={48}
+                          width={42}
                         />
                         <YAxis
                           yAxisId="min"
                           orientation="right"
-                          tick={{ fontSize: 11, fill: '#be185d' }}
+                          tick={{ fontSize: 10, fill: palette.coral }}
                           tickFormatter={(v) => `${v}分`}
                           axisLine={false}
                           tickLine={false}
-                          width={40}
+                          width={36}
                         />
                         <Tooltip content={(props) => renderTooltipWithAge(props as unknown as Parameters<typeof renderTooltipWithAge>[0], (items) => (
                           <>
                             {items.map(({ name, value }) => {
                               const d = (props as unknown as { payload?: Array<{ payload: typeof chartData[number] }> }).payload?.[0]?.payload
                               let countStr = ''
-                              let dotColor = '#6b7280'
-                              if (name.includes('亲喂')) { dotColor = '#ec4899'; if (d) countStr = `（${d.亲喂次数}次）` }
-                              else if (name.includes('瓶喂')) { dotColor = '#a855f7'; if (d) countStr = `（${d.瓶喂次数}次）` }
-                              else if (name.includes('奶粉')) { dotColor = palette.blue; if (d) countStr = `（${d.奶粉次数}次）` }
+                              let dotColor = 'var(--foreground-muted)'
+                              if (name.includes('亲喂')) { dotColor = palette.coral }
+                              else if (name.includes('瓶喂')) { dotColor = palette.clay; if (d) countStr = `（${d.瓶喂次数}次）` }
+                              else if (name.includes('奶粉')) { dotColor = palette.sage; if (d) countStr = `（${d.奶粉次数}次）` }
                               return (
-                                <p key={name} className="mt-0.5 text-slate-600">
-                                  <span style={{ color: dotColor }}>●</span> {name}：{name.includes('分钟') ? `${value}分钟` : `${value}ml`}{countStr}
+                                <p key={name} className="mt-0.5 text-foreground-soft">
+                                  <span style={{ color: dotColor }}>●</span> {name}：{
+                                    name.includes('亲喂')
+                                      ? (d?.breastTooltipText ?? formatBreastDuration(value))
+                                      : name.includes('分钟')
+                                        ? `${value}分钟`
+                                        : `${value}ml`
+                                  }{countStr}
                                 </p>
                               )
                             })}
@@ -1167,28 +1207,21 @@ export default function StatsComponent({
                         <Legend wrapperStyle={{ fontSize: 12 }} />
                         {isDenseRange ? (
                           <>
-                            <Line yAxisId="ml" type="monotone" dataKey="奶粉量" stroke={palette.blue} strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="奶粉量(ml)" />
-                            <Line yAxisId="ml" type="monotone" dataKey="母乳瓶喂量" stroke="#7c3aed" strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="瓶喂量(ml)" />
-                            <Line yAxisId="min" type="monotone" dataKey="母乳时长" stroke="#db2777" strokeWidth={2} strokeDasharray="4 2" dot={false} activeDot={{ r: 5 }} name="亲喂时长(分钟)" />
+                            <Line yAxisId="ml" type="monotone" dataKey="母乳瓶喂量" stroke={palette.clay} strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="瓶喂量(ml)" />
+                            <Line yAxisId="ml" type="monotone" dataKey="奶粉量" stroke={palette.sage} strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="奶粉量(ml)" />
+                            <Line yAxisId="min" type="monotone" dataKey="母乳时长" stroke={palette.coral} strokeWidth={2} dot={{ r: 2, fill: palette.coral, strokeWidth: 0 }} activeDot={{ r: 5 }} name="亲喂时长(分钟)" />
                           </>
                         ) : (
                           <>
-                            <Bar yAxisId="ml" dataKey="母乳瓶喂量" fill="#7c3aed" name="瓶喂量(ml)" radius={[3, 3, 0, 0]}>
-                              <LabelList dataKey="母乳瓶喂量" position="top" fill="#6d28d9" fontSize={10} fontWeight={600} />
+                            <Bar yAxisId="ml" dataKey="母乳瓶喂量" fill={palette.clay} name="瓶喂量(ml)" radius={[3, 3, 0, 0]} maxBarSize={18}>
+                              <LabelList dataKey="母乳瓶喂量" content={renderFeedingBarLabel(palette.clay, '', -2.5)} />
                             </Bar>
-                            <Bar yAxisId="ml" dataKey="奶粉量" fill={palette.blue} name="奶粉量(ml)" radius={[3, 3, 0, 0]}>
-                              <LabelList dataKey="奶粉量" position="top" fill={palette.blue} fontSize={10} fontWeight={600} />
+                            <Bar yAxisId="ml" dataKey="奶粉量" fill={palette.sage} name="奶粉量(ml)" radius={[3, 3, 0, 0]} maxBarSize={18}>
+                              <LabelList dataKey="奶粉量" content={renderFeedingBarLabel(palette.sage)} />
                             </Bar>
-                            <Line
-                              yAxisId="min"
-                              type="monotone"
-                              dataKey="母乳时长"
-                              stroke="#db2777"
-                              strokeWidth={2.5}
-                              dot={{ r: 3.5, fill: '#db2777', strokeWidth: 1.5, stroke: '#ffffff' }}
-                              activeDot={{ r: 5 }}
-                              name="亲喂时长(分钟)"
-                            />
+                            <Bar yAxisId="min" dataKey="母乳时长" fill={palette.coral} name="亲喂时长(分钟)" radius={[3, 3, 0, 0]} maxBarSize={18}>
+                              <LabelList dataKey="母乳时长" content={renderFeedingBarLabel(palette.coral, '分', 2.5)} />
+                            </Bar>
                           </>
                         )}
                       </ComposedChart>
@@ -1196,9 +1229,9 @@ export default function StatsComponent({
                   </div>
 
                   {/* Feeding heatmap */}
-                  <div className="min-w-0 rounded-card border border-orange-100/90 bg-white p-3.5 shadow-card">
+                  <div className="min-w-0 rounded-card border border-orange-100/90 bg-surface p-3.5 shadow-card">
                     <div className="mb-3">
-                      <p className="text-sm font-semibold text-slate-900">喂养时刻热力图</p>
+                      <p className="text-sm font-semibold text-foreground">喂养时刻热力图</p>
                       <p className="mt-1 text-xs text-orange-700">颜色越深代表该时段喂养次数越多</p>
                     </div>
                     {(() => {
@@ -1280,11 +1313,11 @@ export default function StatsComponent({
                             <div />
                             {timeSlots.map((slot, i) => (
                               <div key={i} className="text-center leading-tight">
-                                <div className="text-[9px] font-medium text-slate-600">{slot.label}</div>
-                                <div className="text-[8px] text-slate-400">{slot.time}</div>
+                                <div className="text-[9px] font-medium text-foreground-soft">{slot.label}</div>
+                                <div className="text-[8px] text-foreground-subtle">{slot.time}</div>
                               </div>
                             ))}
-                            <div className="text-[8px] text-slate-400 text-center">合计</div>
+                            <div className="text-[8px] text-foreground-subtle text-center">合计</div>
                           </div>
                           {/* Data rows */}
                           <div
@@ -1302,7 +1335,7 @@ export default function StatsComponent({
                               const dayTotal = rowTotals.get(date) || 0
                               return (
                                 <div key={date} className="grid gap-[3px] items-center" style={{ gridTemplateColumns: colTemplate }}>
-                                  <div className="text-[10px] text-slate-600 font-medium text-right pr-0.5 truncate">
+                                  <div className="text-[10px] text-foreground-soft font-medium text-right pr-0.5 truncate">
                                     {formatDateLabel(date)}
                                   </div>
                                   {timeSlots.map((slot, slotIdx) => {
@@ -1314,7 +1347,7 @@ export default function StatsComponent({
                                         style={{ height: HEATMAP_ROW_HEIGHT_PX }}
                                         title={`${formatDateLabel(date)} ${slot.label}(${slot.time}时) — ${count}次`}
                                       >
-                                        {count > 0 ? count : <span className="text-[8px] text-slate-300">·</span>}
+                                        {count > 0 ? count : <span className="text-[8px] text-border-strong">·</span>}
                                       </div>
                                     )
                                   })}
@@ -1326,7 +1359,7 @@ export default function StatsComponent({
                             })}
                           </div>
                           {/* Legend */}
-                          <div className="pt-1 flex items-center justify-center gap-1.5 text-[9px] text-slate-500">
+                          <div className="pt-1 flex items-center justify-center gap-1.5 text-[9px] text-foreground-muted">
                             <span>少</span>
                             <div className="flex gap-[2px]">
                               <div className="w-3.5 h-2.5 rounded-sm bg-orange-50 border border-orange-200/60" />
@@ -1344,41 +1377,41 @@ export default function StatsComponent({
                   </div>
 
                   {/* Sleep duration trend - side by side with heatmap on PC */}
-                  <div className="min-w-0 rounded-card border border-orange-100/90 bg-white p-3.5 shadow-card">
+                  <div className="min-w-0 rounded-card border border-orange-100/90 bg-surface p-3.5 shadow-card">
                     <div className="mb-3 flex items-center justify-between gap-2">
                       <div>
-                        <p className="text-sm font-semibold text-slate-900">每日睡眠趋势</p>
-                        <p className="mt-1 text-xs text-indigo-700">按自然日统计睡眠时长与次数</p>
+                        <p className="text-sm font-semibold text-foreground">每日睡眠趋势</p>
+                        <p className="mt-1 text-xs text-clay-700">按自然日统计睡眠时长与次数</p>
                       </div>
                     </div>
                     {hasSleepData ? (
                       <>
                         {/* Summary row */}
                         <div className="mb-2 flex items-stretch gap-1.5">
-                          <div className="flex flex-1 items-center gap-1.5 rounded-lg bg-indigo-100/60 px-2 py-1.5">
-                            <p className="shrink-0 text-[10px] text-indigo-500">日均</p>
-                            <p className="text-xs font-bold text-indigo-800 tabular-nums">
+                          <div className="flex flex-1 items-center gap-1.5 rounded-lg bg-clay-100/60 px-2 py-1.5">
+                            <p className="shrink-0 text-[10px] text-clay-500">日均</p>
+                            <p className="text-xs font-bold text-clay-800 tabular-nums">
                               {avgSleepMinutes > 0 ? formatDurationChinese(avgSleepMinutes, true) : '—'}
                             </p>
                           </div>
-                          <div className="flex flex-1 items-center gap-1.5 rounded-lg bg-indigo-100/60 px-2 py-1.5">
-                            <p className="shrink-0 text-[10px] text-indigo-500">最长</p>
-                            <p className="text-xs font-bold text-indigo-800 tabular-nums">
+                          <div className="flex flex-1 items-center gap-1.5 rounded-lg bg-clay-100/60 px-2 py-1.5">
+                            <p className="shrink-0 text-[10px] text-clay-500">最长</p>
+                            <p className="text-xs font-bold text-clay-800 tabular-nums">
                               {peakSleepDay && peakSleepDay.totalMinutes > 0
                                 ? formatDurationChinese(peakSleepDay.totalMinutes, true)
                                 : '—'}
                             </p>
                           </div>
-                          <div className="flex flex-1 items-center gap-1.5 rounded-lg bg-indigo-100/60 px-2 py-1.5">
-                            <p className="shrink-0 text-[10px] text-indigo-500">天数</p>
-                            <p className="text-xs font-bold text-indigo-800 tabular-nums">{sleepActiveDays}天</p>
+                          <div className="flex flex-1 items-center gap-1.5 rounded-lg bg-clay-100/60 px-2 py-1.5">
+                            <p className="shrink-0 text-[10px] text-clay-500">天数</p>
+                            <p className="text-xs font-bold text-clay-800 tabular-nums">{sleepActiveDays}天</p>
                           </div>
                         </div>
                         <StableResponsiveChart className="min-w-0 h-56 sm:h-64 -ml-2">
                           <ComposedChart data={sleepChartData} margin={{ top: 22, right: 5, left: -10, bottom: 0 }} style={{ outline: 'none' }}>
-                            <CartesianGrid strokeDasharray="3 3" stroke="#f3e8df" />
-                            <XAxis dataKey="date" interval={dailyTickInterval} minTickGap={24} tick={{ fontSize: 11, fill: '#78716c' }} axisLine={{ stroke: '#e7d8ca' }} tickLine={false} />
-                            <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={(v) => `${v}时`} axisLine={false} tickLine={false} domain={[0, (dataMax: number) => Math.ceil(dataMax) + 1]} />
+                            <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
+                            <XAxis dataKey="date" interval={dailyTickInterval} minTickGap={24} tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} axisLine={{ stroke: 'var(--chart-axis)' }} tickLine={false} />
+                            <YAxis tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} tickFormatter={(v) => `${v}时`} axisLine={false} tickLine={false} domain={[0, (dataMax: number) => Math.ceil(dataMax) + 1]} />
                             <Tooltip content={({ active, payload, label }) => {
                               if (!active || !payload?.length) return null
                               const d = payload[0].payload as typeof sleepChartData[number]
@@ -1387,18 +1420,18 @@ export default function StatsComponent({
                                 : '无记录'
                               const ageStr = d.rawDate ? formatBabyAge(d.rawDate) : null
                               return (
-                                <div className="rounded-lg border border-indigo-100 bg-white px-3 py-2 text-xs shadow-md">
-                                  <p className="font-semibold text-slate-900">{label}{ageStr ? <span className="ml-1.5 font-normal text-slate-400">({ageStr})</span> : null}</p>
-                                  <p className="mt-1 text-indigo-600">时长：{durationStr}</p>
-                                  <p className="text-purple-600">次数：{d.睡眠次数}次</p>
+                                <div className="rounded-lg border border-[color:var(--chart-tooltip-border)] bg-[color:var(--chart-tooltip-bg)] px-3 py-2 text-xs shadow-md">
+                                  <p className="font-semibold text-foreground">{label}{ageStr ? <span className="ml-1.5 font-normal text-foreground-subtle">({ageStr})</span> : null}</p>
+                                  <p className="mt-1 text-clay-600">时长：{durationStr}</p>
+                                  <p className="text-plum-600">次数：{d.睡眠次数}次</p>
                                 </div>
                               )
                             }} />
                             {isDenseRange ? (
-                              <Line type="monotone" dataKey="睡眠时长" stroke="#4f46e5" strokeWidth={2.25} dot={false} activeDot={{ r: 5 }} name="睡眠时长(小时)" />
+                              <Line type="monotone" dataKey="睡眠时长" stroke="#8f6f9d" strokeWidth={2.25} dot={false} activeDot={{ r: 5 }} name="睡眠时长(小时)" />
                             ) : (
-                              <Bar dataKey="睡眠时长" fill="#6366f1" name="睡眠时长(小时)" radius={[3, 3, 0, 0]} barSize={18}>
-                                <LabelList dataKey="sleepLabel" position="top" fill="#4338ca" fontSize={10} fontWeight={600} />
+                              <Bar dataKey="睡眠时长" fill="#ad8eb9" name="睡眠时长(小时)" radius={[3, 3, 0, 0]} barSize={18}>
+                                <LabelList dataKey="sleepLabel" position="top" fill="#5e4a6b" fontSize={10} fontWeight={600} />
                               </Bar>
                             )}
                           </ComposedChart>
@@ -1416,12 +1449,12 @@ export default function StatsComponent({
                   <GrowthTrendCard
                     title="体重趋势"
                     description="全部体重记录的增长轨迹"
-                    descriptionClassName="text-teal-700"
+                    descriptionClassName="text-sage-700"
                     data={weightData}
                     dataKey="体重"
                     unit="kg"
-                    color={palette.teal}
-                    axisColor="#99f6e4"
+                    color={palette.sage}
+                    axisColor="#c8ded0"
                     yPadding={0.3}
                     emptyIcon={Scale}
                     emptyTitle="暂无体重记录"
@@ -1434,12 +1467,12 @@ export default function StatsComponent({
                   <GrowthTrendCard
                     title="身高趋势"
                     description="全部身高记录的变化趋势"
-                    descriptionClassName="text-indigo-700"
+                    descriptionClassName="text-clay-700"
                     data={heightData}
                     dataKey="身高"
                     unit="cm"
-                    color={palette.indigo}
-                    axisColor="#c7d2fe"
+                    color={palette.clay}
+                    axisColor="#ecd0b4"
                     yPadding={1}
                     emptyIcon={Ruler}
                     emptyTitle="暂无身高记录"
@@ -1466,7 +1499,7 @@ export default function StatsComponent({
                     formatTooltipDate={formatTrendTooltipLabel}
                     formatAge={formatBabyAge}
                     renderTooltipDetails={data => (
-                      <p className="mt-0.5 text-slate-500">体重: {data.weight}kg · 身高: {data.height}cm</p>
+                      <p className="mt-0.5 text-foreground-muted">体重: {data.weight}kg · 身高: {data.height}cm</p>
                     )}
                   />
 
@@ -1476,15 +1509,15 @@ export default function StatsComponent({
               <StatsPanel padding="compact">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
-                    <Syringe size={15} className="text-teal-500" />
-                    <h3 className="text-sm font-bold text-slate-900">疫苗记录</h3>
+                    <Syringe size={15} className="text-sage-500" />
+                    <h3 className="text-sm font-bold text-foreground">疫苗记录</h3>
                   </div>
                   {vaccineProgressSummary.length > 0 && (
                     <div className="flex items-center gap-1.5">
                       {pendingVaccines.length > 0 && (
                         <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-700">待完成{pendingVaccines.length}种</span>
                       )}
-                      <span className="rounded-full bg-teal-100 px-1.5 py-0.5 text-[11px] font-bold text-teal-700">{completedVaccineTypes}/{totalVaccineTypes}种</span>
+                      <span className="rounded-full bg-sage-100 px-1.5 py-0.5 text-[11px] font-bold text-sage-700">{completedVaccineTypes}/{totalVaccineTypes}种</span>
                     </div>
                   )}
                 </div>
@@ -1499,13 +1532,13 @@ export default function StatsComponent({
                             <div className="flex items-center gap-2">
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center gap-1.5">
-                                  <p className="text-sm font-bold text-slate-900 truncate">{item.vaccineName}</p>
+                                  <p className="text-sm font-bold text-foreground truncate">{item.vaccineName}</p>
                                   <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold bg-amber-200 text-amber-800">
                                     {item.remainingDoses == null ? '待完善' : `差${item.remainingDoses}针`}
                                   </span>
                                 </div>
-                                <div className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500">
-                                  <span className="font-medium text-teal-600">{formatVaccineProgress(item.latestDoseNumber, item.totalDoses) || '未标注'}</span>
+                                <div className="mt-0.5 flex items-center gap-1 text-[11px] text-foreground-muted">
+                                  <span className="font-medium text-sage-600">{formatVaccineProgress(item.latestDoseNumber, item.totalDoses) || '未标注'}</span>
                                   <span>·</span>
                                   <span>{item.latestDate}</span>
                                 </div>
@@ -1513,27 +1546,27 @@ export default function StatsComponent({
                               {/* Mini progress indicator */}
                               {item.latestDoseNumber && item.totalDoses && (
                                 <div className="shrink-0 w-12">
-                                  <div className="flex h-2 overflow-hidden rounded-full bg-slate-100">
-                                    <div className="rounded-full transition-all bg-teal-500" style={{ width: `${Math.round((item.latestDoseNumber / item.totalDoses) * 100)}%` }} />
+                                  <div className="flex h-2 overflow-hidden rounded-full bg-surface-sunken">
+                                    <div className="rounded-full transition-all bg-sage-500" style={{ width: `${Math.round((item.latestDoseNumber / item.totalDoses) * 100)}%` }} />
                                   </div>
-                                  <p className="mt-0.5 text-center text-[10px] text-slate-400">{item.latestDoseNumber}/{item.totalDoses}</p>
+                                  <p className="mt-0.5 text-center text-[10px] text-foreground-subtle">{item.latestDoseNumber}/{item.totalDoses}</p>
                                 </div>
                               )}
                             </div>
                             {/* Dose entries - compact inline */}
                             <div className="mt-2 rounded-lg bg-white/70 px-2.5 py-2">
-                              <div className="space-y-1 text-xs leading-4 text-slate-600">
+                              <div className="space-y-1 text-xs leading-4 text-foreground-soft">
                                 {item.doseEntries.map(doseEntry => (
                                   <div key={doseEntry.key} className="flex items-start gap-1">
-                                    <span className="shrink-0 text-slate-300 leading-4">•</span>
+                                    <span className="shrink-0 text-border-strong leading-4">•</span>
                                     <p className="min-w-0 break-words">
-                                      <span className="font-semibold text-slate-700">
+                                      <span className="font-semibold text-foreground-soft">
                                         {formatVaccineProgress(doseEntry.doseNumber, doseEntry.totalDoses) || '未标注'}
                                       </span>
                                       {' · '}
-                                      <span className="text-slate-400">{formatRecordedSummaryTime(doseEntry.recordedAt)}</span>
+                                      <span className="text-foreground-subtle">{formatRecordedSummaryTime(doseEntry.recordedAt)}</span>
                                       {doseEntry.note ? (
-                                        <span className="text-slate-500">：{doseEntry.note}</span>
+                                        <span className="text-foreground-muted">：{doseEntry.note}</span>
                                       ) : null}
                                     </p>
                                   </div>
@@ -1551,7 +1584,7 @@ export default function StatsComponent({
                         <button
                           type="button"
                           onClick={() => setShowCompletedVaccines(!showCompletedVaccines)}
-                          className="flex w-full items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium text-slate-400 transition hover:bg-slate-50 hover:text-slate-600"
+                          className="flex w-full items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium text-foreground-subtle transition hover:bg-surface-muted hover:text-foreground-soft"
                         >
                           {showCompletedVaccines ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
                           已完成 ({completedVaccineTypes})
@@ -1564,13 +1597,13 @@ export default function StatsComponent({
                                 <div className="flex items-center gap-2">
                                   <div className="min-w-0 flex-1">
                                     <div className="flex items-center gap-1.5">
-                                      <p className="text-sm font-bold text-slate-900 truncate">{item.vaccineName}</p>
+                                      <p className="text-sm font-bold text-foreground truncate">{item.vaccineName}</p>
                                       <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold bg-emerald-200 text-emerald-800">
                                         已完成
                                       </span>
                                     </div>
-                                    <div className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500">
-                                      <span className="font-medium text-teal-600">{formatVaccineProgress(item.latestDoseNumber, item.totalDoses) || '未标注'}</span>
+                                    <div className="mt-0.5 flex items-center gap-1 text-[11px] text-foreground-muted">
+                                      <span className="font-medium text-sage-600">{formatVaccineProgress(item.latestDoseNumber, item.totalDoses) || '未标注'}</span>
                                       <span>·</span>
                                       <span>{item.latestDate}</span>
                                     </div>
@@ -1578,27 +1611,27 @@ export default function StatsComponent({
                                   {/* Mini progress indicator */}
                                   {item.latestDoseNumber && item.totalDoses && (
                                     <div className="shrink-0 w-12">
-                                      <div className="flex h-2 overflow-hidden rounded-full bg-slate-100">
+                                      <div className="flex h-2 overflow-hidden rounded-full bg-surface-sunken">
                                         <div className="rounded-full transition-all bg-emerald-500" style={{ width: `${Math.round((item.latestDoseNumber / item.totalDoses) * 100)}%` }} />
                                       </div>
-                                      <p className="mt-0.5 text-center text-[10px] text-slate-400">{item.latestDoseNumber}/{item.totalDoses}</p>
+                                      <p className="mt-0.5 text-center text-[10px] text-foreground-subtle">{item.latestDoseNumber}/{item.totalDoses}</p>
                                     </div>
                                   )}
                                 </div>
                                 {/* Dose entries - compact inline */}
                                 <div className="mt-2 rounded-lg bg-white/70 px-2.5 py-2">
-                                  <div className="space-y-1 text-xs leading-4 text-slate-600">
+                                  <div className="space-y-1 text-xs leading-4 text-foreground-soft">
                                     {item.doseEntries.map(doseEntry => (
                                       <div key={doseEntry.key} className="flex items-start gap-1">
-                                        <span className="shrink-0 text-slate-300 leading-4">•</span>
+                                        <span className="shrink-0 text-border-strong leading-4">•</span>
                                         <p className="min-w-0 break-words">
-                                          <span className="font-semibold text-slate-700">
+                                          <span className="font-semibold text-foreground-soft">
                                             {formatVaccineProgress(doseEntry.doseNumber, doseEntry.totalDoses) || '未标注'}
                                           </span>
                                           {' · '}
-                                          <span className="text-slate-400">{formatRecordedSummaryTime(doseEntry.recordedAt)}</span>
+                                          <span className="text-foreground-subtle">{formatRecordedSummaryTime(doseEntry.recordedAt)}</span>
                                           {doseEntry.note ? (
-                                            <span className="text-slate-500">：{doseEntry.note}</span>
+                                            <span className="text-foreground-muted">：{doseEntry.note}</span>
                                           ) : null}
                                         </p>
                                       </div>
@@ -1646,145 +1679,145 @@ export default function StatsComponent({
             <div className="space-y-3">
 
               {/* Period overview */}
-              <section className="rounded-card border border-slate-200 bg-white p-3 shadow-card sm:p-4" aria-labelledby="period-overview-title">
+              <section className="rounded-card border border-border-strong bg-surface p-3 shadow-card sm:p-4" aria-labelledby="period-overview-title">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-orange-50 text-brand-700">
                       <BabyIcon size={18} aria-hidden="true" />
                     </span>
                     <div>
-                      <h2 id="period-overview-title" className="text-sm font-bold text-slate-900">{stats.baby.name}的周期概览</h2>
-                      <p className="mt-0.5 text-xs text-slate-500">
+                      <h2 id="period-overview-title" className="text-sm font-bold text-foreground">{stats.baby.name}的周期概览</h2>
+                      <p className="mt-0.5 text-xs text-foreground-muted">
                         {babyAgeLabel ? `当前月龄 ${babyAgeLabel}` : '当前统计数据'}
                         {babyAgeDays !== null ? ` · ${babyAgeDays}天` : ''}
                       </p>
                     </div>
                   </div>
-                  <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">{rangeLabel}</span>
+                  <span className="rounded-full bg-surface-sunken px-2.5 py-1 text-[11px] font-semibold text-foreground-soft">{rangeLabel}</span>
                 </div>
-                <div className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200 sm:grid-cols-4">
+                <div className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border-strong bg-surface-deep sm:grid-cols-4">
                   {[
                     { label: '喂养总次数', value: `${stats.totalStats.totalFeedings}`, unit: '次' },
                     { label: '奶量总计', value: `${totalMilkAmount}`, unit: 'ml' },
                     { label: '日均睡眠', value: avgSleepMinutes > 0 ? formatDurationChinese(avgSleepMinutes, true) : '-', unit: '' },
                     { label: '尿布记录', value: `${totalPeeCount + totalPoopCount}`, unit: '次' },
                   ].map(item => (
-                    <div key={item.label} className="min-w-0 bg-white px-3 py-3">
-                      <p className="text-[11px] font-medium text-slate-500">{item.label}</p>
-                      <p className="mt-1 truncate text-lg font-bold tabular-nums text-slate-900">
-                        {item.value}<span className="ml-0.5 text-xs font-semibold text-slate-500">{item.unit}</span>
+                    <div key={item.label} className="min-w-0 bg-surface px-3 py-3">
+                      <p className="text-[11px] font-medium text-foreground-muted">{item.label}</p>
+                      <p className="mt-1 truncate text-lg font-bold tabular-nums text-foreground">
+                        {item.value}<span className="ml-0.5 text-xs font-semibold text-foreground-muted">{item.unit}</span>
                       </p>
                     </div>
                   ))}
                 </div>
-                <p className="mt-2 text-[11px] text-slate-500">喂养记录覆盖 {activeFeedingDays}/{rangeDayCount} 天 · 睡眠记录覆盖 {sleepActiveDays}/{rangeDayCount} 天</p>
+                <p className="mt-2 text-[11px] text-foreground-muted">喂养记录覆盖 {activeFeedingDays}/{rangeDayCount} 天 · 睡眠记录覆盖 {sleepActiveDays}/{rangeDayCount} 天</p>
               </section>
 
               {/* Feeding insights */}
-              <section className="rounded-card border border-slate-200 bg-white p-3 shadow-card sm:p-4" aria-labelledby="feeding-insights-title">
+              <section className="rounded-card border border-border-strong bg-surface p-3 shadow-card sm:p-4" aria-labelledby="feeding-insights-title">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-blue-700">
+                  <div className="flex items-center gap-1.5 text-brand-700">
                     <Milk size={16} aria-hidden="true" />
                     <h2 id="feeding-insights-title" className="text-sm font-bold">喂养洞察</h2>
                   </div>
-                  <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-bold text-blue-700">{rangeLabel}</span>
+                  <span className="rounded-full bg-orange-50 px-2 py-0.5 text-[11px] font-bold text-brand-700">{rangeLabel}</span>
                 </div>
 
                 <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  <div className="rounded-lg bg-slate-50 px-2.5 py-2.5">
-                    <p className="text-[11px] text-slate-500">喂养次数</p>
-                    <p className="text-base font-bold text-slate-900">{stats.totalStats.totalFeedings}</p>
+                  <div className="rounded-lg bg-surface-muted px-2.5 py-2.5">
+                    <p className="text-[11px] text-foreground-muted">喂养次数</p>
+                    <p className="text-base font-bold text-foreground">{stats.totalStats.totalFeedings}</p>
                   </div>
-                  <div className="rounded-lg bg-slate-50 px-2.5 py-2.5">
-                    <p className="text-[11px] text-slate-500">亲喂时长</p>
-                    <p className="text-base font-bold text-slate-900">{formatMinutes(stats.totalStats.totalBreastDuration)}</p>
+                  <div className="rounded-lg bg-surface-muted px-2.5 py-2.5">
+                    <p className="text-[11px] text-foreground-muted">亲喂时长</p>
+                    <p className="text-base font-bold text-foreground">{formatMinutes(stats.totalStats.totalBreastDuration)}</p>
                   </div>
-                  <div className="rounded-lg bg-slate-50 px-2.5 py-2.5">
-                    <p className="text-[11px] text-slate-500">奶量总计</p>
-                    <p className="text-base font-bold text-slate-900">{totalMilkAmount}<span className="text-xs font-medium">ml</span></p>
+                  <div className="rounded-lg bg-surface-muted px-2.5 py-2.5">
+                    <p className="text-[11px] text-foreground-muted">奶量总计</p>
+                    <p className="text-base font-bold text-foreground">{totalMilkAmount}<span className="text-xs font-medium">ml</span></p>
                   </div>
-                  <div className="rounded-lg bg-slate-50 px-2.5 py-2.5">
-                    <p className="text-[11px] text-slate-500">记录天数</p>
-                    <p className="text-base font-bold text-slate-900">{activeFeedingDays}<span className="text-xs font-medium">/{rangeDayCount}</span></p>
+                  <div className="rounded-lg bg-surface-muted px-2.5 py-2.5">
+                    <p className="text-[11px] text-foreground-muted">记录天数</p>
+                    <p className="text-base font-bold text-foreground">{activeFeedingDays}<span className="text-xs font-medium">/{rangeDayCount}</span></p>
                   </div>
                 </div>
 
                 {/* Secondary metrics row */}
                 <div className="mt-1.5 grid grid-cols-3 gap-1.5">
-                  <div className="rounded-lg border border-slate-200 px-2 py-2 text-center">
-                    <p className="text-[11px] text-blue-600">日均奶量</p>
-                    <p className="text-sm font-bold text-slate-900">{averageMilkPerActiveDay}<span className="text-[11px] font-medium">ml</span></p>
+                  <div className="rounded-lg border border-border-strong px-2 py-2 text-center">
+                    <p className="text-[11px] text-brand-600">日均奶量</p>
+                    <p className="text-sm font-bold text-foreground">{averageMilkPerActiveDay}<span className="text-[11px] font-medium">ml</span></p>
                   </div>
-                  <div className="rounded-lg border border-slate-200 px-2 py-2 text-center">
-                    <p className="text-[11px] text-sky-600">日均频次</p>
-                    <p className="text-sm font-bold text-slate-900">{averageFeedingsPerActiveDay > 0 ? averageFeedingsPerActiveDay.toFixed(1) : '-'}<span className="text-[11px] font-medium">次</span></p>
+                  <div className="rounded-lg border border-border-strong px-2 py-2 text-center">
+                    <p className="text-[11px] text-sage-600">日均频次</p>
+                    <p className="text-sm font-bold text-foreground">{averageFeedingsPerActiveDay > 0 ? averageFeedingsPerActiveDay.toFixed(1) : '-'}<span className="text-[11px] font-medium">次</span></p>
                   </div>
-                  <div className="rounded-lg border border-slate-200 px-2 py-2 text-center">
-                    <p className="text-[11px] text-indigo-600">喂养规律</p>
-                    <p className="text-sm font-bold text-slate-900">{feedingRegularity || '-'}</p>
+                  <div className="rounded-lg border border-border-strong px-2 py-2 text-center">
+                    <p className="text-[11px] text-clay-600">喂养规律</p>
+                    <p className="text-sm font-bold text-foreground">{feedingRegularity || '-'}</p>
                   </div>
                 </div>
 
                 {/* Feeding type tags */}
                 <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
                   <span className="rounded-full bg-slate-800 px-2.5 py-0.5 font-semibold text-white">亲喂{totalBreastfeedingSessions}次</span>
-                  <span className="rounded-full bg-blue-100 px-2.5 py-0.5 font-semibold text-blue-700">瓶喂{totalBreastMilkBottleSessions}次</span>
-                  <span className="rounded-full bg-sky-100 px-2.5 py-0.5 font-semibold text-sky-700">奶粉{totalFormulaSessions}次</span>
+                  <span className="rounded-full bg-orange-100 px-2.5 py-0.5 font-semibold text-brand-700">瓶喂{totalBreastMilkBottleSessions}次</span>
+                  <span className="rounded-full bg-sage-100 px-2.5 py-0.5 font-semibold text-sage-700">奶粉{totalFormulaSessions}次</span>
                   {totalNightFeedings > 0 && (
-                    <span className="rounded-full bg-violet-100 px-2.5 py-0.5 font-semibold text-violet-700">夜奶{totalNightFeedings}次</span>
+                    <span className="rounded-full bg-plum-100 px-2.5 py-0.5 font-semibold text-plum-700">夜奶{totalNightFeedings}次</span>
                   )}
                 </div>
 
                 {/* New insights: intervals + night + L/R ratio */}
                 <div className="mt-2 grid grid-cols-2 gap-1.5">
                   {avgFeedingInterval > 0 && (
-                    <div className="flex items-center gap-2 rounded-lg border border-blue-100 bg-white px-2.5 py-2">
-                      <Clock size={14} className="shrink-0 text-blue-500" />
+                    <div className="flex items-center gap-2 rounded-lg border border-orange-100 bg-surface px-2.5 py-2">
+                      <Clock size={14} className="shrink-0 text-brand-500" />
                       <div className="min-w-0">
-                        <p className="text-[11px] text-slate-500">平均喂养间隔</p>
-                        <p className="text-sm font-bold text-slate-900">{formatMinutes(avgFeedingInterval)}</p>
-                        {maxFeedingInterval > 0 && <p className="text-[11px] text-slate-400">最长 {formatMinutes(maxFeedingInterval)}</p>}
+                        <p className="text-[11px] text-foreground-muted">平均喂养间隔</p>
+                        <p className="text-sm font-bold text-foreground">{formatMinutes(avgFeedingInterval)}</p>
+                        {maxFeedingInterval > 0 && <p className="text-[11px] text-foreground-subtle">最长 {formatMinutes(maxFeedingInterval)}</p>}
                       </div>
                     </div>
                   )}
                   {totalNightFeedings > 0 && (
-                    <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2">
-                      <Moon size={14} className="shrink-0 text-blue-600" />
+                    <div className="flex items-center gap-2 rounded-lg border border-border-strong bg-surface px-2.5 py-2">
+                      <Moon size={14} className="shrink-0 text-brand-600" />
                       <div className="min-w-0">
-                        <p className="text-[11px] text-slate-500">夜间喂养(22-06时)</p>
-                        <p className="text-sm font-bold text-slate-900">{totalNightFeedings}次 / {nightFeedingActiveDays}天</p>
-                        <p className="text-[11px] text-slate-400">日均 {nightFeedingActiveDays > 0 ? (totalNightFeedings / nightFeedingActiveDays).toFixed(1) : '0'}次</p>
+                        <p className="text-[11px] text-foreground-muted">夜间喂养(22-06时)</p>
+                        <p className="text-sm font-bold text-foreground">{totalNightFeedings}次 / {nightFeedingActiveDays}天</p>
+                        <p className="text-[11px] text-foreground-subtle">日均 {nightFeedingActiveDays > 0 ? (totalNightFeedings / nightFeedingActiveDays).toFixed(1) : '0'}次</p>
                       </div>
                     </div>
                   )}
                   {totalBreastTime > 0 && (
-                    <div className="col-span-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2">
+                    <div className="col-span-2 rounded-lg border border-border-strong bg-surface px-2.5 py-2">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-[11px] text-slate-500">左右乳喂养比例</p>
-                        <p className="text-xs font-bold text-slate-600">{formatMinutes(totalLeftBreast)} / {formatMinutes(totalRightBreast)}</p>
+                        <p className="text-[11px] text-foreground-muted">左右乳喂养比例</p>
+                        <p className="text-xs font-bold text-foreground-soft">{formatMinutes(totalLeftBreast)} / {formatMinutes(totalRightBreast)}</p>
                       </div>
-                      <div className="mt-1.5 flex h-2.5 overflow-hidden rounded-full bg-slate-100">
-                        <div className="bg-blue-600 transition-all" style={{ width: `${leftBreastPct}%` }} />
-                        <div className="bg-teal-500 transition-all" style={{ width: `${rightBreastPct}%` }} />
+                      <div className="mt-1.5 flex h-2.5 overflow-hidden rounded-full bg-surface-sunken">
+                        <div className="bg-brand-600 transition-all" style={{ width: `${leftBreastPct}%` }} />
+                        <div className="bg-sage-500 transition-all" style={{ width: `${rightBreastPct}%` }} />
                       </div>
                       <div className="mt-1 flex justify-between text-[11px]">
-                        <span className="font-medium text-blue-700">左 {leftBreastPct}%</span>
-                        <span className="font-medium text-teal-700">右 {rightBreastPct}%</span>
+                        <span className="font-medium text-brand-700">左 {leftBreastPct}%</span>
+                        <span className="font-medium text-sage-700">右 {rightBreastPct}%</span>
                       </div>
                     </div>
                   )}
                 </div>
 
                 {/* Peak days summary - compact text */}
-                <div className="mt-2 space-y-1.5 border-t border-slate-100 pt-2 text-xs leading-[18px] text-slate-500">
+                <div className="mt-2 space-y-1.5 border-t border-border-soft pt-2 text-xs leading-[18px] text-foreground-muted">
                   {peakMilkIntakeDay && (peakMilkIntakeDay.totalBreastMilkAmount + peakMilkIntakeDay.totalFormulaAmount > 0) && (
-                    <p className="flex items-start gap-1.5"><TrendingUp size={13} className="mt-0.5 shrink-0 text-blue-600" aria-hidden="true" /><span>{peakMilkIntakeDay.date} 奶量最高 <strong className="font-semibold text-blue-700">{peakMilkIntakeDay.totalBreastMilkAmount + peakMilkIntakeDay.totalFormulaAmount}ml</strong></span></p>
+                    <p className="flex items-start gap-1.5"><TrendingUp size={13} className="mt-0.5 shrink-0 text-brand-600" aria-hidden="true" /><span>{peakMilkIntakeDay.date} 奶量最高 <strong className="font-semibold text-brand-700">{peakMilkIntakeDay.totalBreastMilkAmount + peakMilkIntakeDay.totalFormulaAmount}ml</strong></span></p>
                   )}
                   {maxBreastfeedingDay && maxBreastfeedingDay.totalBreastDuration > 0 && (
-                    <p className="flex items-start gap-1.5"><Clock size={13} className="mt-0.5 shrink-0 text-teal-600" aria-hidden="true" /><span>{maxBreastfeedingDay.date} 亲喂最长 <strong className="font-semibold text-teal-700">{formatMinutes(maxBreastfeedingDay.totalBreastDuration)}</strong></span></p>
+                    <p className="flex items-start gap-1.5"><Clock size={13} className="mt-0.5 shrink-0 text-sage-600" aria-hidden="true" /><span>{maxBreastfeedingDay.date} 亲喂最长 <strong className="font-semibold text-sage-700">{formatMinutes(maxBreastfeedingDay.totalBreastDuration)}</strong></span></p>
                   )}
                   {milkAmountStdDev !== null && averageMilkPerActiveDay > 0 && (
-                    <p className="flex items-start gap-1.5"><Activity size={13} className="mt-0.5 shrink-0 text-slate-500" aria-hidden="true" /><span>日奶量波动 ±{milkAmountStdDev}ml（均值 {averageMilkPerActiveDay}ml）</span></p>
+                    <p className="flex items-start gap-1.5"><Activity size={13} className="mt-0.5 shrink-0 text-foreground-muted" aria-hidden="true" /><span>日奶量波动 ±{milkAmountStdDev}ml（均值 {averageMilkPerActiveDay}ml）</span></p>
                   )}
                 </div>
               </section>
@@ -1793,48 +1826,48 @@ export default function StatsComponent({
               <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
 
                 {/* Growth insight */}
-                <section className="rounded-card border border-slate-200 bg-white p-3 shadow-card" aria-labelledby="growth-insight-title">
+                <section className="rounded-card border border-border-strong bg-surface p-3 shadow-card" aria-labelledby="growth-insight-title">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 text-blue-700">
+                    <div className="flex items-center gap-1.5 text-brand-700">
                       <TrendingUp size={14} />
                       <h2 id="growth-insight-title" className="text-sm font-bold">成长洞察</h2>
                     </div>
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">全部记录</span>
+                    <span className="rounded-full bg-surface-sunken px-2 py-0.5 text-[10px] font-semibold text-foreground-muted">全部记录</span>
                   </div>
                   <div className="mt-2 grid grid-cols-2 gap-1.5">
-                    <div className="rounded-lg bg-slate-50 px-2.5 py-2">
-                      <p className="text-[11px] font-medium text-teal-600">体重</p>
-                      <p className="mt-0.5 text-lg font-bold text-slate-900">
+                    <div className="rounded-lg bg-surface-muted px-2.5 py-2">
+                      <p className="text-[11px] font-medium text-sage-600">体重</p>
+                      <p className="mt-0.5 text-lg font-bold text-foreground">
                         {latestWeightRecord ? `${latestWeightRecord.weight}kg` : '-'}
                       </p>
                       <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                        latestWeightChange === null ? 'bg-slate-100 text-slate-400'
-                        : latestWeightChange >= 0 ? 'bg-teal-600 text-white' : 'bg-amber-500 text-white'
+                        latestWeightChange === null ? 'bg-surface-sunken text-foreground-subtle'
+                        : latestWeightChange >= 0 ? 'bg-sage-600 text-white' : 'bg-amber-500 text-white'
                       }`}>
                         {latestWeightChange !== null ? `${latestWeightChange >= 0 ? '+' : ''}${latestWeightChange}kg` : '暂无'}
                       </span>
                       {overallWeightChange !== null && overallWeightChange !== latestWeightChange && (
-                        <p className="mt-1 text-[11px] text-slate-400">整体 {overallWeightChange >= 0 ? '+' : ''}{overallWeightChange}kg</p>
+                        <p className="mt-1 text-[11px] text-foreground-subtle">整体 {overallWeightChange >= 0 ? '+' : ''}{overallWeightChange}kg</p>
                       )}
                     </div>
-                    <div className="rounded-lg bg-slate-50 px-2.5 py-2">
-                      <p className="text-[11px] font-medium text-blue-600">身高</p>
-                      <p className="mt-0.5 text-lg font-bold text-slate-900">
+                    <div className="rounded-lg bg-surface-muted px-2.5 py-2">
+                      <p className="text-[11px] font-medium text-brand-600">身高</p>
+                      <p className="mt-0.5 text-lg font-bold text-foreground">
                         {latestHeightRecord ? `${latestHeightRecord.height}cm` : '-'}
                       </p>
                       <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                        latestHeightChange === null ? 'bg-slate-100 text-slate-400'
-                        : latestHeightChange >= 0 ? 'bg-blue-600 text-white' : 'bg-amber-500 text-white'
+                        latestHeightChange === null ? 'bg-surface-sunken text-foreground-subtle'
+                        : latestHeightChange >= 0 ? 'bg-brand-600 text-white' : 'bg-amber-500 text-white'
                       }`}>
                         {latestHeightChange !== null ? `${latestHeightChange >= 0 ? '+' : ''}${latestHeightChange}cm` : '暂无'}
                       </span>
                       {overallHeightChange !== null && overallHeightChange !== latestHeightChange && (
-                        <p className="mt-1 text-[11px] text-slate-400">整体 {overallHeightChange >= 0 ? '+' : ''}{overallHeightChange}cm</p>
+                        <p className="mt-1 text-[11px] text-foreground-subtle">整体 {overallHeightChange >= 0 ? '+' : ''}{overallHeightChange}cm</p>
                       )}
                     </div>
                   </div>
                   {(latestWeightRecord || latestHeightRecord) && (
-                    <div className="mt-1.5 text-[11px] text-slate-400">
+                    <div className="mt-1.5 text-[11px] text-foreground-subtle">
                       {latestWeightRecord && <p>体重记录于 {formatRecordedSummaryTime(latestWeightRecord.recordedAt)}</p>}
                       {latestHeightRecord && <p>身高记录于 {formatRecordedSummaryTime(latestHeightRecord.recordedAt)}</p>}
                     </div>
@@ -1842,22 +1875,22 @@ export default function StatsComponent({
                 </section>
 
                 {/* Diaper insight */}
-                <section className="rounded-card border border-slate-200 bg-white p-3 shadow-card" aria-labelledby="diaper-insight-title">
-                  <div className="flex items-center gap-1.5 text-blue-700">
+                <section className="rounded-card border border-border-strong bg-surface p-3 shadow-card" aria-labelledby="diaper-insight-title">
+                  <div className="flex items-center gap-1.5 text-brand-700">
                     <Droplets size={14} />
                     <h2 id="diaper-insight-title" className="text-sm font-bold">大小便</h2>
                   </div>
                   <div className="mt-2 space-y-1.5">
                     <div className="grid grid-cols-2 gap-1.5">
-                      <div className="rounded-lg bg-sky-50 px-2 py-2 text-center">
-                        <p className="text-[11px] text-sky-600">小便</p>
-                        <p className="text-base font-bold text-slate-900">{totalPeeCount}<span className="text-xs">次</span></p>
-                        <p className="text-[11px] text-slate-400">日均{diaperActiveDays > 0 ? averagePeePerActiveDay.toFixed(1) : '-'}</p>
+                      <div className="rounded-lg bg-sage-50 px-2 py-2 text-center">
+                        <p className="text-[11px] text-sage-600">小便</p>
+                        <p className="text-base font-bold text-foreground">{totalPeeCount}<span className="text-xs">次</span></p>
+                        <p className="text-[11px] text-foreground-subtle">日均{diaperActiveDays > 0 ? averagePeePerActiveDay.toFixed(1) : '-'}</p>
                       </div>
                       <div className="rounded-lg bg-amber-50 px-2 py-2 text-center">
                         <p className="text-[11px] text-amber-600">大便</p>
-                        <p className="text-base font-bold text-slate-900">{totalPoopCount}<span className="text-xs">次</span></p>
-                        <p className="text-[11px] text-slate-400">日均{diaperActiveDays > 0 ? averagePoopPerActiveDay.toFixed(1) : '-'}</p>
+                        <p className="text-base font-bold text-foreground">{totalPoopCount}<span className="text-xs">次</span></p>
+                        <p className="text-[11px] text-foreground-subtle">日均{diaperActiveDays > 0 ? averagePoopPerActiveDay.toFixed(1) : '-'}</p>
                       </div>
                     </div>
                     {consecutiveNoPoopDays >= 2 && (
@@ -1866,14 +1899,14 @@ export default function StatsComponent({
                       </div>
                     )}
                     {peakDiaperDay && (peakDiaperDay.peeCount > 0 || peakDiaperDay.poopCount > 0) && (
-                      <p className="text-[11px] text-slate-400">高峰 {peakDiaperDay.date} 小便{peakDiaperDay.peeCount}+大便{peakDiaperDay.poopCount}</p>
+                      <p className="text-[11px] text-foreground-subtle">高峰 {peakDiaperDay.date} 小便{peakDiaperDay.peeCount}+大便{peakDiaperDay.poopCount}</p>
                     )}
                   </div>
                 </section>
 
                 {/* Health reminder */}
-                <section className="rounded-card border border-slate-200 bg-white p-3 shadow-card" aria-labelledby="health-insight-title">
-                  <div className="flex items-center gap-1.5 text-blue-700">
+                <section className="rounded-card border border-border-strong bg-surface p-3 shadow-card" aria-labelledby="health-insight-title">
+                  <div className="flex items-center gap-1.5 text-brand-700">
                     <Thermometer size={14} />
                     <h2 id="health-insight-title" className="text-sm font-bold">健康提醒</h2>
                   </div>
@@ -1882,7 +1915,7 @@ export default function StatsComponent({
                     <div className="rounded-lg bg-amber-50 px-2.5 py-2">
                       <div className="flex items-center justify-between">
                         <p className="text-[11px] text-amber-600">体温覆盖</p>
-                        <p className="text-xs font-bold text-slate-700">{temperatureRecordCount}/{rangeDayCount}天</p>
+                        <p className="text-xs font-bold text-foreground-soft">{temperatureRecordCount}/{rangeDayCount}天</p>
                       </div>
                       {temperatureRecordCount > 0 && (
                         <div className="mt-1 flex gap-1.5">
@@ -1895,7 +1928,7 @@ export default function StatsComponent({
                         </div>
                       )}
                       {latestTemperatureDay && (
-                        <p className="mt-1 text-[11px] text-slate-500">最近 <span className="font-semibold">{latestTemperatureDay.temperature}°C</span> ({latestTemperatureDay.date})</p>
+                        <p className="mt-1 text-[11px] text-foreground-muted">最近 <span className="font-semibold">{latestTemperatureDay.temperature}°C</span> ({latestTemperatureDay.date})</p>
                       )}
                       {maxTemperatureDay && typeof maxTemperatureDay.temperature === 'number' && maxTemperatureDay.temperature > 37.5 && (
                         <p className="mt-0.5 flex items-center gap-1 text-[11px] text-red-700"><AlertTriangle size={12} aria-hidden="true" />最高 {maxTemperatureDay.temperature}°C ({maxTemperatureDay.date})</p>
@@ -1905,7 +1938,7 @@ export default function StatsComponent({
                     <div className="rounded-lg bg-orange-50 px-2.5 py-2">
                       <div className="flex items-center justify-between">
                         <p className="text-[11px] text-orange-600">AD补充</p>
-                        <p className="text-xs font-bold text-slate-700">{adGivenDays}/{rangeDayCount}天</p>
+                        <p className="text-xs font-bold text-foreground-soft">{adGivenDays}/{rangeDayCount}天</p>
                       </div>
                       {adConsecutiveStreak > 0 && (
                         <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-emerald-700"><CheckCircle2 size={12} aria-hidden="true" />已连续服用 {adConsecutiveStreak} 天</p>
@@ -1921,35 +1954,35 @@ export default function StatsComponent({
               {/* Trend charts moved from dashboard */}
               <div className="grid gap-2.5 xl:grid-cols-2">
                 {/* Diaper trend */}
-                <div className="min-w-0 rounded-card border border-slate-200 bg-white p-3 shadow-card">
+                <div className="min-w-0 rounded-card border border-border-strong bg-surface p-3 shadow-card">
                   <div className="mb-3 flex items-center justify-between gap-2">
                     <div>
-                      <p className="text-sm font-semibold text-slate-900">大小便趋势</p>
+                      <p className="text-sm font-semibold text-foreground">大小便趋势</p>
                       <p className="mt-1 text-xs text-amber-700">每日大小便次数变化</p>
                     </div>
                   </div>
                   {hasDiaperData ? (
                     <StableResponsiveChart className="min-w-0 h-56 sm:h-72 -ml-2">
                       <ComposedChart data={diaperChartData} margin={{ top: 25, right: 5, left: -10, bottom: 0 }} barCategoryGap="25%" style={{ outline: 'none' }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                        <XAxis dataKey="date" interval={dailyTickInterval} minTickGap={24} tick={{ fontSize: 11, fill: '#64748b' }} axisLine={{ stroke: '#cbd5e1' }} tickLine={false} />
-                        <YAxis tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
+                        <XAxis dataKey="date" interval={dailyTickInterval} minTickGap={24} tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} axisLine={{ stroke: 'var(--chart-axis)' }} tickLine={false} />
+                        <YAxis tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} axisLine={false} tickLine={false} />
                         <Tooltip content={(props) => renderTooltipWithAge(props as unknown as Parameters<typeof renderTooltipWithAge>[0], (items) => (
                           <>
                             {items.map(({ name, value }) => (
-                              <p key={name} className="mt-0.5 text-slate-600">{name}：{value}次</p>
+                              <p key={name} className="mt-0.5 text-foreground-soft">{name}：{value}次</p>
                             ))}
                           </>
                         ))} />
                         <Legend wrapperStyle={{ fontSize: 12 }} />
                         {isDenseRange ? (
                           <>
-                            <Line type="monotone" dataKey="小便" stroke="#2563eb" strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="小便" />
+                            <Line type="monotone" dataKey="小便" stroke="#c08552" strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="小便" />
                             <Line type="monotone" dataKey="大便" stroke="#d97706" strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="大便" />
                           </>
                         ) : (
                           <>
-                            <Bar dataKey="小便" fill="#3b82f6" name="小便" radius={[2, 2, 0, 0]} stackId="diaper" maxBarSize={32}>
+                            <Bar dataKey="小便" fill="#c08552" name="小便" radius={[2, 2, 0, 0]} stackId="diaper" maxBarSize={32}>
                               <LabelList dataKey="小便" position="inside" fill="#fff" fontSize={10} fontWeight={600} />
                             </Bar>
                             <Bar dataKey="大便" fill="#d97706" name="大便" radius={[2, 2, 0, 0]} stackId="diaper" maxBarSize={32}>
@@ -1969,51 +2002,51 @@ export default function StatsComponent({
                 </div>
 
                 {/* Feeding structure trend */}
-                <div className="min-w-0 rounded-card border border-slate-200 bg-white p-3 shadow-card">
+                <div className="min-w-0 rounded-card border border-border-strong bg-surface p-3 shadow-card">
                   <div className="mb-3 flex items-center justify-between gap-2">
                     <div>
-                      <p className="text-sm font-semibold text-slate-900">喂养结构趋势</p>
-                      <p className="mt-1 text-xs text-slate-500">亲喂 / 瓶喂 / 奶粉次数变化</p>
+                      <p className="text-sm font-semibold text-foreground">喂养结构趋势</p>
+                      <p className="mt-1 text-xs text-foreground-muted">亲喂 / 瓶喂 / 奶粉次数变化</p>
                     </div>
                   </div>
                   {hasFeedingStructureData ? (
                     <StableResponsiveChart className="min-w-0 h-56 sm:h-72 -ml-2">
                       <ComposedChart data={feedingStructureData} margin={{ top: 20, right: 5, left: -10, bottom: 0 }} barCategoryGap="25%" style={{ outline: 'none' }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                        <XAxis dataKey="date" interval={dailyTickInterval} minTickGap={24} tick={{ fontSize: 11, fill: '#64748b' }} axisLine={{ stroke: '#cbd5e1' }} tickLine={false} />
-                        <YAxis tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
+                        <XAxis dataKey="date" interval={dailyTickInterval} minTickGap={24} tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} axisLine={{ stroke: 'var(--chart-axis)' }} tickLine={false} />
+                        <YAxis tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} axisLine={false} tickLine={false} />
                         <Tooltip content={(props) => renderTooltipWithAge(props as unknown as Parameters<typeof renderTooltipWithAge>[0], (items) => (
                           <>
                             {items.map(({ name, value }) => (
-                              <p key={name} className="mt-0.5 text-slate-600">{name}：{value}次</p>
+                              <p key={name} className="mt-0.5 text-foreground-soft">{name}：{value}次</p>
                             ))}
                           </>
                         ))} />
                         <Legend wrapperStyle={{ fontSize: 12 }} />
                         {isDenseRange ? (
                           <>
-                            <Line type="monotone" dataKey="亲喂" stroke="#db2777" strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="亲喂" />
-                            <Line type="monotone" dataKey="瓶喂" stroke="#7c3aed" strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="瓶喂" />
-                            <Line type="monotone" dataKey="奶粉" stroke="#2563eb" strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="奶粉" />
+                            <Line type="monotone" dataKey="亲喂" stroke={palette.coral} strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="亲喂" />
+                            <Line type="monotone" dataKey="瓶喂" stroke="#c08552" strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="瓶喂" />
+                            <Line type="monotone" dataKey="奶粉" stroke={palette.sage} strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="奶粉" />
                           </>
                         ) : (
                           <>
-                        <Bar dataKey="亲喂" fill="#db2777" name="亲喂" radius={[2, 2, 0, 0]} stackId="feed" maxBarSize={32}>
+                        <Bar dataKey="亲喂" fill={palette.coral} name="亲喂" radius={[2, 2, 0, 0]} stackId="feed" maxBarSize={32}>
                           <LabelList dataKey="亲喂" content={({ x, y, width, height, value }) => {
                             if (!value || Number(value) === 0 || !height || Number(height) < 16 || !width || Number(width) < 14) return null
                             return <text x={Number(x) + Number(width) / 2} y={Number(y) + Number(height) / 2} textAnchor="middle" dominantBaseline="central" fill="#fff" fontSize={9} fontWeight={600}>{value}</text>
                           }} />
                         </Bar>
-                        <Bar dataKey="瓶喂" fill="#7c3aed" name="瓶喂" radius={[2, 2, 0, 0]} stackId="feed" maxBarSize={32}>
+                        <Bar dataKey="瓶喂" fill="#c08552" name="瓶喂" radius={[2, 2, 0, 0]} stackId="feed" maxBarSize={32}>
                           <LabelList dataKey="瓶喂" content={({ x, y, width, height, value }) => {
                             if (!value || Number(value) === 0 || !height || Number(height) < 16 || !width || Number(width) < 14) return null
                             return <text x={Number(x) + Number(width) / 2} y={Number(y) + Number(height) / 2} textAnchor="middle" dominantBaseline="central" fill="#fff" fontSize={9} fontWeight={600}>{value}</text>
                           }} />
                         </Bar>
-                        <Bar dataKey="奶粉" fill="#2563eb" name="奶粉" radius={[2, 2, 0, 0]} stackId="feed" maxBarSize={32}>
+                        <Bar dataKey="奶粉" fill={palette.sage} name="奶粉" radius={[2, 2, 0, 0]} stackId="feed" maxBarSize={32}>
                           <LabelList dataKey="奶粉" content={({ x, y, width, value }) => {
                             if (!value || Number(value) === 0 || !width || Number(width) < 14) return null
-                            return <text x={Number(x) + Number(width) / 2} y={Number(y) - 5} textAnchor="middle" fill="#2563eb" fontSize={9} fontWeight={600}>{value}</text>
+                            return <text x={Number(x) + Number(width) / 2} y={Number(y) - 5} textAnchor="middle" fill={palette.sage} fontSize={9} fontWeight={600}>{value}</text>
                           }} />
                         </Bar>
                           </>
@@ -2030,36 +2063,36 @@ export default function StatsComponent({
                 </div>
 
                 {/* Left/right breast duration trend */}
-                <div className="min-w-0 rounded-card border border-slate-200 bg-white p-3 shadow-card">
+                <div className="min-w-0 rounded-card border border-border-strong bg-surface p-3 shadow-card">
                   <div className="mb-3 flex items-center justify-between gap-2">
                     <div>
-                      <p className="text-sm font-semibold text-slate-900">左右乳时长趋势</p>
-                      <p className="mt-1 text-xs text-slate-500">每日左右侧亲喂时长(分钟)</p>
+                      <p className="text-sm font-semibold text-foreground">左右乳时长趋势</p>
+                      <p className="mt-1 text-xs text-foreground-muted">每日左右侧亲喂时长(分钟)</p>
                     </div>
                   </div>
                   {hasBreastSideData ? (
                     <StableResponsiveChart className="min-w-0 h-56 sm:h-72 -ml-2">
                       <ComposedChart data={breastSideData} margin={{ top: 25, right: 5, left: -10, bottom: 0 }} barGap={4} barCategoryGap="30%" style={{ outline: 'none' }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                        <XAxis dataKey="date" interval={dailyTickInterval} minTickGap={24} tick={{ fontSize: 11, fill: '#64748b' }} axisLine={{ stroke: '#cbd5e1' }} tickLine={false} />
-                        <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickFormatter={(v) => `${v}分`} axisLine={false} tickLine={false} />
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
+                        <XAxis dataKey="date" interval={dailyTickInterval} minTickGap={24} tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} axisLine={{ stroke: 'var(--chart-axis)' }} tickLine={false} />
+                        <YAxis tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} tickFormatter={(v) => `${v}分`} axisLine={false} tickLine={false} />
                         <Tooltip content={(props) => renderTooltipWithAge(props as unknown as Parameters<typeof renderTooltipWithAge>[0], (items) => (
                           <>
                             {items.map(({ name, value }) => (
-                              <p key={name} className="mt-0.5 text-slate-600">{name}：{value}分钟</p>
+                              <p key={name} className="mt-0.5 text-foreground-soft">{name}：{value}分钟</p>
                             ))}
                           </>
                         ))} />
                         <Legend wrapperStyle={{ fontSize: 12 }} />
                         {isDenseRange ? (
                           <>
-                            <Line type="monotone" dataKey="左乳" stroke="#db2777" strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="左乳(分钟)" />
+                            <Line type="monotone" dataKey="左乳" stroke={palette.coral} strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="左乳(分钟)" />
                             <Line type="monotone" dataKey="右乳" stroke="#ea580c" strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="右乳(分钟)" />
                           </>
                         ) : (
                           <>
-                            <Bar dataKey="左乳" fill="#db2777" name="左乳(分钟)" radius={[3, 3, 0, 0]} maxBarSize={28}>
-                              <LabelList dataKey="左乳" position="top" fill="#be185d" fontSize={10} fontWeight={600} />
+                            <Bar dataKey="左乳" fill={palette.coral} name="左乳(分钟)" radius={[3, 3, 0, 0]} maxBarSize={28}>
+                              <LabelList dataKey="左乳" position="top" fill="#de5b3f" fontSize={10} fontWeight={600} />
                             </Bar>
                             <Bar dataKey="右乳" fill="#ea580c" name="右乳(分钟)" radius={[3, 3, 0, 0]} maxBarSize={28}>
                               <LabelList dataKey="右乳" position="top" fill="#c2410c" fontSize={10} fontWeight={600} />
@@ -2080,19 +2113,19 @@ export default function StatsComponent({
 
               {/* Medication records - only show if there are records */}
               {medicationRecords.length > 0 && (
-                <div className="rounded-card border border-slate-200 bg-white p-3 shadow-card">
+                <div className="rounded-card border border-border-strong bg-surface p-3 shadow-card">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 text-blue-700">
+                    <div className="flex items-center gap-1.5 text-brand-700">
                       <Pill size={14} />
                       <p className="text-sm font-bold">用药记录</p>
                     </div>
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">{medicationRecords.length}条</span>
+                    <span className="rounded-full bg-surface-sunken px-2 py-0.5 text-[11px] font-bold text-foreground-soft">{medicationRecords.length}条</span>
                   </div>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {uniqueMedications.map(name => {
                       const count = medicationRecords.filter(r => r.medicationName === name).length
                       return (
-                        <span key={name} className="rounded-full border border-blue-100 bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700">
+                        <span key={name} className="rounded-full border border-orange-100 bg-orange-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">
                           {name} ×{count}
                         </span>
                       )
@@ -2100,18 +2133,18 @@ export default function StatsComponent({
                   </div>
                   <div className="mt-2 space-y-1.5">
                     {medicationRecords.slice(0, 5).map(record => (
-                      <div key={record.id} className="flex items-start gap-1.5 text-xs text-slate-600">
-                        <span className="shrink-0 text-slate-300">•</span>
+                      <div key={record.id} className="flex items-start gap-1.5 text-xs text-foreground-soft">
+                        <span className="shrink-0 text-border-strong">•</span>
                         <p className="min-w-0">
-                          <span className="font-semibold text-slate-700">{record.medicationName}</span>
-                          {record.medicationDose && <span className="text-slate-400"> {record.medicationDose}</span>}
-                          <span className="text-slate-400"> · {formatRecordedSummaryTime(record.recordedAt)}</span>
-                          {record.notes && <span className="text-slate-400">：{record.notes}</span>}
+                          <span className="font-semibold text-foreground-soft">{record.medicationName}</span>
+                          {record.medicationDose && <span className="text-foreground-subtle"> {record.medicationDose}</span>}
+                          <span className="text-foreground-subtle"> · {formatRecordedSummaryTime(record.recordedAt)}</span>
+                          {record.notes && <span className="text-foreground-subtle">：{record.notes}</span>}
                         </p>
                       </div>
                     ))}
                     {medicationRecords.length > 5 && (
-                      <p className="text-[11px] text-slate-400 pl-3">还有 {medicationRecords.length - 5} 条记录</p>
+                      <p className="text-[11px] text-foreground-subtle pl-3">还有 {medicationRecords.length - 5} 条记录</p>
                     )}
                   </div>
                 </div>
@@ -2192,38 +2225,38 @@ export default function StatsComponent({
                   const genderLabel = gender === 'FEMALE' ? '女' : '男'
 
                   return (
-                    <div className="min-w-0 rounded-card border border-slate-200 bg-white p-3 shadow-card">
+                    <div className="min-w-0 rounded-card border border-border-strong bg-surface p-3 shadow-card">
                       <div className="mb-3">
-                        <p className="flex items-center gap-1.5 text-sm font-semibold text-slate-900"><Scale size={15} className="text-teal-700" aria-hidden="true" />体重-月龄 WHO 成长曲线（{genderLabel}）</p>
-                        <p className="mt-1 text-xs text-cyan-700">宝宝体重与 WHO 标准百分位（P3–P97）对比</p>
+                        <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground"><Scale size={15} className="text-sage-700" aria-hidden="true" />体重-月龄 WHO 成长曲线（{genderLabel}）</p>
+                        <p className="mt-1 text-xs text-sage-700">宝宝体重与 WHO 标准百分位（P3–P97）对比</p>
                       </div>
                       <StableResponsiveChart className="min-w-0 h-64 sm:h-80 -ml-2">
                         <ComposedChart data={mergedData} margin={{ top: 10, right: 15, left: -5, bottom: 0 }} style={{ outline: 'none' }}>
                           <defs>
                             <linearGradient id="whoWeightOuter" x1="0" y1="0" x2="0" y2="1">
-                              <stop offset="0%" stopColor="#06b6d4" stopOpacity={0.08} />
-                              <stop offset="100%" stopColor="#06b6d4" stopOpacity={0.03} />
+                              <stop offset="0%" stopColor="#6b9a7c" stopOpacity={0.08} />
+                              <stop offset="100%" stopColor="#6b9a7c" stopOpacity={0.03} />
                             </linearGradient>
                             <linearGradient id="whoWeightInner" x1="0" y1="0" x2="0" y2="1">
-                              <stop offset="0%" stopColor="#06b6d4" stopOpacity={0.18} />
-                              <stop offset="100%" stopColor="#06b6d4" stopOpacity={0.08} />
+                              <stop offset="0%" stopColor="#6b9a7c" stopOpacity={0.18} />
+                              <stop offset="100%" stopColor="#6b9a7c" stopOpacity={0.08} />
                             </linearGradient>
                           </defs>
-                          <CartesianGrid strokeDasharray="3 3" stroke="#cffafe" />
+                          <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
                           <XAxis
                             dataKey="ageMonths"
                             type="number"
                             domain={[minMonth, maxMonth]}
-                            tick={{ fontSize: 11, fill: '#475569' }}
+                            tick={{ fontSize: 11, fill: 'var(--chart-tick)' }}
                             tickFormatter={(v) => `${v}月`}
-                            axisLine={{ stroke: '#a5f3fc' }}
-                            tickLine={{ stroke: '#a5f3fc' }}
+                            axisLine={{ stroke: 'var(--chart-axis)' }}
+                            tickLine={{ stroke: 'var(--chart-axis)' }}
                           />
                           <YAxis
-                            tick={{ fontSize: 11, fill: '#475569' }}
+                            tick={{ fontSize: 11, fill: 'var(--chart-tick)' }}
                             tickFormatter={(v) => `${v}kg`}
-                            axisLine={{ stroke: '#a5f3fc' }}
-                            tickLine={{ stroke: '#a5f3fc' }}
+                            axisLine={{ stroke: 'var(--chart-axis)' }}
+                            tickLine={{ stroke: 'var(--chart-axis)' }}
                           />
                           <Tooltip
                             content={({ active, payload }) => {
@@ -2235,15 +2268,15 @@ export default function StatsComponent({
                               const days = Math.round((ageMonths - months) * 30.4375)
                               const ageDisplay = months > 0 ? `${months}月${days}天` : `${Math.round(ageMonths * 30.4375)}天`
                               return (
-                                <div className="rounded-lg border border-cyan-200 bg-white px-3 py-2 text-xs shadow-md">
-                                  <p className="mb-1 font-medium text-slate-700">{data.label || `${ageMonths.toFixed(1)}月龄`}<span className="ml-1.5 font-normal text-slate-400">({ageDisplay})</span></p>
+                                <div className="rounded-lg border border-[color:var(--chart-tooltip-border)] bg-[color:var(--chart-tooltip-bg)] px-3 py-2 text-xs shadow-md">
+                                  <p className="mb-1 font-medium text-foreground-soft">{data.label || `${ageMonths.toFixed(1)}月龄`}<span className="ml-1.5 font-normal text-foreground-subtle">({ageDisplay})</span></p>
                                   {data.宝宝体重 !== undefined && (
-                                    <p className="text-teal-600 font-bold">宝宝: {data.宝宝体重} kg</p>
+                                    <p className="text-sage-600 font-bold">宝宝: {data.宝宝体重} kg</p>
                                   )}
-                                  <div className="mt-1 space-y-0.5 text-slate-500">
+                                  <div className="mt-1 space-y-0.5 text-foreground-muted">
                                     <p>P97: {data.P97}kg</p>
                                     <p>P85: {data.P85}kg</p>
-                                    <p className="font-medium text-cyan-600">P50: {data.P50}kg（中位数）</p>
+                                    <p className="font-medium text-sage-600">P50: {data.P50}kg（中位数）</p>
                                     <p>P15: {data.P15}kg</p>
                                     <p>P3: {data.P3}kg</p>
                                   </div>
@@ -2253,39 +2286,39 @@ export default function StatsComponent({
                           />
                           {/* WHO percentile areas - outer band P3-P97 */}
                           <Area type="monotone" dataKey="P97" stroke="none" fill="url(#whoWeightOuter)" connectNulls />
-                          <Area type="monotone" dataKey="P3" stroke="none" fill="#fff" connectNulls />
+                          <Area type="monotone" dataKey="P3" stroke="none" fill="var(--chart-mask)" connectNulls />
                           {/* WHO percentile areas - inner band P15-P85 */}
                           <Area type="monotone" dataKey="P85" stroke="none" fill="url(#whoWeightInner)" connectNulls />
-                          <Area type="monotone" dataKey="P15" stroke="none" fill="#fff" connectNulls />
+                          <Area type="monotone" dataKey="P15" stroke="none" fill="var(--chart-mask)" connectNulls />
                           {/* WHO percentile lines */}
-                          <Line type="monotone" dataKey="P3" stroke="#67e8f9" strokeWidth={1} strokeDasharray="4 3" dot={false} connectNulls />
-                          <Line type="monotone" dataKey="P15" stroke="#22d3ee" strokeWidth={1} strokeDasharray="4 3" dot={false} connectNulls />
-                          <Line type="monotone" dataKey="P50" stroke="#06b6d4" strokeWidth={1.5} strokeDasharray="6 3" dot={false} connectNulls />
-                          <Line type="monotone" dataKey="P85" stroke="#22d3ee" strokeWidth={1} strokeDasharray="4 3" dot={false} connectNulls />
-                          <Line type="monotone" dataKey="P97" stroke="#67e8f9" strokeWidth={1} strokeDasharray="4 3" dot={false} connectNulls />
+                          <Line type="monotone" dataKey="P3" stroke="#c8ded0" strokeWidth={1} strokeDasharray="4 3" dot={false} connectNulls />
+                          <Line type="monotone" dataKey="P15" stroke="#86b096" strokeWidth={1} strokeDasharray="4 3" dot={false} connectNulls />
+                          <Line type="monotone" dataKey="P50" stroke="#6b9a7c" strokeWidth={1.5} strokeDasharray="6 3" dot={false} connectNulls />
+                          <Line type="monotone" dataKey="P85" stroke="#86b096" strokeWidth={1} strokeDasharray="4 3" dot={false} connectNulls />
+                          <Line type="monotone" dataKey="P97" stroke="#c8ded0" strokeWidth={1} strokeDasharray="4 3" dot={false} connectNulls />
                           {/* Baby's actual data */}
                           <Line
                             type="monotone"
                             dataKey="宝宝体重"
-                            stroke={palette.teal}
+                            stroke={palette.sage}
                             strokeWidth={2.5}
-                            dot={{ fill: palette.teal, r: 5, strokeWidth: 2, stroke: '#fff' }}
+                            dot={{ fill: palette.sage, r: 5, strokeWidth: 2, stroke: 'var(--chart-mask)' }}
                             activeDot={{ r: 7 }}
                             connectNulls
                           >
                             <LabelList
                               dataKey="宝宝体重"
-                              content={makeWHOSparseLabel('宝宝体重', palette.teal, 'kg', weightBabyIndices)}
+                              content={makeWHOSparseLabel('宝宝体重', palette.sage, 'kg', weightBabyIndices)}
                             />
                           </Line>
                         </ComposedChart>
                       </StableResponsiveChart>
                       {/* Legend */}
-                      <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
-                        <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: palette.teal }} />宝宝实际</span>
-                        <span className="flex items-center gap-1"><span className="inline-block h-0.5 w-4 border-t-2 border-dashed" style={{ borderColor: '#06b6d4' }} />P50 中位数</span>
-                        <span className="flex items-center gap-1"><span className="inline-block h-3 w-4 rounded" style={{ backgroundColor: 'rgba(6,182,212,0.15)' }} />P15–P85</span>
-                        <span className="flex items-center gap-1"><span className="inline-block h-3 w-4 rounded" style={{ backgroundColor: 'rgba(6,182,212,0.06)' }} />P3–P97</span>
+                      <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-foreground-muted">
+                        <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: palette.sage }} />宝宝实际</span>
+                        <span className="flex items-center gap-1"><span className="inline-block h-0.5 w-4 border-t-2 border-dashed" style={{ borderColor: '#6b9a7c' }} />P50 中位数</span>
+                        <span className="flex items-center gap-1"><span className="inline-block h-3 w-4 rounded" style={{ backgroundColor: 'rgba(107,154,124,0.15)' }} />P15–P85</span>
+                        <span className="flex items-center gap-1"><span className="inline-block h-3 w-4 rounded" style={{ backgroundColor: 'rgba(107,154,124,0.06)' }} />P3–P97</span>
                       </div>
                     </div>
                   )
@@ -2358,38 +2391,38 @@ export default function StatsComponent({
                   const genderLabel = gender === 'FEMALE' ? '女' : '男'
 
                   return (
-                    <div className="min-w-0 rounded-card border border-slate-200 bg-white p-3 shadow-card">
+                    <div className="min-w-0 rounded-card border border-border-strong bg-surface p-3 shadow-card">
                       <div className="mb-3">
-                        <p className="flex items-center gap-1.5 text-sm font-semibold text-slate-900"><Ruler size={15} className="text-blue-700" aria-hidden="true" />身高-月龄 WHO 成长曲线（{genderLabel}）</p>
-                        <p className="mt-1 text-xs text-slate-500">宝宝身高与 WHO 标准百分位（P3–P97）对比</p>
+                        <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground"><Ruler size={15} className="text-brand-700" aria-hidden="true" />身高-月龄 WHO 成长曲线（{genderLabel}）</p>
+                        <p className="mt-1 text-xs text-foreground-muted">宝宝身高与 WHO 标准百分位（P3–P97）对比</p>
                       </div>
                       <StableResponsiveChart className="min-w-0 h-64 sm:h-80 -ml-2">
                         <ComposedChart data={mergedData} margin={{ top: 10, right: 15, left: -5, bottom: 0 }} style={{ outline: 'none' }}>
                           <defs>
                             <linearGradient id="whoHeightOuter" x1="0" y1="0" x2="0" y2="1">
-                              <stop offset="0%" stopColor="#8b5cf6" stopOpacity={0.08} />
-                              <stop offset="100%" stopColor="#8b5cf6" stopOpacity={0.03} />
+                              <stop offset="0%" stopColor="#c08552" stopOpacity={0.08} />
+                              <stop offset="100%" stopColor="#c08552" stopOpacity={0.03} />
                             </linearGradient>
                             <linearGradient id="whoHeightInner" x1="0" y1="0" x2="0" y2="1">
-                              <stop offset="0%" stopColor="#8b5cf6" stopOpacity={0.18} />
-                              <stop offset="100%" stopColor="#8b5cf6" stopOpacity={0.08} />
+                              <stop offset="0%" stopColor="#c08552" stopOpacity={0.18} />
+                              <stop offset="100%" stopColor="#c08552" stopOpacity={0.08} />
                             </linearGradient>
                           </defs>
-                          <CartesianGrid strokeDasharray="3 3" stroke="#ede9fe" />
+                          <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
                           <XAxis
                             dataKey="ageMonths"
                             type="number"
                             domain={[minMonth, maxMonth]}
-                            tick={{ fontSize: 11, fill: '#475569' }}
+                            tick={{ fontSize: 11, fill: 'var(--chart-tick)' }}
                             tickFormatter={(v) => `${v}月`}
-                            axisLine={{ stroke: '#c4b5fd' }}
-                            tickLine={{ stroke: '#c4b5fd' }}
+                            axisLine={{ stroke: 'var(--chart-axis)' }}
+                            tickLine={{ stroke: 'var(--chart-axis)' }}
                           />
                           <YAxis
-                            tick={{ fontSize: 11, fill: '#475569' }}
+                            tick={{ fontSize: 11, fill: 'var(--chart-tick)' }}
                             tickFormatter={(v) => `${v}cm`}
-                            axisLine={{ stroke: '#c4b5fd' }}
-                            tickLine={{ stroke: '#c4b5fd' }}
+                            axisLine={{ stroke: 'var(--chart-axis)' }}
+                            tickLine={{ stroke: 'var(--chart-axis)' }}
                           />
                           <Tooltip
                             content={({ active, payload }) => {
@@ -2401,15 +2434,15 @@ export default function StatsComponent({
                               const days = Math.round((ageMonths - months) * 30.4375)
                               const ageDisplay = months > 0 ? `${months}月${days}天` : `${Math.round(ageMonths * 30.4375)}天`
                               return (
-                                <div className="rounded-lg border border-violet-200 bg-white px-3 py-2 text-xs shadow-md">
-                                  <p className="mb-1 font-medium text-slate-700">{data.label || `${ageMonths.toFixed(1)}月龄`}<span className="ml-1.5 font-normal text-slate-400">({ageDisplay})</span></p>
+                                <div className="rounded-lg border border-[color:var(--chart-tooltip-border)] bg-[color:var(--chart-tooltip-bg)] px-3 py-2 text-xs shadow-md">
+                                  <p className="mb-1 font-medium text-foreground-soft">{data.label || `${ageMonths.toFixed(1)}月龄`}<span className="ml-1.5 font-normal text-foreground-subtle">({ageDisplay})</span></p>
                                   {data.宝宝身高 !== undefined && (
-                                    <p className="text-indigo-600 font-bold">宝宝: {data.宝宝身高} cm</p>
+                                    <p className="text-clay-600 font-bold">宝宝: {data.宝宝身高} cm</p>
                                   )}
-                                  <div className="mt-1 space-y-0.5 text-slate-500">
+                                  <div className="mt-1 space-y-0.5 text-foreground-muted">
                                     <p>P97: {data.P97}cm</p>
                                     <p>P85: {data.P85}cm</p>
-                                    <p className="font-medium text-violet-600">P50: {data.P50}cm（中位数）</p>
+                                    <p className="font-medium text-plum-600">P50: {data.P50}cm（中位数）</p>
                                     <p>P15: {data.P15}cm</p>
                                     <p>P3: {data.P3}cm</p>
                                   </div>
@@ -2418,35 +2451,35 @@ export default function StatsComponent({
                             }}
                           />
                           <Area type="monotone" dataKey="P97" stroke="none" fill="url(#whoHeightOuter)" connectNulls />
-                          <Area type="monotone" dataKey="P3" stroke="none" fill="#fff" connectNulls />
+                          <Area type="monotone" dataKey="P3" stroke="none" fill="var(--chart-mask)" connectNulls />
                           <Area type="monotone" dataKey="P85" stroke="none" fill="url(#whoHeightInner)" connectNulls />
-                          <Area type="monotone" dataKey="P15" stroke="none" fill="#fff" connectNulls />
-                          <Line type="monotone" dataKey="P3" stroke="#c4b5fd" strokeWidth={1} strokeDasharray="4 3" dot={false} connectNulls />
-                          <Line type="monotone" dataKey="P15" stroke="#a78bfa" strokeWidth={1} strokeDasharray="4 3" dot={false} connectNulls />
-                          <Line type="monotone" dataKey="P50" stroke="#8b5cf6" strokeWidth={1.5} strokeDasharray="6 3" dot={false} connectNulls />
-                          <Line type="monotone" dataKey="P85" stroke="#a78bfa" strokeWidth={1} strokeDasharray="4 3" dot={false} connectNulls />
-                          <Line type="monotone" dataKey="P97" stroke="#c4b5fd" strokeWidth={1} strokeDasharray="4 3" dot={false} connectNulls />
+                          <Area type="monotone" dataKey="P15" stroke="none" fill="var(--chart-mask)" connectNulls />
+                          <Line type="monotone" dataKey="P3" stroke="#ecd0b4" strokeWidth={1} strokeDasharray="4 3" dot={false} connectNulls />
+                          <Line type="monotone" dataKey="P15" stroke="#dcb18c" strokeWidth={1} strokeDasharray="4 3" dot={false} connectNulls />
+                          <Line type="monotone" dataKey="P50" stroke="#c08552" strokeWidth={1.5} strokeDasharray="6 3" dot={false} connectNulls />
+                          <Line type="monotone" dataKey="P85" stroke="#dcb18c" strokeWidth={1} strokeDasharray="4 3" dot={false} connectNulls />
+                          <Line type="monotone" dataKey="P97" stroke="#ecd0b4" strokeWidth={1} strokeDasharray="4 3" dot={false} connectNulls />
                           <Line
                             type="monotone"
                             dataKey="宝宝身高"
-                            stroke={palette.indigo}
+                            stroke={palette.clay}
                             strokeWidth={2.5}
-                            dot={{ fill: palette.indigo, r: 5, strokeWidth: 2, stroke: '#fff' }}
+                            dot={{ fill: palette.clay, r: 5, strokeWidth: 2, stroke: 'var(--chart-mask)' }}
                             activeDot={{ r: 7 }}
                             connectNulls
                           >
                             <LabelList
                               dataKey="宝宝身高"
-                              content={makeWHOSparseLabel('宝宝身高', palette.indigo, 'cm', heightBabyIndices)}
+                              content={makeWHOSparseLabel('宝宝身高', palette.clay, 'cm', heightBabyIndices)}
                             />
                           </Line>
                         </ComposedChart>
                       </StableResponsiveChart>
-                      <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
-                        <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: palette.indigo }} />宝宝实际</span>
-                        <span className="flex items-center gap-1"><span className="inline-block h-0.5 w-4 border-t-2 border-dashed" style={{ borderColor: '#8b5cf6' }} />P50 中位数</span>
-                        <span className="flex items-center gap-1"><span className="inline-block h-3 w-4 rounded" style={{ backgroundColor: 'rgba(139,92,246,0.15)' }} />P15–P85</span>
-                        <span className="flex items-center gap-1"><span className="inline-block h-3 w-4 rounded" style={{ backgroundColor: 'rgba(139,92,246,0.06)' }} />P3–P97</span>
+                      <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-foreground-muted">
+                        <span className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: palette.clay }} />宝宝实际</span>
+                        <span className="flex items-center gap-1"><span className="inline-block h-0.5 w-4 border-t-2 border-dashed" style={{ borderColor: '#c08552' }} />P50 中位数</span>
+                        <span className="flex items-center gap-1"><span className="inline-block h-3 w-4 rounded" style={{ backgroundColor: 'rgba(192,133,82,0.15)' }} />P15–P85</span>
+                        <span className="flex items-center gap-1"><span className="inline-block h-3 w-4 rounded" style={{ backgroundColor: 'rgba(192,133,82,0.06)' }} />P3–P97</span>
                       </div>
                     </div>
                   )
