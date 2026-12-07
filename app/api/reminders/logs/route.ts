@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { getAccessibleBabyIds, requireBabyAccess } from '@/lib/baby-access'
 import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
 import { noStoreHeaders } from '@/lib/api-helpers'
@@ -45,10 +46,32 @@ export async function GET(request: NextRequest) {
     const limit = Math.max(1, Math.min(Number.parseInt(searchParams.get('limit') || '50', 10) || 50, 100))
     const offset = Math.max(Number.parseInt(searchParams.get('offset') || '0', 10) || 0, 0)
 
-    const where = {
-      userId: session.user.id,
-      archivedAt: null,
-      ...(ruleId ? { ruleId } : {}),
+    let where: Record<string, unknown>
+    if (ruleId) {
+      const rule = await prisma.reminderRule.findUnique({
+        where: { id: ruleId },
+        select: { babyId: true },
+      })
+      if (!rule) {
+        return NextResponse.json({ logs: [], total: 0, offset, limit }, { headers: noStoreHeaders })
+      }
+      const access = await requireBabyAccess(session.user.id, rule.babyId)
+      if (!access.ok) {
+        return NextResponse.json({ error: access.error }, { status: access.status, headers: noStoreHeaders })
+      }
+      where = {
+        ruleId,
+        archivedAt: null,
+      }
+    } else {
+      const babyIds = await getAccessibleBabyIds(session.user.id)
+      where = {
+        archivedAt: null,
+        OR: [
+          { userId: session.user.id },
+          ...(babyIds.length > 0 ? [{ rule: { babyId: { in: babyIds } } }] : []),
+        ],
+      }
     }
     const [rows, total] = await Promise.all([
       prisma.reminderExecution.findMany({
@@ -132,12 +155,26 @@ export async function DELETE(request: NextRequest) {
     const { searchParams } = new URL(request.url)
     const ruleId = searchParams.get('ruleId') || undefined
 
+    let deleteWhere: Record<string, unknown>
+    if (ruleId) {
+      const rule = await prisma.reminderRule.findUnique({
+        where: { id: ruleId },
+        select: { babyId: true },
+      })
+      if (!rule) {
+        return NextResponse.json({ success: true, deleted: 0 }, { headers: noStoreHeaders })
+      }
+      const access = await requireBabyAccess(session.user.id, rule.babyId, 'EDITOR')
+      if (!access.ok) {
+        return NextResponse.json({ error: access.error }, { status: access.status, headers: noStoreHeaders })
+      }
+      deleteWhere = { ruleId, archivedAt: null }
+    } else {
+      deleteWhere = { userId: session.user.id, archivedAt: null }
+    }
+
     const result = await prisma.reminderExecution.updateMany({
-      where: {
-        userId: session.user.id,
-        archivedAt: null,
-        ...(ruleId ? { ruleId } : {}),
-      },
+      where: deleteWhere,
       data: { archivedAt: new Date() },
     })
 

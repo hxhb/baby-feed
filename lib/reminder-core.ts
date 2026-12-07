@@ -59,6 +59,35 @@ export function computeIntervalTiming(
   return { shouldFire, slot, dueAt, nextCheckAt, elapsedMinutes }
 }
 
+/** 默认只补发最近 1 小时内到期的提醒，更早的视为停机积压。 */
+export const DEFAULT_REMINDER_CATCHUP_MINUTES = 60
+
+/**
+ * 允许补发的最长延迟（分钟）。
+ *
+ * 调度器每 60 秒触发一次，正常运行时 nextCheckAt 只会略微过期；一旦落后超过
+ * 这个窗口，说明进程停过机，积压的时段不应一次性补发成一串通知。0 表示不限制。
+ */
+export function getReminderCatchUpWindowMinutes(
+  value: string | undefined = process.env.REMINDER_CATCHUP_WINDOW_MINUTES,
+): number {
+  if (value === undefined || value.trim() === '') return DEFAULT_REMINDER_CATCHUP_MINUTES
+  const parsed = Number(value)
+  if (!Number.isFinite(parsed)) return DEFAULT_REMINDER_CATCHUP_MINUTES
+  if (parsed <= 0) return 0
+  return Math.min(parsed, 7 * 24 * 60)
+}
+
+/** nextCheckAt 落后超过窗口即判定为停机积压，不再补发。 */
+export function isStaleReminderBacklog(
+  nextCheckAt: Date | null,
+  now: Date,
+  catchUpWindowMinutes: number,
+): boolean {
+  if (catchUpWindowMinutes <= 0 || !nextCheckAt) return false
+  return now.getTime() - nextCheckAt.getTime() > catchUpWindowMinutes * 60_000
+}
+
 export function buildIntervalFireKey(sourceRecordId: string | null, slot: number): string {
   return `interval:${sourceRecordId ?? 'none'}:${slot}`
 }

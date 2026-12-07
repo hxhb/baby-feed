@@ -67,7 +67,6 @@ export async function syncAutoVaccineReminders(params: {
     const { start, end } = getBeijingDayRange(date)
     const records = await db.healthRecord.findMany({
       where: {
-        createdBy: params.userId,
         babyId: params.babyId,
         type: 'VACCINE',
         recordedAt: { gte: start, lte: end },

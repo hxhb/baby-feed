@@ -49,7 +49,7 @@ export async function getIntervalSourceSnapshot(
 
   if (config.sourceType === 'feeding') {
     const record = await db.feedingRecord.findFirst({
-      where: { babyId: rule.babyId, createdBy: rule.userId, ...(type ? { type } : {}) },
+      where: { babyId: rule.babyId, ...(type ? { type } : {}) },
       orderBy: [{ startTime: 'desc' }, { id: 'desc' }],
       select: { id: true, type: true, startTime: true },
     })
@@ -64,7 +64,7 @@ export async function getIntervalSourceSnapshot(
   const isSleepOnly = config.filterCondition?.type?.length === 1 && config.filterCondition.type[0] === 'SLEEP'
   if (isSleepOnly) {
     const ongoing = await db.healthRecord.findFirst({
-      where: { babyId: rule.babyId, createdBy: rule.userId, type: 'SLEEP', sleepEndTime: null },
+      where: { babyId: rule.babyId, type: 'SLEEP', sleepEndTime: null },
       orderBy: [{ sleepStartTime: 'desc' }, { id: 'desc' }],
       select: { id: true, type: true, sleepStartTime: true, recordedAt: true },
     })
@@ -78,7 +78,7 @@ export async function getIntervalSourceSnapshot(
     }
 
     const completed = await db.healthRecord.findFirst({
-      where: { babyId: rule.babyId, createdBy: rule.userId, type: 'SLEEP', sleepEndTime: { not: null } },
+      where: { babyId: rule.babyId, type: 'SLEEP', sleepEndTime: { not: null } },
       orderBy: [{ sleepEndTime: 'desc' }, { id: 'desc' }],
       select: { id: true, type: true, sleepEndTime: true },
     })
@@ -91,7 +91,7 @@ export async function getIntervalSourceSnapshot(
   }
 
   const record = await db.healthRecord.findFirst({
-    where: { babyId: rule.babyId, createdBy: rule.userId, ...(type ? { type } : {}) },
+    where: { babyId: rule.babyId, ...(type ? { type } : {}) },
     orderBy: [{ recordedAt: 'desc' }, { id: 'desc' }],
     select: { id: true, type: true, recordedAt: true },
   })
@@ -116,7 +116,6 @@ export async function rescheduleIntervalRulesForRecordChange(params: {
   const now = params.now ?? new Date()
   const rules = await db.reminderRule.findMany({
     where: {
-      userId: params.userId,
       babyId: params.babyId,
       enabled: true,
       triggerType: 'interval',
@@ -147,7 +146,7 @@ export async function rescheduleIntervalRulesForRecordChange(params: {
     }
 
     await db.reminderRule.updateMany({
-      where: { id: rule.id, userId: params.userId, babyId: params.babyId },
+      where: { id: rule.id, babyId: params.babyId },
       data: { nextCheckAt },
     })
   }

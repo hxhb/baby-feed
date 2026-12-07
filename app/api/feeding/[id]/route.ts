@@ -9,6 +9,7 @@ import { noStoreHeaders } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
 import { emitFeedingUpdated, emitFeedingDeleted } from '@/lib/webhook-service'
 import { rescheduleIntervalRulesForRecordChange } from '@/lib/reminder-rescheduler'
+import { requireBabyAccess } from '@/lib/baby-access'
 
 export async function PUT(
   request: NextRequest,
@@ -53,6 +54,11 @@ export async function PUT(
       return NextResponse.json({ error: babyIdCheck.error }, { status: 400, headers: noStoreHeaders })
     }
 
+    const access = await requireBabyAccess(session.user.id, babyId, 'EDITOR')
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status, headers: noStoreHeaders })
+    }
+
     const { data: body, error: parseError } = await safeParseBody(request)
     if (parseError || !body) {
       return NextResponse.json({ error: parseError || '请求体格式不正确' }, { status: 400, headers: noStoreHeaders })
@@ -74,7 +80,6 @@ export async function PUT(
       where: {
         id,
         babyId,
-        createdBy: session.user.id
       },
       include: { baby: true }
     })
@@ -155,12 +160,12 @@ export async function PUT(
 
     const record = await prisma.$transaction(async tx => {
       const claimed = await tx.feedingRecord.updateMany({
-        where: { id, babyId, createdBy: session.user.id, updatedAt: existingRecord.updatedAt },
+        where: { id, babyId, updatedAt: existingRecord.updatedAt },
         data: normalizedData,
       })
       if (claimed.count !== 1) throw new Error('RECORD_UPDATE_CONFLICT')
       const updated = await tx.feedingRecord.findFirst({
-        where: { id, babyId, createdBy: session.user.id },
+        where: { id, babyId },
         include: { baby: true },
       })
       if (!updated) throw new Error('RECORD_UPDATE_CONFLICT')
@@ -237,12 +242,13 @@ export async function DELETE(
       return NextResponse.json({ error: babyIdCheck.error }, { status: 400, headers: noStoreHeaders })
     }
 
+    const access = await requireBabyAccess(session.user.id, babyId, 'EDITOR')
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status, headers: noStoreHeaders })
+    }
+
     const existingRecord = await prisma.feedingRecord.findFirst({
-      where: {
-        id,
-        babyId,
-        createdBy: session.user.id
-      }
+      where: { id, babyId }
     })
 
     if (!existingRecord) {
@@ -251,7 +257,7 @@ export async function DELETE(
 
     await prisma.$transaction(async tx => {
       const deleted = await tx.feedingRecord.deleteMany({
-        where: { id, babyId, createdBy: session.user.id, updatedAt: existingRecord.updatedAt },
+        where: { id, babyId, updatedAt: existingRecord.updatedAt },
       })
       if (deleted.count !== 1) throw new Error('RECORD_UPDATE_CONFLICT')
       await rescheduleIntervalRulesForRecordChange({

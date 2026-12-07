@@ -10,18 +10,45 @@ import { validateInviteCode, consumeInviteCode } from '@/lib/invite'
 import { Prisma } from '@/app/generated/prisma/client'
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const BABY_ROLES = ['OWNER', 'EDITOR', 'VIEWER']
 
 export async function POST(request: NextRequest) {
   try {
     const url = new URL(request.url)
-    const inviteCode = url.searchParams.get('code')
+    const inviteCode = url.searchParams.get('code')?.trim().toLowerCase() ?? null
 
     const allowRegistration = await getAllowRegistration()
     const inviteRequired = !allowRegistration
-    if (inviteRequired) {
-      if (!inviteCode || !(await validateInviteCode(inviteCode))) {
-        return NextResponse.json({ error: '管理员已关闭注册功能' }, { status: 403 })
+    // A closed registration still accepts an admin invite or a baby share code,
+    // so family members can create their own account from an invite link.
+    let adminInvite = false
+    let babyInvite: {
+      id: string
+      babyId: string
+      role: string
+      createdBy: string
+      maxUses: number
+      usedCount: number
+    } | null = null
+
+    if (inviteCode) {
+      if (await validateInviteCode(inviteCode)) {
+        adminInvite = true
+      } else {
+        const candidate = await prisma.babyInvite.findUnique({ where: { code: inviteCode } })
+        const now = new Date()
+        const usable = candidate
+          && !candidate.revokedAt
+          && (!candidate.expiresAt || candidate.expiresAt > now)
+          && (candidate.maxUses === 0 || candidate.usedCount < candidate.maxUses)
+        if (usable && candidate) {
+          babyInvite = candidate
+        } else if (inviteRequired) {
+          return NextResponse.json({ error: '管理员已关闭注册功能' }, { status: 403 })
+        }
       }
+    } else if (inviteRequired) {
+      return NextResponse.json({ error: '管理员已关闭注册功能' }, { status: 403 })
     }
 
     const registerRateLimit = enforceRateLimit({
@@ -82,11 +109,37 @@ export async function POST(request: NextRequest) {
         data: {
           email: email.toLowerCase().trim(),
           password: hashedPassword,
-          name: name.trim()
+          name: name.trim(),
+          activeBabyId: babyInvite?.babyId ?? null,
         }
       })
 
-      if (inviteCode) {
+      if (babyInvite) {
+        const now = new Date()
+        const claimed = await tx.babyInvite.updateMany({
+          where: {
+            id: babyInvite.id,
+            revokedAt: null,
+            OR: [
+              { expiresAt: null },
+              { expiresAt: { gt: now } },
+            ],
+            AND: [
+              { OR: [{ maxUses: 0 }, { usedCount: { lt: babyInvite.maxUses } }] },
+            ],
+          },
+          data: { usedCount: { increment: 1 } },
+        })
+        if (claimed.count !== 1) throw new Error('INVITE_CONFLICT')
+        await tx.babyMember.create({
+          data: {
+            babyId: babyInvite.babyId,
+            userId: created.id,
+            role: BABY_ROLES.includes(babyInvite.role) ? babyInvite.role : 'EDITOR',
+            invitedBy: babyInvite.createdBy,
+          },
+        })
+      } else if (adminInvite && inviteCode) {
         const consumed = await consumeInviteCode(inviteCode, created.id, tx)
         if (inviteRequired && !consumed) throw new Error('INVITE_CONFLICT')
       }

@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { getPreloadedBabies, type PreloadedBaby } from '@/lib/server-babies'
 import { getServerSession } from '@/lib/server-auth'
+import { getBabyAccess } from '@/lib/baby-access'
 import { getBeijingToday } from '@/lib/time'
 import { getBeijingDateStr, getBeijingDayRange, buildSleepAwareOrClause, splitDurationByBeijingDay } from '@/lib/api-helpers'
 import type { PrimaryToothCode } from '@/lib/tooth-eruptions'
@@ -70,11 +71,13 @@ export interface PreloadedTimelinePageData {
 }
 
 export async function getTimelineValidDates(userId: string, babyId: string): Promise<string[]> {
+  const access = await getBabyAccess(userId, babyId)
+  if (!access) return []
+
   const [feedingDates, healthDates] = await Promise.all([
     prisma.feedingRecord.findMany({
       where: {
         babyId,
-        createdBy: userId,
       },
       select: {
         startTime: true,
@@ -84,7 +87,6 @@ export async function getTimelineValidDates(userId: string, babyId: string): Pro
     prisma.healthRecord.findMany({
       where: {
         babyId,
-        createdBy: userId,
       },
       select: {
         recordedAt: true,
@@ -121,7 +123,6 @@ async function getPreloadedTimelineRecords(userId: string, babyId: string, dateS
     prisma.feedingRecord.findMany({
       where: {
         babyId,
-        createdBy: userId,
         startTime: { gte: start, lte: end },
       },
       orderBy: { startTime: 'desc' },
@@ -146,7 +147,6 @@ async function getPreloadedTimelineRecords(userId: string, babyId: string, dateS
     prisma.healthRecord.findMany({
       where: {
         babyId,
-        createdBy: userId,
         OR: buildSleepAwareOrClause(start, end),
       },
       orderBy: { recordedAt: 'desc' },

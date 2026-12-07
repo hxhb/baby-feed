@@ -111,7 +111,6 @@ export async function getPreloadedDashboardData(): Promise<PreloadedDashboardDat
     prisma.feedingRecord.findMany({
       where: {
         babyId: initialSelectedBabyId,
-        createdBy: session.user.id,
         startTime: { gte: start, lte: end },
       },
       orderBy: { startTime: 'desc' },
@@ -132,7 +131,6 @@ export async function getPreloadedDashboardData(): Promise<PreloadedDashboardDat
     prisma.healthRecord.findMany({
       where: {
         babyId: initialSelectedBabyId,
-        createdBy: session.user.id,
         OR: buildSleepAwareOrClause(start, end),
       },
       orderBy: { recordedAt: 'desc' },
@@ -165,7 +163,6 @@ export async function getPreloadedDashboardData(): Promise<PreloadedDashboardDat
     prisma.memo.findMany({
       where: {
         babyId: initialSelectedBabyId,
-        createdBy: session.user.id,
         completed: false,
         scheduledAt: {
           gte: threeDaysAgo,

@@ -9,15 +9,19 @@ datasource db {
 
 model User {
   id                  String              @id @default(cuid())
-  email               String              @unique
+  email               String?             @unique
   name                String
-  password            String
+  password            String?
   role                String              @default("USER")
   passwordVersion     Int                 @default(0)
   activeBabyId        String?
   createdAt           DateTime            @default(now())
   updatedAt           DateTime            @updatedAt
   babies              Baby[]
+  babyMemberships     BabyMember[]
+  babyInvites         BabyInvite[]        @relation("BabyInviteCreator")
+  authIdentities      AuthIdentity[]
+  refreshTokens       RefreshToken[]
   feedingRecords      FeedingRecord[]
   healthRecords       HealthRecord[]
   apiKeys             ApiKey[]
@@ -51,6 +55,41 @@ model ApiKey {
   @@index([userId])
 }
 
+/// Third-party login identities (e.g. WeChat Mini Program openid) bound to a
+/// single User. A User may hold several identities and still sign in with
+/// email + password on the web.
+model AuthIdentity {
+  id        String   @id @default(cuid())
+  userId    String
+  provider  String // "wechat-miniprogram"
+  appId     String
+  openId    String
+  unionId   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, appId, openId])
+  @@index([userId])
+  @@index([unionId])
+}
+
+/// Opaque, hashed refresh tokens for non-cookie clients (Mini Program).
+model RefreshToken {
+  id         String    @id @default(cuid())
+  userId     String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
 model Baby {
   id               String            @id @default(cuid())
   name             String
@@ -60,6 +99,8 @@ model Baby {
   updatedAt        DateTime          @updatedAt
   createdBy        String
   user             User              @relation(fields: [createdBy], references: [id], onDelete: Cascade)
+  members          BabyMember[]
+  invites          BabyInvite[]
   feedingRecords   FeedingRecord[]
   healthRecords    HealthRecord[]
   toothEruptions   ToothEruption[]
@@ -67,8 +108,44 @@ model Baby {
   reminderRules    ReminderRule[]
   rssSubscriptions RssSubscription[]
 
-  @@unique([id, createdBy])
   @@index([createdBy])
+}
+
+/// Family sharing: which users can access a baby, and with what role.
+model BabyMember {
+  id            String   @id @default(cuid())
+  babyId        String
+  userId        String
+  role          String   @default("EDITOR") // OWNER | EDITOR | VIEWER
+  relationLabel String? // 爸爸 / 妈妈 / 外婆 ...
+  invitedBy     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  baby Baby @relation(fields: [babyId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([babyId, userId])
+  @@index([userId])
+}
+
+/// Shareable invite codes (web link/code or WeChat share card).
+model BabyInvite {
+  id        String    @id @default(cuid())
+  babyId    String
+  code      String    @unique
+  role      String    @default("EDITOR")
+  expiresAt DateTime?
+  maxUses   Int       @default(0) // 0 = unlimited
+  usedCount Int       @default(0)
+  revokedAt DateTime?
+  createdBy String
+  createdAt DateTime  @default(now())
+
+  baby    Baby @relation(fields: [babyId], references: [id], onDelete: Cascade)
+  creator User @relation("BabyInviteCreator", fields: [createdBy], references: [id], onDelete: Cascade)
+
+  @@index([babyId])
 }
 
 model RssSubscription {
@@ -84,7 +161,7 @@ model RssSubscription {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  baby         Baby     @relation(fields: [babyId, userId], references: [id, createdBy], onDelete: Cascade)
+  baby         Baby     @relation(fields: [babyId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
   @@index([babyId])
@@ -106,12 +183,12 @@ model FeedingRecord {
   notes               String?
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
-  createdBy           String
-  baby                Baby      @relation(fields: [babyId, createdBy], references: [id, createdBy], onDelete: Cascade)
-  user                User      @relation(fields: [createdBy], references: [id], onDelete: Cascade)
+  createdBy           String?
+  baby                Baby      @relation(fields: [babyId], references: [id], onDelete: Cascade)
+  user                User?     @relation(fields: [createdBy], references: [id], onDelete: SetNull)
 
-  @@index([createdBy, babyId, startTime])
   @@index([babyId, startTime])
+  @@index([createdBy, startTime])
 }
 
 model HealthRecord {
@@ -139,14 +216,15 @@ model HealthRecord {
   notes               String?
   createdAt           DateTime        @default(now())
   updatedAt           DateTime        @updatedAt
-  createdBy           String
-  baby                Baby            @relation(fields: [babyId, createdBy], references: [id, createdBy], onDelete: Cascade)
-  user                User            @relation(fields: [createdBy], references: [id], onDelete: Cascade)
+  createdBy           String?
+  baby                Baby            @relation(fields: [babyId], references: [id], onDelete: Cascade)
+  user                User?           @relation(fields: [createdBy], references: [id], onDelete: SetNull)
   toothEruptions      ToothEruption[]
 
   @@unique([id, babyId])
-  @@index([createdBy, babyId, recordedAt])
+  @@index([babyId, recordedAt])
   @@index([babyId, type, recordedAt])
+  @@index([createdBy, recordedAt])
 }
 
 model ToothEruption {
@@ -172,11 +250,11 @@ model Memo {
   completedAt DateTime? // 标记完成的时间
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
-  createdBy   String
-  baby        Baby      @relation(fields: [babyId, createdBy], references: [id, createdBy], onDelete: Cascade)
-  user        User      @relation(fields: [createdBy], references: [id], onDelete: Cascade)
+  createdBy   String?
+  baby        Baby      @relation(fields: [babyId], references: [id], onDelete: Cascade)
+  user        User?     @relation(fields: [createdBy], references: [id], onDelete: SetNull)
 
-  @@index([createdBy, babyId, scheduledAt])
+  @@index([babyId, scheduledAt])
   @@index([babyId, completed, scheduledAt])
 }
 
@@ -275,11 +353,10 @@ model ReminderRule {
 
   notifyTitle String
   notifyBody  String?
+
   sourceKey   String?
-
-  startsAt  DateTime?
-  expiresAt DateTime?
-
+  startsAt    DateTime?
+  expiresAt   DateTime?
   lastFiredAt DateTime?
   nextCheckAt DateTime?
 
@@ -287,7 +364,7 @@ model ReminderRule {
   updatedAt DateTime @updatedAt
 
   user       User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  baby       Baby                @relation(fields: [babyId, userId], references: [id, createdBy], onDelete: Cascade)
+  baby       Baby                @relation(fields: [babyId], references: [id], onDelete: Cascade)
   executions ReminderExecution[]
 
   @@unique([id, userId])
@@ -321,3 +398,4 @@ model ReminderExecution {
   @@index([userId, evaluatedAt])
   @@index([status, createdAt])
 }
+

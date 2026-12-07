@@ -1,21 +1,21 @@
 import { withAuth } from 'next-auth/middleware'
-import { NextResponse, NextRequest } from 'next/server'
+import type { NextRequestWithAuth } from 'next-auth/middleware'
+import { NextResponse, NextRequest, NextFetchEvent } from 'next/server'
 
 const useSecureCookies = process.env.NEXTAUTH_URL?.startsWith('https://') ?? false
 const cookiePrefix = useSecureCookies ? '__Secure-' : ''
 
 /**
- * 检查请求是否携带了 API Key（Bearer bfk_xxx 格式）
- * API Key 的实际验证在 lib/auth.ts 的 auth() 函数中进行
- * 这里只做格式检查，让 API Key 请求绕过 NextAuth 的 cookie 检查
+ * 检查请求是否携带了 Authorization: Bearer 凭证（API Key 或小程序 Access Token）
+ * 实际验证在 lib/auth.ts 的 auth() 函数中进行
+ * 这里只做格式检查，让这类请求绕过 NextAuth 的 cookie 检查
  */
-function hasApiKeyHeader(req: NextRequest): boolean {
+function hasBearerHeader(req: NextRequest): boolean {
   const authHeader = req.headers.get('authorization')
-  if (!authHeader) return false
-  return /^Bearer\s+bfk_[a-f0-9]{64}$/i.test(authHeader)
+  return !!authHeader && /^Bearer\s+\S+$/i.test(authHeader)
 }
 
-export default withAuth(
+const authMiddleware = withAuth(
   function middleware(req) {
     return NextResponse.next()
   },
@@ -64,7 +64,7 @@ export default withAuth(
 
         // 携带 API Key 的 API 请求：让其通过 middleware，
         // 实际的 API Key 验证在各路由的 auth() 函数中进行
-        if (pathname.startsWith('/api/') && hasApiKeyHeader(req)) {
+        if (pathname.startsWith('/api/') && hasBearerHeader(req)) {
           return true
         }
 
@@ -88,6 +88,27 @@ export default withAuth(
     },
   }
 )
+
+/**
+ * withAuth 对未通过认证的请求一律重定向到 /login。页面浏览这样是对的，但
+ * 小程序和脚本只想要一个可解析的错误码，拿到 307 和一段 HTML 反而会误判。
+ * 业务路由本身都会再校验一次身份，这里只改写重定向的结果。
+ */
+export default async function middleware(req: NextRequest, event: NextFetchEvent) {
+  const response = (await authMiddleware(req as NextRequestWithAuth, event)) ?? NextResponse.next()
+
+  if (req.nextUrl.pathname.startsWith('/api/')) {
+    const location = response.headers.get('location')
+    if (location) {
+      const target = new URL(location, req.nextUrl.origin)
+      if (target.pathname === '/login') {
+        return NextResponse.json({ error: '未授权' }, { status: 401 })
+      }
+    }
+  }
+
+  return response
+}
 
 export const config = {
   matcher: [

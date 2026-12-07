@@ -45,12 +45,8 @@ export async function PUT(request: NextRequest) {
 
     const { currentPassword, newPassword } = body
 
-    if (!currentPassword || !newPassword) {
-      return NextResponse.json({ error: '请输入当前密码和新密码' }, { status: 400, headers: noStoreHeaders })
-    }
-
-    if (typeof currentPassword !== 'string' || typeof newPassword !== 'string') {
-      return NextResponse.json({ error: '密码格式不正确' }, { status: 400, headers: noStoreHeaders })
+    if (!newPassword || typeof newPassword !== 'string') {
+      return NextResponse.json({ error: '请输入新密码' }, { status: 400, headers: noStoreHeaders })
     }
 
     // 验证新密码强度
@@ -59,25 +55,48 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: passwordError }, { status: 400, headers: noStoreHeaders })
     }
 
-    // 不允许新旧密码相同
-    if (currentPassword === newPassword) {
-      return NextResponse.json({ error: '新密码不能与当前密码相同' }, { status: 400, headers: noStoreHeaders })
-    }
-
     // Get current user (only fetch needed fields)
     const user = await prisma.user.findUnique({
       where: { id: session.user.id },
-      select: { id: true, password: true }
+      select: { id: true, password: true, email: true }
     })
 
     if (!user) {
       return NextResponse.json({ error: '用户不存在' }, { status: 404, headers: noStoreHeaders })
     }
 
-    // 验证当前密码
-    const isCurrentPasswordValid = await bcrypt.compare(currentPassword, user.password)
-    if (!isCurrentPasswordValid) {
-      return NextResponse.json({ error: '当前密码不正确' }, { status: 400, headers: noStoreHeaders })
+    if (user.password) {
+      if (!currentPassword || typeof currentPassword !== 'string') {
+        return NextResponse.json({ error: '请输入当前密码' }, { status: 400, headers: noStoreHeaders })
+      }
+
+      // 不允许新旧密码相同
+      if (currentPassword === newPassword) {
+        return NextResponse.json({ error: '新密码不能与当前密码相同' }, { status: 400, headers: noStoreHeaders })
+      }
+
+      // 验证当前密码
+      const isCurrentPasswordValid = await bcrypt.compare(currentPassword, user.password)
+      if (!isCurrentPasswordValid) {
+        return NextResponse.json({ error: '当前密码不正确' }, { status: 400, headers: noStoreHeaders })
+      }
+    } else if (body.confirm !== true) {
+      // 纯微信账号首次设置密码，需要显式确认
+      return NextResponse.json({ error: '请确认设置密码' }, { status: 400, headers: noStoreHeaders })
+    }
+
+    // 纯微信账号可以在这里补全邮箱，让网页端也能登录
+    let nextEmail: string | undefined
+    if (!user.email && typeof body.email === 'string' && body.email.trim()) {
+      const candidate = body.email.toLowerCase().trim()
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate)) {
+        return NextResponse.json({ error: '邮箱格式不正确' }, { status: 400, headers: noStoreHeaders })
+      }
+      const emailOwner = await prisma.user.findUnique({ where: { email: candidate }, select: { id: true } })
+      if (emailOwner && emailOwner.id !== session.user.id) {
+        return NextResponse.json({ error: '该邮箱已被使用' }, { status: 400, headers: noStoreHeaders })
+      }
+      nextEmail = candidate
     }
 
     // 哈希新密码并更新，同时递增 passwordVersion 使所有现有 JWT 失效
@@ -88,11 +107,16 @@ export async function PUT(request: NextRequest) {
         data: {
           password: hashedPassword,
           passwordVersion: { increment: 1 },
+          ...(nextEmail ? { email: nextEmail } : {}),
         }
       })
       if (updated.count !== 1) throw new Error('PASSWORD_UPDATE_CONFLICT')
-      // 吊销所有 API Key（密码泄露场景下，API Key 也应失效）
+      // 吊销所有 API Key 和小程序 Refresh Token（密码泄露场景下，长期凭证也应失效）
       await tx.apiKey.deleteMany({ where: { userId: session.user.id } })
+      await tx.refreshToken.updateMany({
+        where: { userId: session.user.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      })
     })
 
     // 清除用户验证缓存，使 passwordVersion 检查立即生效

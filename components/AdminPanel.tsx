@@ -29,7 +29,7 @@ import { useCopyToast } from '@/components/CopyToast'
 
 interface UserInfo {
   id: string
-  email: string
+  email: string | null
   name: string
   role: string
   createdAt: string
@@ -216,7 +216,7 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
     setMenuOpen(null)
     if (type === 'editInfo') {
       setEditName(user.name)
-      setEditEmail(user.email)
+      setEditEmail(user.email ?? '')
       setEditInfoError('')
       setEditInfoSuccess(false)
       setEditInfoLoading(false)
@@ -501,7 +501,7 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
                         <span className="text-xs text-foreground-subtle">(我)</span>
                       )}
                     </div>
-                    <p className="text-sm text-foreground-muted mt-0.5 truncate">{user.email}</p>
+                    <p className="text-sm text-foreground-muted mt-0.5 truncate">{user.email || '未绑定邮箱（微信账号）'}</p>
                     <div className="flex items-center space-x-3 mt-1.5 text-xs text-foreground-subtle">
                       <span>
                         注册于 {format(new Date(user.createdAt), 'yyyy-MM-dd', { locale: zhCN })}
@@ -795,7 +795,7 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
                   <AlertTriangle size={20} className="text-red-500 mt-0.5 flex-shrink-0" />
                   <div className="text-sm text-red-700">
                     <p className="font-medium mb-1">最终确认</p>
-                    <p>确定要永久删除用户 <span className="font-semibold">{selectedUser.name}</span>（{selectedUser.email}）吗？</p>
+                    <p>确定要永久删除用户 <span className="font-semibold">{selectedUser.name}</span>（{selectedUser.email || '未绑定邮箱'}）吗？</p>
                     <p className="mt-2 font-medium">此操作无法撤销，所有数据将被永久删除。</p>
                   </div>
                 </div>

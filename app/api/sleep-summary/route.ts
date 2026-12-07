@@ -6,6 +6,7 @@ import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
 import { noStoreHeaders, getBeijingDayRange, getBeijingDateStr, splitDurationByBeijingDay } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
+import { requireBabyAccess } from '@/lib/baby-access'
 
 export async function GET(request: NextRequest) {
   try {
@@ -46,15 +47,10 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: dateCheck.error }, { status: 400, headers: noStoreHeaders })
     }
 
-    // Verify baby ownership
-    const baby = await prisma.baby.findFirst({
-      where: { id: babyId, createdBy: session.user.id },
-      select: { id: true },
-    })
-    if (!baby) {
-      return NextResponse.json({ error: '婴儿不存在' }, { status: 404, headers: noStoreHeaders })
+    const access = await requireBabyAccess(session.user.id, babyId)
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status, headers: noStoreHeaders })
     }
-
     const { start, end } = getBeijingDayRange(date)
 
     // Query all SLEEP records that touch this day:
@@ -63,7 +59,6 @@ export async function GET(request: NextRequest) {
     const records = await prisma.healthRecord.findMany({
       where: {
         babyId,
-        createdBy: session.user.id,
         type: 'SLEEP',
         OR: [
           { recordedAt: { gte: start, lte: end } },

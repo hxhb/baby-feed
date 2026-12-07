@@ -7,6 +7,7 @@ import { validateString, validateId, safeParseBody, validateSameOrigin } from '@
 import { validateActiveSchedule, validateTriggerConfig } from '@/lib/reminder-validation'
 import { noStoreHeaders } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
+import { getAccessibleBabyIds, requireBabyAccess } from '@/lib/baby-access'
 
 // Maximum reminder rules per user
 const MAX_RULES_PER_USER = 50
@@ -49,13 +50,19 @@ export async function GET(request: NextRequest) {
     const babyId = searchParams.get('babyId') || undefined
     const enabledParam = searchParams.get('enabled')
 
-    const where: Record<string, unknown> = { userId: session.user.id }
+    const where: Record<string, unknown> = {}
     if (babyId) {
       const idCheck = validateId(babyId, 'babyId')
       if (!idCheck.valid) {
         return NextResponse.json({ error: idCheck.error }, { status: 400, headers: noStoreHeaders })
       }
+      const access = await requireBabyAccess(session.user.id, babyId)
+      if (!access.ok) {
+        return NextResponse.json({ error: access.error }, { status: access.status, headers: noStoreHeaders })
+      }
       where.babyId = babyId
+    } else {
+      where.babyId = { in: await getAccessibleBabyIds(session.user.id) }
     }
     if (enabledParam !== null) {
       if (enabledParam !== 'true' && enabledParam !== 'false') {
@@ -238,13 +245,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'startsAt 必须早于 expiresAt' }, { status: 400, headers: noStoreHeaders })
     }
 
-    // Verify baby belongs to current user (and exists)
-    const baby = await prisma.baby.findFirst({
-      where: { id: babyId as string, createdBy: session.user.id },
-      select: { id: true },
-    })
-    if (!baby) {
-      return NextResponse.json({ error: '宝宝不存在或无权访问' }, { status: 404, headers: noStoreHeaders })
+    const access = await requireBabyAccess(session.user.id, babyId as string, 'EDITOR')
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status, headers: noStoreHeaders })
     }
 
     // Enforce per-user limit using a transaction

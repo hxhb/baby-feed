@@ -5,6 +5,7 @@ import { generateRssToken } from '@/lib/rss-token'
 import { authorizeRssManagement, rssJson, rssMetadataSelect } from '@/lib/rss-management'
 import { safeParseBody, validateId } from '@/lib/validation'
 import { logError } from '@/lib/logger'
+import { requireBabyAccess } from '@/lib/baby-access'
 
 export async function GET(request: NextRequest) {
   try {
@@ -33,9 +34,12 @@ export async function POST(request: NextRequest) {
     if (!babyIdCheck.valid) return rssJson({ error: babyIdCheck.error }, 400)
     const babyId = data.babyId as string
     const { token, tokenHash } = generateRssToken()
+    const babyAccess = await requireBabyAccess(access.userId!, babyId)
+    if (!babyAccess.ok) {
+      return rssJson({ error: babyAccess.error }, babyAccess.status)
+    }
+
     const subscription = await prisma.$transaction(async tx => {
-      const baby = await tx.baby.findFirst({ where: { id: babyId, createdBy: access.userId } })
-      if (!baby) throw new Error('BABY_NOT_FOUND')
       const count = await tx.rssSubscription.count({ where: { userId: access.userId } })
       if (count >= 20) throw new Error('RSS_LIMIT')
       return tx.rssSubscription.create({

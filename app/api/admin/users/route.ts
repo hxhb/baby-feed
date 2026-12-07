@@ -104,15 +104,40 @@ export async function DELETE(request: NextRequest) {
 
     // Get counts before deletion
     const counts = {
-      babies: await prisma.baby.count({ where: { createdBy: userId } }),
+      babies: await prisma.baby.count({ where: { members: { some: { userId } } } }),
       feedingRecords: await prisma.feedingRecord.count({ where: { createdBy: userId } }),
       healthRecords: await prisma.healthRecord.count({ where: { createdBy: userId } }),
     }
 
     await prisma.$transaction(async (tx) => {
-      await tx.feedingRecord.deleteMany({ where: { createdBy: userId } })
-      await tx.healthRecord.deleteMany({ where: { createdBy: userId } })
-      await tx.baby.deleteMany({ where: { createdBy: userId } })
+      const memberships = await tx.babyMember.findMany({
+        where: { userId },
+        select: { babyId: true, role: true },
+      })
+      const ownedBabyIds = new Set(memberships.filter(m => m.role === 'OWNER').map(m => m.babyId))
+      for (const baby of await tx.baby.findMany({ where: { createdBy: userId }, select: { id: true } })) {
+        ownedBabyIds.add(baby.id)
+      }
+
+      for (const babyId of ownedBabyIds) {
+        const others = await tx.babyMember.findMany({
+          where: { babyId, userId: { not: userId } },
+          select: { userId: true, role: true },
+        })
+        if (others.length === 0) {
+          await tx.baby.deleteMany({ where: { id: babyId } })
+          continue
+        }
+        const nextOwner = others.find(member => member.role === 'OWNER') ?? others[0]
+        await tx.baby.updateMany({ where: { id: babyId }, data: { createdBy: nextOwner.userId } })
+        if (!others.some(member => member.role === 'OWNER')) {
+          await tx.babyMember.updateMany({
+            where: { babyId, userId: nextOwner.userId },
+            data: { role: 'OWNER' },
+          })
+        }
+      }
+
       await tx.apiKey.deleteMany({ where: { userId } })
       await tx.webhookEndpoint.deleteMany({ where: { userId } })
       await tx.user.delete({ where: { id: userId } })
@@ -234,6 +259,10 @@ export async function PUT(request: NextRequest) {
           },
         })
         await tx.apiKey.deleteMany({ where: { userId } })
+        await tx.refreshToken.updateMany({
+          where: { userId, revokedAt: null },
+          data: { revokedAt: new Date() },
+        })
       })
 
       invalidateUserCache(userId)

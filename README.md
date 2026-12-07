@@ -128,6 +128,17 @@ Baby Feed 面向日常家庭记录，不是不可篡改的医疗审计系统。�
 
 设置页集中管理账号、活动宝宝、快捷记录、API Key、Webhook 和提醒。一个账号可管理多个宝宝，切换活动宝宝后，首页、时间轴和统计会同步切换。
 
+### 家庭共享（多人共管一个宝宝）
+
+设置页的「家庭共享」支持把同一个宝宝共享给多位家庭成员，例如爸爸、妈妈、外婆各自注册账号，共同记录同一份数据。
+
+- 权限分三级：**所有者** 可管理成员与邀请码、删除宝宝；**可记录** 可新增/修改记录；**只读** 只能查看。
+- 所有者生成 12 位邀请码（默认 7 天有效），对方在设置页输入即可加入；后续小程序可直接用微信卡片分享。
+- 即使站点关闭了注册，家人也可以用家庭邀请码打开注册页创建账号，注册成功后自动加入该宝宝。
+- 记录里的「创建人」只表示谁录入，权限以成员关系为准；共享宝宝下的记录、统计、时间轴对所有成员一致可见。
+- 提醒规则跟随宝宝共享（爸爸记录喂奶后，妈妈的间隔提醒会同步重算）；Webhook 仍按个人配置，但宝宝记录事件会扇出给订阅了该事件的成员。
+- 注销账号只会退出共享宝宝，历史记录保留；若仍是某共享宝宝的唯一所有者，需要先转让所有权或删除宝宝。删除宝宝仅限所有者。
+
 ## Webhook 与提醒通知
 
 ### 智能提醒
@@ -145,6 +156,8 @@ Baby Feed 面向日常家庭记录，不是不可篡改的医疗审计系统。�
 
 Baby Feed 通过 `reminder.fired` Webhook 把提醒送往外部接收端，实际通知可以由接收端转发到微信、Telegram、Discord、家庭自动化平台或 Agent。使用提醒时，部署者需要在唯一持有生产数据库的实例上启用 `REMINDER_ENABLED=true`。
 
+停机或重启后，`nextCheckAt` 落后超过 `REMINDER_CATCHUP_WINDOW_MINUTES`（默认 60 分钟）的规则会从现在重新计时，不会把几天前的提醒一次性补发；设为 `0` 可恢复逐条补发。
+
 ### 实时 Webhook
 
 ![Baby Feed Webhook 管理，支持选择事件并查看投递状态](docs/images/webhooks.png)
@@ -159,6 +172,17 @@ Webhook 可按需订阅以下事件：
 每个接收地址都有独立密钥。请求使用 HMAC-SHA256 签名，失败投递会按规则重试，管理页面可以查看投递状态。接收端仍需先验证签名，再处理消息中的内容。
 
 配置方法与消息格式见 [Webhook 文档](docs/WEBHOOKS.md) 和 [Webhook 部署指南](docs/WEBHOOK_SETUP.md)。
+
+### 通知历史与数据保留
+
+Webhook 事件、投递记录和提醒执行日志只是“通知是否发出”的历史，不属于业务原始数据。它们默认只保留最近 **7 天**，避免长期运行后无限增长：
+
+- 通过 `EPHEMERAL_RETENTION_DAYS` 调整保留天数，设为 `0` 表示永久保留。
+- 只清理已结束的事件（`DELIVERED` / `FAILED` / `CANCELLED`）和已结束的提醒执行记录；仍在等待或重试中的记录不会被删除。
+- 宝宝、喂养/健康记录、备忘、提醒规则、API Key、Webhook 端点、RSS 订阅等业务数据永不受影响。
+- 服务启动约一分钟后执行首次清理，之后每 6 小时一次；外部 Webhook cron 也会每小时最多触发一次。
+
+需要长期留存通知审计时，请把接收端的日志作为归档，而不是依赖数据库中的临时投递记录。
 
 ### 私密宝宝日报 RSS
 
@@ -244,6 +268,31 @@ BABY_FEED_API_KEY=bfk_your_api_key_here
 
 不要把 API Key 放进聊天内容、截图或仓库。建议为每个 Agent 单独创建 Key，便于停用和查看使用情况。
 
+## 微信小程序接入
+
+后端已内置小程序登录与账号绑定接口，默认关闭，配置环境变量后启用：
+
+```bash
+WECHAT_MINI_APP_ID=wx1234567890abcdef
+WECHAT_MINI_APP_SECRET=your-app-secret
+# 可选：对共享文本调用微信内容安全接口
+WECHAT_CONTENT_SECURITY=true
+```
+
+登录流程（小程序端调用 `wx.login()` 拿到 `code`）：
+
+| 接口 | 作用 |
+| :--- | :--- |
+| `POST /api/auth/wechat/login` | 用 `code` 换 openid。已绑定返回 Access/Refresh Token；未绑定返回 `bindTicket` |
+| `POST /api/auth/wechat/register` | 用 `bindTicket` 创建纯微信账号 |
+| `POST /api/auth/wechat/bind-existing` | 用 `bindTicket` + 邮箱密码，把微信绑定到已有网页账号，双端共享同一份数据 |
+| `POST /api/auth/wechat/refresh` | 用 Refresh Token 轮换新的 Token 对 |
+| `POST /api/auth/wechat/logout` | 吊销 Refresh Token |
+
+Access Token 为 15 分钟有效的 HMAC 令牌，通过 `Authorization: Bearer <token>` 访问业务接口；Refresh Token 为 30 天、数据库只存 SHA-256 哈希。纯微信账号可以在网页端「修改密码」处首次设置密码并补全邮箱，之后也能用邮箱登录。
+
+上架微信小程序还需要：国内已备案域名与 HTTPS、小程序 ICP 备案、微信认证（个人主体 30 元/年）、类目选择「工具 → 备忘录 / 健康管理」，并提供免登录体验入口与隐私保护指引。健康、用药、疫苗相关页面应标注「仅用于日常记录，不构成医疗建议」。
+
 ## 快速开始
 
 已安装 Docker 和 Docker Compose 后：
@@ -269,6 +318,13 @@ docker compose up -d --build
 默认打开 `http://localhost:3000`，首次使用时注册账号并添加宝宝。持久化数据库位于宿主机的 `./data` 目录，请定期备份。
 
 若需要手机从局域网或公网访问，请同时配置正确的 `NEXTAUTH_URL`、HTTPS 和反向代理。当前日期统计与提醒按北京时间处理。
+
+### 部署注意
+
+- **备份要带上 WAL**：数据库运行在 WAL 模式，只复制 `baby-feed.db` 会丢掉 `-wal` 里尚未落盘的写入。用 `sqlite3 data/baby-feed.db ".backup '/path/backup.db'"`，或停容器后复制整个 `data` 目录。
+- **反向代理要传真实 IP**：`TRUST_PROXY=true` 时只采信代理写入的 `X-Real-IP`，或 `X-Forwarded-For` 的最后一跳。缺少这个头时所有请求落进同一个限流桶，一个人触发限流会导致其他人也登录失败。
+- **API 未登录返回 401**：页面请求仍然跳转 `/login`，`/api/*` 返回 JSON，小程序和脚本可以直接按状态码处理。
+- **内存上限按峰值给**：稳态 RSS 约 85–115 MB，冷启动峰值约 230 MB，所以 compose 的内存上限设为 384 MB。把上限压到接近稳态值会在启动瞬间被 OOM kill；批量部署按稳态估算密度即可，上限只是保险丝。
 
 ## 文档
 

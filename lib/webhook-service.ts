@@ -191,6 +191,12 @@ function buildSummary(eventType: WebhookEventType, data: any): string {
 
 // ─── Core emit function ──────────────────────────────────────────────────────
 
+const BABY_SCOPED_EVENT_PREFIXES = ['feeding.', 'health.', 'memo.', 'reminder.'] as const
+
+function isBabyScopedEvent(eventType: WebhookEventType): boolean {
+  return BABY_SCOPED_EVENT_PREFIXES.some(prefix => eventType.startsWith(prefix))
+}
+
 /**
  * Emit a webhook event
  *
@@ -202,8 +208,40 @@ export async function emitWebhookEvent(
   userId: string,
   eventType: WebhookEventType,
   payload: Omit<AnyWebhookPayload, 'id' | 'timestamp' | 'userId' | 'type'> & { recordId?: string; recordType?: string },
-  options?: { eventId?: string },
+  options?: { eventId?: string; skipFanout?: boolean },
 ): Promise<{ eventId: string; queuedDeliveries: number }> {
+  // Baby-scoped records are visible to every family member, so each member
+  // receives the event for their own endpoint subscriptions.
+  if (!options?.skipFanout && isBabyScopedEvent(eventType)) {
+    const babyId = (payload.data as { babyId?: string } | undefined)?.babyId
+    if (babyId) {
+      const members = await prisma.babyMember.findMany({
+        where: { babyId },
+        select: { userId: true },
+      })
+      const recipients = [...new Set([userId, ...members.map(member => member.userId)])]
+      if (recipients.length > 1) {
+        const results = await Promise.all(recipients.map(recipient =>
+          emitWebhookEvent(recipient, eventType, payload, {
+            eventId: options?.eventId
+              ? (recipient === userId
+                ? options.eventId
+                : crypto.createHash('sha256').update(`${options.eventId}:${recipient}`).digest('hex').slice(0, 24))
+              : undefined,
+            skipFanout: true,
+          }).catch(error => {
+            logError(`Failed to emit ${eventType} webhook for user ${recipient}`, error)
+            return { eventId: '', queuedDeliveries: 0 }
+          }),
+        ))
+        return {
+          eventId: results[0]?.eventId ?? '',
+          queuedDeliveries: results.reduce((total, result) => total + result.queuedDeliveries, 0),
+        }
+      }
+    }
+  }
+
   const eventId = options?.eventId ?? crypto.randomBytes(8).toString('hex')
 
   const fullPayload = JSON.stringify({
@@ -246,7 +284,9 @@ export async function emitWebhookEvent(
         recordType: payload.recordType ?? null,
         status: endpointIds.length === 0 ? 'DELIVERED' : 'PENDING',
         deliveries: {
-          create: endpointIds.map(endpointId => ({ endpointId, userId })),
+          // eventId/userId come from the parent event's composite relation;
+          // passing userId here is rejected as an unknown argument.
+          create: endpointIds.map(endpointId => ({ endpointId })),
         },
       },
       include: { deliveries: { select: { id: true } } },

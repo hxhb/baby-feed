@@ -103,6 +103,28 @@ export interface ToothEruptionEventLike {
   toothEruptions: readonly { toothCode: string }[]
 }
 
+/**
+ * Group eruption rows by their health record.
+ *
+ * Querying eruption rows per baby and joining in memory avoids Prisma's
+ * per-parent relation query, which exceeds the SQLite driver's bind-parameter
+ * limit once a baby has roughly a thousand health records.
+ */
+export function groupToothEruptionsByRecord(
+  rows: readonly { healthRecordId: string; toothCode: string }[],
+): Map<string, { toothCode: string }[]> {
+  const grouped = new Map<string, { toothCode: string }[]>()
+  for (const row of rows) {
+    const existing = grouped.get(row.healthRecordId)
+    if (existing) {
+      existing.push({ toothCode: row.toothCode })
+    } else {
+      grouped.set(row.healthRecordId, [{ toothCode: row.toothCode }])
+    }
+  }
+  return grouped
+}
+
 export interface OrderedToothEruptionEvent<T extends ToothEruptionEventLike> {
   event: T
   orderStart: number

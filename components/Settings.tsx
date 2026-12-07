@@ -33,6 +33,7 @@ import {
 } from 'lucide-react'
 import AdaptiveDialog from '@/components/AdaptiveDialog'
 import AccountDangerZone from '@/components/AccountDangerZone'
+import BabySharing from '@/components/BabySharing'
 import SystemVersion from '@/components/SystemVersion'
 import { clearPrivateClientState } from '@/lib/client-cache'
 
@@ -42,6 +43,9 @@ interface BabyInfo {
   birthDate: string
   gender: string
   createdAt: string
+  role?: string
+  relationLabel?: string | null
+  memberCount?: number
 }
 
 interface Props {
@@ -653,6 +657,8 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
           </div>
         )}
       </div>
+
+      <BabySharing babies={babies} onChanged={fetchBabies} />
 
       <AccountDangerZone />
 

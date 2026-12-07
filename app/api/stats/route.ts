@@ -6,6 +6,7 @@ import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
 import { noStoreHeaders, getBeijingDateStr, getBeijingDayRange, getBeijingTodayStr, getBeijingDaysAgoStr, splitDurationByBeijingDay, buildSleepAwareOrClause } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
+import { requireBabyAccess } from '@/lib/baby-access'
 
 export async function GET(request: NextRequest) {
   try {
@@ -89,11 +90,13 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: idCheck.error }, { status: 400, headers: noStoreHeaders })
     }
 
-    const baby = await prisma.baby.findFirst({
-      where: {
-        id: babyId,
-        createdBy: session.user.id
-      },
+    const access = await requireBabyAccess(session.user.id, babyId)
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status, headers: noStoreHeaders })
+    }
+
+    const baby = await prisma.baby.findUnique({
+      where: { id: babyId },
       select: {
         id: true,
         name: true,
@@ -116,7 +119,6 @@ export async function GET(request: NextRequest) {
       prisma.feedingRecord.findMany({
         where: {
           babyId,
-          createdBy: session.user.id,
           startTime: {
             gte: rangeStart,
             lte: rangeEnd
@@ -127,7 +129,6 @@ export async function GET(request: NextRequest) {
       prisma.healthRecord.findMany({
         where: {
           babyId,
-          createdBy: session.user.id,
           OR: buildSleepAwareOrClause(rangeStart, rangeEnd),
         },
         orderBy: { recordedAt: 'asc' }
@@ -260,7 +261,6 @@ export async function GET(request: NextRequest) {
       prisma.healthRecord.findMany({
         where: {
           babyId,
-          createdBy: session.user.id,
           type: 'WEIGHT',
           weight: { not: null }
         },
@@ -270,7 +270,6 @@ export async function GET(request: NextRequest) {
       prisma.healthRecord.findMany({
         where: {
           babyId,
-          createdBy: session.user.id,
           type: 'HEIGHT',
           height: { not: null }
         },
@@ -280,7 +279,6 @@ export async function GET(request: NextRequest) {
       prisma.healthRecord.findMany({
         where: {
           babyId,
-          createdBy: session.user.id,
           type: 'VACCINE',
           vaccineName: { not: null }
         },
@@ -298,7 +296,6 @@ export async function GET(request: NextRequest) {
       prisma.healthRecord.findMany({
         where: {
           babyId,
-          createdBy: session.user.id,
           type: 'TOOTH_ERUPTION',
         },
         orderBy: [{ recordedAt: 'asc' }, { createdAt: 'asc' }],
@@ -313,7 +310,6 @@ export async function GET(request: NextRequest) {
       prisma.healthRecord.findMany({
         where: {
           babyId,
-          createdBy: session.user.id,
           type: 'MEDICATION',
           medicationName: { not: null },
           recordedAt: {
@@ -333,7 +329,6 @@ export async function GET(request: NextRequest) {
       prisma.memo.findMany({
         where: {
           babyId,
-          createdBy: session.user.id,
         },
         orderBy: { scheduledAt: 'desc' },
         select: {

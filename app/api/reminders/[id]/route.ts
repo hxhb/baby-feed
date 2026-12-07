@@ -7,6 +7,7 @@ import { validateId, safeParseBody, validateSameOrigin, validateString } from '@
 import { validateActiveSchedule, validateTriggerConfig } from '@/lib/reminder-validation'
 import { noStoreHeaders } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
+import { requireBabyAccess } from '@/lib/baby-access'
 
 const VALID_TRIGGER_TYPES = ['interval', 'cron', 'event_window'] as const
 
@@ -58,11 +59,13 @@ export async function PUT(
       return NextResponse.json({ error: parseError || '请求体格式不正确' }, { status: 400, headers: noStoreHeaders })
     }
 
-    // Verify ownership
     const existing = await prisma.reminderRule.findFirst({
-      where: { id, userId: session.user.id },
+      where: { id },
     })
-    if (!existing) {
+    const existingAccess = existing
+      ? await requireBabyAccess(session.user.id, existing.babyId, 'EDITOR')
+      : null
+    if (!existing || !existingAccess || !existingAccess.ok) {
       return NextResponse.json({ error: '提醒规则不存在' }, { status: 404, headers: noStoreHeaders })
     }
 
@@ -93,12 +96,9 @@ export async function PUT(
         return NextResponse.json({ error: babyIdCheck.error }, { status: 400, headers: noStoreHeaders })
       }
 
-      const baby = await prisma.baby.findFirst({
-        where: { id: babyId, createdBy: session.user.id },
-        select: { id: true },
-      })
-      if (!baby) {
-        return NextResponse.json({ error: '宝宝不存在' }, { status: 404, headers: noStoreHeaders })
+      const babyAccess = await requireBabyAccess(session.user.id, babyId, 'EDITOR')
+      if (!babyAccess.ok) {
+        return NextResponse.json({ error: babyAccess.error }, { status: babyAccess.status, headers: noStoreHeaders })
       }
 
       updateData.babyId = babyId
@@ -252,12 +252,12 @@ export async function PUT(
     }
 
     const claimed = await prisma.reminderRule.updateMany({
-      where: { id, userId: session.user.id, updatedAt: existing.updatedAt },
+      where: { id, updatedAt: existing.updatedAt },
       data: updateData,
     })
     if (claimed.count !== 1) throw new Error('REMINDER_UPDATE_CONFLICT')
     const updated = await prisma.reminderRule.findFirst({
-      where: { id, userId: session.user.id },
+      where: { id },
       include: {
         baby: { select: { name: true } },
       },
@@ -324,16 +324,18 @@ export async function DELETE(
       return NextResponse.json({ error: idCheck.error }, { status: 400, headers: noStoreHeaders })
     }
 
-    // Verify ownership
     const existing = await prisma.reminderRule.findFirst({
-      where: { id, userId: session.user.id },
+      where: { id },
     })
-    if (!existing) {
+    const existingAccess = existing
+      ? await requireBabyAccess(session.user.id, existing.babyId, 'EDITOR')
+      : null
+    if (!existing || !existingAccess || !existingAccess.ok) {
       return NextResponse.json({ error: '提醒规则不存在' }, { status: 404, headers: noStoreHeaders })
     }
 
     const deleted = await prisma.reminderRule.deleteMany({
-      where: { id, userId: session.user.id, updatedAt: existing.updatedAt },
+      where: { id, updatedAt: existing.updatedAt },
     })
     if (deleted.count !== 1) throw new Error('REMINDER_UPDATE_CONFLICT')
 

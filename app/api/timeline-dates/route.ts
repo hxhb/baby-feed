@@ -4,6 +4,7 @@ import { validateId } from '@/lib/validation'
 import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
 import { getTimelineValidDates } from '@/lib/server-timeline'
+import { requireBabyAccess } from '@/lib/baby-access'
 import { noStoreHeaders } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
 
@@ -38,6 +39,11 @@ export async function GET(request: NextRequest) {
     const idCheck = validateId(babyId, 'babyId')
     if (!idCheck.valid) {
       return NextResponse.json({ error: idCheck.error }, { status: 400, headers: noStoreHeaders })
+    }
+
+    const access = await requireBabyAccess(session.user.id, babyId)
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status, headers: noStoreHeaders })
     }
 
     const validDates = await getTimelineValidDates(session.user.id, babyId)

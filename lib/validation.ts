@@ -475,14 +475,16 @@ export function validateMemoInput(body: Record<string, unknown>): ValidationResu
   return { valid: true }
 }
 
-function isApiKeyRequest(request: Request): boolean {
+// Bearer 凭证（API Key 或小程序 Access Token）不会被浏览器自动携带，
+// 因此不存在 CSRF 风险，无需同源校验；凭证本身在各路由中验证。
+function isBearerRequest(request: Request): boolean {
   const authHeader = request.headers.get('authorization')
-  return !!authHeader && /^Bearer\s+bfk_[a-f0-9]{64}$/i.test(authHeader)
+  return !!authHeader && /^Bearer\s+\S+$/i.test(authHeader)
 }
 
 // Read server-side deployment settings at runtime. Copying the database does not change these.
 export function validateSameOrigin(request: Request): ValidationResult {
-  if (isApiKeyRequest(request)) return { valid: true }
+  if (isBearerRequest(request)) return { valid: true }
   return validateRequestOrigin(request, {
     nextAuthUrl: process.env.NEXTAUTH_URL,
     corsAllowedOrigin: process.env.CORS_ALLOWED_ORIGIN,

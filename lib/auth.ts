@@ -8,6 +8,7 @@ import { authByApiKey } from './api-key'
 import { logError } from '@/lib/logger'
 import { enforceRateLimit } from './rate-limit'
 import { getRateLimit } from './rate-limit-config'
+import { verifyAccessToken } from './miniprogram-token'
 
 interface SessionUser {
   id: string
@@ -74,7 +75,7 @@ export const authOptions: AuthOptions = {
           where: { email: normalizedEmail }
         })
 
-        if (!user) {
+        if (!user || !user.password) {
           return null
         }
 
@@ -89,7 +90,7 @@ export const authOptions: AuthOptions = {
 
         return {
           id: user.id,
-          email: user.email,
+          email: user.email ?? '',
           name: user.name,
           role: user.role,
           passwordVersion: user.passwordVersion,
@@ -165,6 +166,39 @@ interface UserCacheEntry {
   role: string
 }
 
+/**
+ * Mini Program clients cannot hold NextAuth cookies, so they send a short-lived
+ * HMAC-signed access token instead. Validation reuses the same user checks as
+ * the cookie path (existence + passwordVersion invalidation).
+ */
+async function authByMiniProgramToken(request: NextRequest): Promise<Session | null> {
+  const authHeader = request.headers.get('authorization')
+  if (!authHeader) return null
+
+  const match = authHeader.match(/^Bearer\s+([A-Za-z0-9_.-]+)$/)
+  if (!match || match[1].startsWith('bfk_')) return null
+
+  const payload = verifyAccessToken(match[1])
+  if (!payload) return null
+
+  const user = await prisma.user.findUnique({
+    where: { id: payload.sub },
+    select: { id: true, email: true, name: true, role: true, passwordVersion: true },
+  })
+  if (!user) return null
+  if (payload.pv < user.passwordVersion) return null
+
+  return {
+    user: {
+      id: user.id,
+      email: user.email ?? '',
+      name: user.name,
+      role: user.role,
+    },
+    expires: new Date(payload.exp * 1000).toISOString(),
+  }
+}
+
 async function validateUser(userId: string): Promise<UserCacheEntry | null> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -225,7 +259,11 @@ export async function auth(request: NextRequest): Promise<Session | null> {
       }
     }
 
-    // 2. Cookie 无效时，尝试 API Key 认证（从 Authorization: Bearer bfk_xxx 头）
+    // 2. 小程序 Bearer Access Token
+    const miniProgramSession = await authByMiniProgramToken(request)
+    if (miniProgramSession) return miniProgramSession
+
+    // 3. Cookie 无效时，尝试 API Key 认证（从 Authorization: Bearer bfk_xxx 头）
     return await authByApiKey(request)
   } catch (error) {
     logError('Auth error', error)

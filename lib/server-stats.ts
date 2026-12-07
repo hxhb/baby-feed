@@ -124,7 +124,10 @@ async function getPreloadedStatsForBaby(userId: string, babyId: string, days = 7
   const baby = await prisma.baby.findFirst({
     where: {
       id: babyId,
-      createdBy: userId,
+      OR: [
+        { members: { some: { userId } } },
+        { createdBy: userId },
+      ],
     },
     select: {
       id: true,
@@ -147,7 +150,6 @@ async function getPreloadedStatsForBaby(userId: string, babyId: string, days = 7
     prisma.feedingRecord.findMany({
       where: {
         babyId,
-        createdBy: userId,
         startTime: {
           gte: rangeStart,
           lte: rangeEnd,
@@ -158,7 +160,6 @@ async function getPreloadedStatsForBaby(userId: string, babyId: string, days = 7
     prisma.healthRecord.findMany({
       where: {
         babyId,
-        createdBy: userId,
         // Include records where recordedAt is in range
         // OR sleep records whose sleepStartTime is in range (cross-midnight sleep)
         OR: buildSleepAwareOrClause(rangeStart, rangeEnd),
@@ -168,7 +169,6 @@ async function getPreloadedStatsForBaby(userId: string, babyId: string, days = 7
     prisma.healthRecord.findMany({
       where: {
         babyId,
-        createdBy: userId,
         type: 'WEIGHT',
         weight: { not: null },
       },
@@ -178,7 +178,6 @@ async function getPreloadedStatsForBaby(userId: string, babyId: string, days = 7
     prisma.healthRecord.findMany({
       where: {
         babyId,
-        createdBy: userId,
         type: 'HEIGHT',
         height: { not: null },
       },
@@ -188,7 +187,6 @@ async function getPreloadedStatsForBaby(userId: string, babyId: string, days = 7
     prisma.healthRecord.findMany({
       where: {
         babyId,
-        createdBy: userId,
         type: 'VACCINE',
         vaccineName: { not: null },
       },
@@ -206,7 +204,6 @@ async function getPreloadedStatsForBaby(userId: string, babyId: string, days = 7
     prisma.healthRecord.findMany({
       where: {
         babyId,
-        createdBy: userId,
         type: 'TOOTH_ERUPTION',
       },
       orderBy: [{ recordedAt: 'asc' }, { createdAt: 'asc' }],
@@ -221,7 +218,6 @@ async function getPreloadedStatsForBaby(userId: string, babyId: string, days = 7
     prisma.healthRecord.findMany({
       where: {
         babyId,
-        createdBy: userId,
         type: 'MEDICATION',
         medicationName: { not: null },
         recordedAt: {
@@ -241,7 +237,6 @@ async function getPreloadedStatsForBaby(userId: string, babyId: string, days = 7
     prisma.memo.findMany({
       where: {
         babyId,
-        createdBy: userId,
       },
       orderBy: { scheduledAt: 'asc' },
       select: {

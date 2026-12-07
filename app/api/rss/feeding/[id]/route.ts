@@ -9,6 +9,7 @@ import { logError } from '@/lib/logger'
 import { getRateLimit } from '@/lib/rate-limit-config'
 import { renderFeedingRssPage } from '@/lib/feeding-rss-page'
 import { rssResponseFormat } from '@/lib/rss-format'
+import { groupToothEruptionsByRecord } from '@/lib/tooth-eruptions'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -36,18 +37,25 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       where: { id, tokenHash: hashRssToken(token), active: true },
       include: { baby: { select: { id: true, name: true, createdBy: true } } },
     })
-    if (!subscription || subscription.baby.createdBy !== subscription.userId) {
+    if (!subscription) {
+      return new NextResponse('订阅不可用或密钥无效', { status: 401, headers })
+    }
+    const membership = await prisma.babyMember.findUnique({
+      where: { babyId_userId: { babyId: subscription.babyId, userId: subscription.userId } },
+      select: { id: true },
+    })
+    if (!membership && subscription.baby.createdBy !== subscription.userId) {
       return new NextResponse('订阅不可用或密钥无效', { status: 401, headers })
     }
     const now = new Date()
     const { rangeStart, rangeEnd } = rssDateRange(subscription, now)
-    const [records, healthRecords] = await Promise.all([prisma.feedingRecord.findMany({
-      where: { babyId: subscription.babyId, createdBy: subscription.userId, startTime: { gte: rangeStart, lt: rangeEnd } },
+    const [records, healthRecords, toothRows] = await Promise.all([prisma.feedingRecord.findMany({
+      where: { babyId: subscription.babyId, startTime: { gte: rangeStart, lt: rangeEnd } },
       select: { type: true, startTime: true, leftBreastDuration: true, rightBreastDuration: true, breastMilkAmount: true, formulaAmount: true, solidFoodName: true, solidFoodAmount: true, adGiven: true, notes: true },
       orderBy: [{ startTime: 'asc' }, { id: 'asc' }],
     }), prisma.healthRecord.findMany({
       where: {
-        babyId: subscription.babyId, createdBy: subscription.userId,
+        babyId: subscription.babyId,
         OR: [
           { recordedAt: { gte: rangeStart, lt: rangeEnd } },
           { type: 'SLEEP', sleepStartTime: { lt: rangeEnd }, OR: [{ sleepEndTime: { gt: rangeStart } }, { sleepEndTime: null }] },
@@ -56,15 +64,24 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         ],
       },
       select: {
+        id: true,
         type: true, recordedAt: true, weight: true, height: true, temperature: true,
         diaperType: true, diaperStatus: true, sleepStartTime: true, sleepEndTime: true, sleepQuality: true,
         adGiven: true, vitaminDGiven: true, medicationName: true, medicationDose: true,
         vaccineName: true, vaccineManufacturer: true, vaccineDoseNumber: true, vaccineTotalDoses: true,
-        customName: true, toothEruptions: { select: { toothCode: true } }, notes: true,
+        customName: true, notes: true,
       },
       orderBy: [{ recordedAt: 'asc' }, { id: 'asc' }],
+    }), prisma.toothEruption.findMany({
+      where: { babyId: subscription.babyId },
+      select: { healthRecordId: true, toothCode: true },
     })])
-    const options = { subscription, baby: subscription.baby, records, healthRecords, siteUrl: process.env.NEXTAUTH_URL || request.nextUrl.origin, now }
+    const toothByRecord = groupToothEruptionsByRecord(toothRows)
+    const healthRecordsWithTeeth = healthRecords.map(record => ({
+      ...record,
+      toothEruptions: toothByRecord.get(record.id) ?? [],
+    }))
+    const options = { subscription, baby: subscription.baby, records, healthRecords: healthRecordsWithTeeth, siteUrl: process.env.NEXTAUTH_URL || request.nextUrl.origin, now }
     const format = rssResponseFormat(request.nextUrl.searchParams.get('format'), request.headers.get('accept'))
     const body = format === 'html' ? renderFeedingRssPage(options) : renderFeedingRss(options)
     return new NextResponse(body, { headers: { ...headers, 'Content-Type': format === 'html' ? 'text/html; charset=utf-8' : 'application/rss+xml; charset=utf-8' } })

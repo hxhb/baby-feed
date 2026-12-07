@@ -3,6 +3,7 @@ import { processWebhookDeliveries, getQueueStats } from '@/lib/webhook-runner'
 import { logError } from '@/lib/logger'
 import crypto from 'crypto'
 import { buildIpActionKey, enforceRateLimit } from '@/lib/rate-limit'
+import { maybePruneEphemeralData } from '@/lib/retention'
 
 /**
  * Cron endpoint for processing durable webhook deliveries.
@@ -69,10 +70,17 @@ export async function GET(request: NextRequest) {
     // Get current queue stats
     const queueStats = await getQueueStats()
 
+    // Hourly at most: bound webhook/reminder history without scanning on every tick.
+    const retention = await maybePruneEphemeralData().catch(error => {
+      logError('Ephemeral data retention failed', error)
+      return null
+    })
+
     return NextResponse.json({
       success: true,
       deliveries: deliveryStats,
       queue: queueStats,
+      retention,
     })
   } catch (error) {
     logError('Webhook runner cron failed', error)

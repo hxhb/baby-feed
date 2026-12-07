@@ -7,6 +7,8 @@ import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
 import { noStoreHeaders } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
+import { requireBabyAccess } from '@/lib/baby-access'
+import { checkTextContent } from '@/lib/wechat-security'
 import { emitMemoCreated } from '@/lib/webhook-service'
 
 export async function GET(request: NextRequest) {
@@ -79,18 +81,12 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    const baby = await prisma.baby.findFirst({
-      where: { id: babyId, createdBy: session.user.id },
-      select: { id: true },
-    })
-    if (!baby) {
-      return NextResponse.json({ error: '婴儿不存在' }, { status: 404, headers: noStoreHeaders })
+    const access = await requireBabyAccess(session.user.id, babyId)
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status, headers: noStoreHeaders })
     }
 
-    const whereClause: Record<string, unknown> = {
-      createdBy: session.user.id,
-      babyId,
-    }
+    const whereClause: Record<string, unknown> = { babyId }
 
     if (completed === 'true') {
       whereClause.completed = true
@@ -174,15 +170,21 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: validation.error }, { status: 400, headers: noStoreHeaders })
     }
 
-    const baby = await prisma.baby.findFirst({
-      where: {
-        id: babyId,
-        createdBy: session.user.id,
-      },
-    })
+    const access = await requireBabyAccess(session.user.id, babyId, 'EDITOR')
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status, headers: noStoreHeaders })
+    }
 
+    const baby = await prisma.baby.findUnique({ where: { id: babyId } })
     if (!baby) {
       return NextResponse.json({ error: '婴儿不存在' }, { status: 404, headers: noStoreHeaders })
+    }
+
+    const moderation = await checkTextContent(
+      [typeof title === 'string' ? title : '', typeof content === 'string' ? content : ''].join('\n'),
+    )
+    if (!moderation.ok) {
+      return NextResponse.json({ error: moderation.reason }, { status: 400, headers: noStoreHeaders })
     }
 
     const record = await prisma.memo.create({

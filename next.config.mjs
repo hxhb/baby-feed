@@ -15,13 +15,14 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
+  // 所有业务接口均为 no-store + 动态渲染，无需 Next.js 数据缓存（默认最多占 50MB）
+  cacheMaxMemorySize: 0,
   // 标记为外部包，确保 Next.js 从 node_modules 加载而非 bundle
-  // 这些包要么含原生二进制（libsql），要么是其传递依赖链的一部分
+  // 这些包要么含原生二进制（better-sqlite3），要么是其传递依赖链的一部分
   serverExternalPackages: [
     '@prisma/client',
-    '@prisma/adapter-libsql',
-    'libsql',
-    '@libsql/client',
+    '@prisma/adapter-better-sqlite3',
+    'better-sqlite3',
     'bcryptjs',
   ],
   // 从 standalone 输出中排除未使用的大包（减小镜像体积 ~45MB）
@@ -29,6 +30,9 @@ const nextConfig = {
     '*': [
       'node_modules/@img/**',
       'node_modules/sharp/**',
+      'node_modules/@libsql/**',
+      'node_modules/libsql/**',
+      'node_modules/recharts/**',
       'node_modules/typescript/**',
       'node_modules/caniuse-lite/**',
     ],

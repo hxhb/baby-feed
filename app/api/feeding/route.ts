@@ -9,6 +9,7 @@ import { noStoreHeaders, getBeijingDayRange } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
 import { emitFeedingCreated } from '@/lib/webhook-service'
 import { rescheduleIntervalRulesForRecordChange } from '@/lib/reminder-rescheduler'
+import { requireBabyAccess } from '@/lib/baby-access'
 
 export async function GET(request: NextRequest) {
   try {
@@ -50,18 +51,12 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    const baby = await prisma.baby.findFirst({
-      where: { id: babyId, createdBy: session.user.id },
-      select: { id: true },
-    })
-    if (!baby) {
-      return NextResponse.json({ error: '婴儿不存在' }, { status: 404, headers: noStoreHeaders })
+    const access = await requireBabyAccess(session.user.id, babyId)
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status, headers: noStoreHeaders })
     }
 
-    const whereClause: Record<string, unknown> = {
-      createdBy: session.user.id,
-      babyId,
-    }
+    const whereClause: Record<string, unknown> = { babyId }
 
     if (date) {
       const { start, end } = getBeijingDayRange(date)
@@ -159,15 +154,9 @@ export async function POST(request: NextRequest) {
     const typedEndTime = typeof endTime === 'string' ? endTime : undefined
     const typedNotes = typeof notes === 'string' ? notes : undefined
 
-    const baby = await prisma.baby.findFirst({
-      where: {
-        id: babyId,
-        createdBy: session.user.id
-      }
-    })
-
-    if (!baby) {
-      return NextResponse.json({ error: '婴儿不存在' }, { status: 404, headers: noStoreHeaders })
+    const access = await requireBabyAccess(session.user.id, babyId, 'EDITOR')
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status, headers: noStoreHeaders })
     }
 
     const record = await prisma.$transaction(async tx => {

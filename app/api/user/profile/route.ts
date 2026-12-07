@@ -112,7 +112,13 @@ export async function PUT(request: NextRequest) {
     const updatedUser = await prisma.$transaction(async tx => {
       if (typeof activeBabyId === 'string' && activeBabyId) {
         const baby = await tx.baby.findFirst({
-          where: { id: activeBabyId, createdBy: session.user.id },
+          where: {
+            id: activeBabyId,
+            OR: [
+              { members: { some: { userId: session.user.id } } },
+              { createdBy: session.user.id },
+            ],
+          },
           select: { id: true },
         })
         if (!baby) throw new Error('BABY_NOT_FOUND')

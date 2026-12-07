@@ -7,6 +7,8 @@ import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
 import { noStoreHeaders } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
+import { requireBabyAccess } from '@/lib/baby-access'
+import { checkTextContent } from '@/lib/wechat-security'
 import { emitMemoUpdated, emitMemoDeleted } from '@/lib/webhook-service'
 
 export async function PUT(
@@ -57,11 +59,15 @@ export async function PUT(
       return NextResponse.json({ error: parseError || '请求体格式不正确' }, { status: 400, headers: noStoreHeaders })
     }
 
+    const access = await requireBabyAccess(session.user.id, babyId, 'EDITOR')
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status, headers: noStoreHeaders })
+    }
+
     const existingMemo = await prisma.memo.findFirst({
       where: {
         id,
         babyId,
-        createdBy: session.user.id,
       },
     })
 
@@ -142,14 +148,21 @@ export async function PUT(
       }
     }
 
+    const moderation = await checkTextContent(
+      [typeof updateData.title === 'string' ? updateData.title : '', typeof updateData.content === 'string' ? updateData.content : ''].join('\n'),
+    )
+    if (!moderation.ok) {
+      return NextResponse.json({ error: moderation.reason }, { status: 400, headers: noStoreHeaders })
+    }
+
     const record = await prisma.$transaction(async tx => {
       const claimed = await tx.memo.updateMany({
-        where: { id, babyId, createdBy: session.user.id, updatedAt: existingMemo.updatedAt },
+        where: { id, babyId, updatedAt: existingMemo.updatedAt },
         data: updateData,
       })
       if (claimed.count !== 1) throw new Error('RECORD_UPDATE_CONFLICT')
       const updated = await tx.memo.findFirst({
-        where: { id, babyId, createdBy: session.user.id },
+        where: { id, babyId },
         include: { baby: true },
       })
       if (!updated) throw new Error('RECORD_UPDATE_CONFLICT')
@@ -220,7 +233,6 @@ export async function DELETE(
       where: {
         id,
         babyId,
-        createdBy: session.user.id,
       },
     })
 
@@ -228,8 +240,13 @@ export async function DELETE(
       return NextResponse.json({ error: '备忘不存在' }, { status: 404, headers: noStoreHeaders })
     }
 
+    const access = await requireBabyAccess(session.user.id, babyId, 'EDITOR')
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status, headers: noStoreHeaders })
+    }
+
     const deleted = await prisma.memo.deleteMany({
-      where: { id, babyId, createdBy: session.user.id, updatedAt: existingMemo.updatedAt },
+      where: { id, babyId, updatedAt: existingMemo.updatedAt },
     })
     if (deleted.count !== 1) throw new Error('RECORD_UPDATE_CONFLICT')
 

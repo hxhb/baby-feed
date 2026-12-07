@@ -70,17 +70,33 @@ export function enforceRateLimit(options: RateLimitOptions): RateLimitResult {
   }
 }
 
+let warnedMissingClientIp = false
+
+function warnMissingClientIp() {
+  if (warnedMissingClientIp) return
+  warnedMissingClientIp = true
+  console.warn(
+    '[RateLimit] No client IP header found — every caller shares one bucket. ' +
+    'Set TRUST_PROXY=true behind a proxy that writes X-Real-IP or appends X-Forwarded-For.',
+  )
+}
+
 export function getClientIp(request: NextRequest): string {
-  // 仅在明确信任反向代理时才读取 x-forwarded-for / x-real-ip
-  // 否则攻击者可伪造这些头来绕过速率限制
+  // 两个头都只在明确信任反向代理时读取；否则客户端可以随意伪造来绕过限流。
   if (process.env.TRUST_PROXY === 'true') {
-    return request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-      || request.headers.get('x-real-ip')
-      || 'unknown'
+    // 代理覆写的 x-real-ip 不经过客户端，优先使用
+    const realIp = request.headers.get('x-real-ip')?.trim()
+    if (realIp) return realIp
+
+    // X-Forwarded-For 由代理逐跳追加，最后一跳才是直连代理看到的地址；
+    // 最左侧由客户端提供，不能采信。
+    const hops = request.headers.get('x-forwarded-for')?.split(',') ?? []
+    const clientIp = hops[hops.length - 1]?.trim()
+    if (clientIp && clientIp !== 'unknown') return clientIp
   }
-  // 非信任代理模式：使用 x-real-ip（通常由 Next.js 运行时设置，无法被外部伪造）
-  // 如果都不可用则回退到固定值（单实例场景下所有用户共享限流池）
-  return request.headers.get('x-real-ip') || 'unknown'
+
+  warnMissingClientIp()
+  return 'unknown'
 }
 
 export function buildUserActionKey(action: string, userId: string, request: NextRequest): string {

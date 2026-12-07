@@ -17,6 +17,8 @@ const rateLimitConfig: Record<string, RateLimitRule> = {
   // ============ 认证 ============
   'auth-login':             { limit: 10,  windowMs: 5 * 60 * 1000 },   // 5 分钟 10 次
   'auth-register':          { limit: 5,   windowMs: 60 * 1000 },       // 1 分钟 5 次
+  'auth-refresh':           { limit: 30,  windowMs: 5 * 60 * 1000 },   // 5 分钟 30 次
+  'auth-logout':            { limit: 30,  windowMs: 5 * 60 * 1000 },   // 5 分钟 30 次
 
   // ============ 喂养记录 ============
   'feeding-list':           { limit: 180, windowMs: 60 * 1000 },
@@ -36,6 +38,13 @@ const rateLimitConfig: Record<string, RateLimitRule> = {
   'baby-detail-read':       { limit: 120, windowMs: 60 * 1000 },
   'baby-update':            { limit: 20,  windowMs: 10 * 60 * 1000 },
   'baby-delete':            { limit: 10,  windowMs: 15 * 60 * 1000 },
+
+  // ============ 家庭共享 ============
+  'baby-members-list':      { limit: 120, windowMs: 60 * 1000 },
+  'baby-members-update':    { limit: 30,  windowMs: 10 * 60 * 1000 },
+  'baby-invite-create':     { limit: 10,  windowMs: 10 * 60 * 1000 },
+  'baby-invite-revoke':     { limit: 20,  windowMs: 10 * 60 * 1000 },
+  'baby-invite-accept':     { limit: 10,  windowMs: 10 * 60 * 1000 },
 
   // ============ 备忘录 ============
   'memo-list':              { limit: 180, windowMs: 60 * 1000 },

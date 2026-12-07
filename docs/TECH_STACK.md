@@ -7,8 +7,8 @@
 | **前端框架** | Next.js 15（App Router，Standalone 模式） |
 | **开发语言** | TypeScript |
 | **样式方案** | Tailwind CSS |
-| **数据库** | SQLite（通过 libsql） |
-| **ORM** | Prisma + @prisma/adapter-libsql |
+| **数据库** | SQLite（嵌入式单文件，better-sqlite3 驱动） |
+| **ORM** | Prisma + @prisma/adapter-better-sqlite3 |
 | **认证系统** | NextAuth.js |
 | **密码加密** | bcryptjs |
 | **图表库** | Recharts |
@@ -21,6 +21,7 @@
 ```
 User（用户）
  ├── Baby（宝宝）     ← 一对多
+ │    ├── BabyMember（家庭成员与角色）  ← 一对多
  │    ├── FeedingRecord（喂养记录）  ← 一对多
  │    └── HealthRecord（健康记录）   ← 一对多
  ├── FeedingRecord（喂养记录）       ← 一对多（冗余关联，便于查询）

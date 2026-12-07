@@ -68,7 +68,7 @@ export async function fireReminder({ rule, context, now, eventId }: FireReminder
   try {
     // Get baby name for template
     const baby = await prisma.baby.findFirst({
-      where: { id: rule.babyId, createdBy: rule.userId },
+      where: { id: rule.babyId },
       select: { name: true },
     })
     const babyName = baby?.name ?? '宝宝'

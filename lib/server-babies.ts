@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { getServerSession } from '@/lib/server-auth'
+import { getBabiesForUser, type BabyRole } from '@/lib/baby-access'
 
 export interface PreloadedBaby {
   id: string
@@ -7,6 +8,9 @@ export interface PreloadedBaby {
   birthDate: string
   gender: string
   createdAt: string
+  role?: BabyRole
+  relationLabel?: string | null
+  memberCount?: number
 }
 
 export interface PreloadedBabiesResult {
@@ -25,17 +29,7 @@ export async function getPreloadedBabies(): Promise<PreloadedBabiesResult> {
       where: { id: session.user.id },
       select: { activeBabyId: true },
     }),
-    prisma.baby.findMany({
-      where: { createdBy: session.user.id },
-      orderBy: { createdAt: 'asc' },
-      select: {
-        id: true,
-        name: true,
-        birthDate: true,
-        gender: true,
-        createdAt: true,
-      },
-    }),
+    getBabiesForUser(session.user.id),
   ])
 
   const normalizedBabies = babies.map((baby) => ({
@@ -44,6 +38,9 @@ export async function getPreloadedBabies(): Promise<PreloadedBabiesResult> {
     birthDate: baby.birthDate.toISOString(),
     gender: baby.gender,
     createdAt: baby.createdAt.toISOString(),
+    role: baby.role,
+    relationLabel: baby.relationLabel,
+    memberCount: baby.memberCount,
   }))
   const activeBabyId = normalizedBabies.some(baby => baby.id === user?.activeBabyId)
     ? user?.activeBabyId ?? null
@@ -54,3 +51,4 @@ export async function getPreloadedBabies(): Promise<PreloadedBabiesResult> {
     activeBabyId,
   }
 }
+

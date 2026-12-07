@@ -6,6 +6,8 @@ import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
 import { noStoreHeaders } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
+import { requireBabyAccess } from '@/lib/baby-access'
+import { checkTextContent } from '@/lib/wechat-security'
 
 export async function GET(
   request: NextRequest,
@@ -37,12 +39,12 @@ export async function GET(
       return NextResponse.json({ error: idCheck.error }, { status: 400, headers: noStoreHeaders })
     }
 
-    const baby = await prisma.baby.findFirst({
-      where: {
-        id,
-        createdBy: session.user.id
-      }
-    })
+    const access = await requireBabyAccess(session.user.id, id)
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status, headers: noStoreHeaders })
+    }
+
+    const baby = await prisma.baby.findUnique({ where: { id } })
 
     if (!baby) {
       return NextResponse.json({ error: '婴儿不存在' }, { status: 404, headers: noStoreHeaders })
@@ -112,6 +114,10 @@ export async function PUT(
       if (typeof name !== 'string') {
         return NextResponse.json({ error: '姓名类型无效' }, { status: 400, headers: noStoreHeaders })
       }
+      const moderation = await checkTextContent(name)
+      if (!moderation.ok) {
+        return NextResponse.json({ error: moderation.reason }, { status: 400, headers: noStoreHeaders })
+      }
       updateData.name = name
     }
 
@@ -133,24 +139,24 @@ export async function PUT(
       updateData.gender = typedGender
     }
 
-    const existingBaby = await prisma.baby.findFirst({
-      where: {
-        id,
-        createdBy: session.user.id
-      }
-    })
+    const access = await requireBabyAccess(session.user.id, id, 'EDITOR')
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status, headers: noStoreHeaders })
+    }
+
+    const existingBaby = await prisma.baby.findUnique({ where: { id } })
 
     if (!existingBaby) {
       return NextResponse.json({ error: '婴儿不存在' }, { status: 404, headers: noStoreHeaders })
     }
 
     const updated = await prisma.baby.updateMany({
-      where: { id, createdBy: session.user.id, updatedAt: existingBaby.updatedAt },
+      where: { id, updatedAt: existingBaby.updatedAt },
       data: updateData,
     })
     if (updated.count !== 1) throw new Error('BABY_UPDATE_CONFLICT')
     const baby = await prisma.baby.findFirst({
-      where: { id, createdBy: session.user.id },
+      where: { id },
     })
     if (!baby) throw new Error('BABY_UPDATE_CONFLICT')
 
@@ -199,12 +205,12 @@ export async function DELETE(
       return NextResponse.json({ error: idCheck.error }, { status: 400, headers: noStoreHeaders })
     }
 
-    const existingBaby = await prisma.baby.findFirst({
-      where: {
-        id,
-        createdBy: session.user.id
-      }
-    })
+    const access = await requireBabyAccess(session.user.id, id, 'OWNER')
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status, headers: noStoreHeaders })
+    }
+
+    const existingBaby = await prisma.baby.findUnique({ where: { id } })
 
     if (!existingBaby) {
       return NextResponse.json({ error: '婴儿不存在' }, { status: 404, headers: noStoreHeaders })
@@ -212,11 +218,11 @@ export async function DELETE(
 
     await prisma.$transaction(async tx => {
       const deleted = await tx.baby.deleteMany({
-        where: { id, createdBy: session.user.id, updatedAt: existingBaby.updatedAt },
+        where: { id, updatedAt: existingBaby.updatedAt },
       })
       if (deleted.count !== 1) throw new Error('BABY_UPDATE_CONFLICT')
       await tx.user.updateMany({
-        where: { id: session.user.id, activeBabyId: id },
+        where: { activeBabyId: id },
         data: { activeBabyId: null },
       })
     })

@@ -54,21 +54,33 @@ test('durable reminder and webhook constraints arbitrate concurrent writers', as
     },
   ], 'write')
 
-  await assert.rejects(() => first.execute({
+  // Family sharing moved tenancy from record ownership to BabyMember rows, so
+  // any user may record against a baby; the app layer enforces membership and
+  // roles, while the database guarantees referential integrity and the
+  // uniqueness that role checks rely on.
+  await first.execute({
     sql: 'INSERT INTO "FeedingRecord" ("id", "babyId", "type", "startTime", "createdAt", "updatedAt", "createdBy") VALUES (?, ?, ?, ?, ?, ?, ?)',
-    args: ['feeding-cross-tenant', 'baby-2', 'FORMULA', now, now, now, 'user-1'],
-  }))
-  await assert.rejects(() => first.execute({
+    args: ['feeding-shared', 'baby-2', 'FORMULA', now, now, now, 'user-1'],
+  })
+  await first.execute({
     sql: 'INSERT INTO "HealthRecord" ("id", "babyId", "type", "recordedAt", "createdAt", "updatedAt", "createdBy") VALUES (?, ?, ?, ?, ?, ?, ?)',
-    args: ['health-cross-tenant', 'baby-2', 'WEIGHT', now, now, now, 'user-1'],
-  }))
+    args: ['health-shared', 'baby-2', 'WEIGHT', now, now, now, 'user-1'],
+  })
+  await first.execute({
+    sql: 'INSERT INTO "BabyMember" ("id", "babyId", "userId", "role", "createdAt", "updatedAt") VALUES (?, ?, ?, ?, ?, ?)',
+    args: ['member-owner', 'baby-1', 'user-1', 'OWNER', now, now],
+  })
   await assert.rejects(() => first.execute({
-    sql: 'INSERT INTO "Memo" ("id", "babyId", "title", "scheduledAt", "createdAt", "updatedAt", "createdBy") VALUES (?, ?, ?, ?, ?, ?, ?)',
-    args: ['memo-cross-tenant', 'baby-2', 'Private', now, now, now, 'user-1'],
+    sql: 'INSERT INTO "BabyMember" ("id", "babyId", "userId", "role", "createdAt", "updatedAt") VALUES (?, ?, ?, ?, ?, ?)',
+    args: ['member-duplicate', 'baby-1', 'user-1', 'EDITOR', now, now],
   }))
+  await first.execute({
+    sql: 'INSERT INTO "BabyInvite" ("id", "babyId", "code", "role", "createdBy", "createdAt") VALUES (?, ?, ?, ?, ?, ?)',
+    args: ['invite-share', 'baby-1', 'abcdef123456', 'EDITOR', 'user-1', now],
+  })
   await assert.rejects(() => first.execute({
-    sql: 'INSERT INTO "ReminderRule" ("id", "userId", "babyId", "name", "enabled", "triggerType", "triggerConfig", "advanceMinutes", "notifyTitle", "createdAt", "updatedAt") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    args: ['rule-cross-tenant', 'user-1', 'baby-2', 'Invalid', 1, 'interval', '{"sourceType":"feeding","intervalMinutes":180}', 0, 'Invalid', now, now],
+    sql: 'INSERT INTO "BabyInvite" ("id", "babyId", "code", "role", "createdBy", "createdAt") VALUES (?, ?, ?, ?, ?, ?)',
+    args: ['invite-duplicate', 'baby-2', 'abcdef123456', 'EDITOR', 'user-2', now],
   }))
   await assert.rejects(() => first.execute({
     sql: 'INSERT INTO "ReminderExecution" ("id", "ruleId", "userId", "fireKey", "status", "context", "evaluatedAt", "createdAt", "updatedAt") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',

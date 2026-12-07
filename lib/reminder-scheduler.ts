@@ -14,7 +14,12 @@ import { fireReminder } from './reminder-dispatcher'
 import { logError } from './logger'
 import { Prisma } from '@/app/generated/prisma/client'
 import { createHash, randomBytes } from 'crypto'
-import { buildReminderConfigFingerprint } from './reminder-core'
+import {
+  buildReminderConfigFingerprint,
+  getReminderCatchUpWindowMinutes,
+  isStaleReminderBacklog,
+  parseIntervalConfig,
+} from './reminder-core'
 import { CURRENT_VERSION } from './version'
 
 const schedulerInstanceId = process.env.INSTANCE_ID || randomBytes(6).toString('hex')
@@ -215,8 +220,16 @@ class ReminderScheduler {
 
       // console.log(`[Reminder] Tick — ${rules.length} rules loaded`)
 
+      // 停机后 nextCheckAt 可能停留在几天前；先按补发窗口过滤，避免把积压的
+      // 时段一次性补发成一串通知。
+      const catchUpWindowMinutes = getReminderCatchUpWindowMinutes()
+
       for (const rule of rules) {
         try {
+          if (isStaleReminderBacklog(rule.nextCheckAt, now, catchUpWindowMinutes)) {
+            await this.rebaseStaleRule(rule as ReminderRuleRow, now)
+            continue
+          }
           await this.evaluateRule(rule as ReminderRuleRow, now)
         } catch (err) {
           logError(`Scheduler: error evaluating rule ${rule.id}`, err)
@@ -384,6 +397,22 @@ class ReminderScheduler {
       data,
     })
     return updated.count === 1
+  }
+
+  /**
+   * 停机积压的规则不补发：interval 规则从现在重新计时，其他类型立即按当前时间
+   * 求值（cron 只认当前分钟，event_window 会自行判断窗口是否过期）。
+   */
+  private async rebaseStaleRule(rule: ReminderRuleRow, now: Date): Promise<void> {
+    const intervalMinutes = parseIntervalConfig(rule.triggerConfig)?.intervalMinutes
+    const nextCheckAt = rule.triggerType === 'interval' && intervalMinutes
+      ? new Date(now.getTime() + intervalMinutes * 60_000)
+      : now
+
+    console.log(
+      `[Reminder] Rule ${rule.id} skipped stale backlog (nextCheckAt was ${rule.nextCheckAt?.toISOString() ?? 'null'}), rescheduled to ${nextCheckAt.toISOString()}`,
+    )
+    await this.updateRuleIfCurrent(rule, { nextCheckAt })
   }
 
   private async claimReminderFire(

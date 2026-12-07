@@ -10,7 +10,8 @@ import { logError } from '@/lib/logger'
 import { emitHealthCreated } from '@/lib/webhook-service'
 import { rescheduleIntervalRulesForRecordChange } from '@/lib/reminder-rescheduler'
 import { syncAutoVaccineReminders } from '@/lib/reminder-auto-vaccine'
-import { formatToothNames, type PrimaryToothCode } from '@/lib/tooth-eruptions'
+import { formatToothNames, groupToothEruptionsByRecord, type PrimaryToothCode } from '@/lib/tooth-eruptions'
+import { requireBabyAccess } from '@/lib/baby-access'
 
 export async function GET(request: NextRequest) {
   try {
@@ -60,18 +61,12 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    const baby = await prisma.baby.findFirst({
-      where: { id: babyId, createdBy: session.user.id },
-      select: { id: true },
-    })
-    if (!baby) {
-      return NextResponse.json({ error: '婴儿不存在' }, { status: 404, headers: noStoreHeaders })
+    const access = await requireBabyAccess(session.user.id, babyId)
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status, headers: noStoreHeaders })
     }
 
-    const whereClause: Record<string, unknown> = {
-      createdBy: session.user.id,
-      babyId,
-    }
+    const whereClause: Record<string, unknown> = { babyId }
 
     if (type) {
       whereClause.type = type
@@ -85,13 +80,25 @@ export async function GET(request: NextRequest) {
       whereClause.OR = buildSleepAwareOrClause(start, end)
     }
 
-    const records = await prisma.healthRecord.findMany({
-      where: whereClause,
-      include: { baby: true, toothEruptions: true },
-      orderBy: { recordedAt: 'desc' }
-    })
+    const [records, toothRows] = await Promise.all([
+      prisma.healthRecord.findMany({
+        where: whereClause,
+        include: { baby: true },
+        orderBy: { recordedAt: 'desc' }
+      }),
+      prisma.toothEruption.findMany({
+        where: { babyId },
+        select: { healthRecordId: true, toothCode: true },
+      }),
+    ])
 
-    return NextResponse.json(records, { headers: noStoreHeaders })
+    const toothByRecord = groupToothEruptionsByRecord(toothRows)
+    const recordsWithTeeth = records.map(record => ({
+      ...record,
+      toothEruptions: toothByRecord.get(record.id) ?? [],
+    }))
+
+    return NextResponse.json(recordsWithTeeth, { headers: noStoreHeaders })
   } catch (error) {
     logError('获取健康记录失败', error)
     return NextResponse.json({ error: '获取失败' }, { status: 500, headers: noStoreHeaders })
@@ -204,13 +211,15 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const baby = await prisma.baby.findFirst({
-      where: {
-        id: babyId,
-        createdBy: session.user.id
-      }
-    })
+    const access = await requireBabyAccess(session.user.id, babyId, 'EDITOR')
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status, headers: noStoreHeaders })
+    }
 
+    const baby = await prisma.baby.findUnique({
+      where: { id: babyId },
+      select: { birthDate: true },
+    })
     if (!baby) {
       return NextResponse.json({ error: '婴儿不存在' }, { status: 404, headers: noStoreHeaders })
     }
@@ -271,7 +280,7 @@ export async function POST(request: NextRequest) {
 
       const completed = typedType === 'TOOTH_ERUPTION'
         ? await tx.healthRecord.findFirst({
-            where: { id: created.id, babyId, createdBy: session.user.id },
+            where: { id: created.id, babyId },
             include: { baby: true, toothEruptions: true },
           })
         : created

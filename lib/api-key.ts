@@ -158,7 +158,7 @@ export async function authByApiKey(request: NextRequest): Promise<Session | null
     return {
       user: {
         id: apiKey.user.id,
-        email: apiKey.user.email,
+        email: apiKey.user.email ?? '',
         name: apiKey.user.name,
         role: apiKey.user.role,
       },

@@ -35,8 +35,11 @@ esac
 mkdir -p /app/data
 chown -R nextjs:nodejs /app/data
 
+# 未显式指定时统一落到数据目录，避免迁移与运行时使用不同的数据库文件
+export DATABASE_URL="${DATABASE_URL:-file:/app/data/baby-feed.db}"
+
 # 以 nextjs 用户运行轻量级数据库迁移（不依赖 Prisma CLI）
-su-exec nextjs node scripts/migrate.mjs
+su-exec nextjs node --optimize-for-size scripts/migrate.mjs
 
 # 以 nextjs 用户启动应用
-exec su-exec nextjs node server.js
+exec su-exec nextjs node --optimize-for-size server.js
