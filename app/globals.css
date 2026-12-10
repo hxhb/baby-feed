@@ -42,6 +42,15 @@
   --chart-tooltip-bg: #ffffff;
   --chart-tooltip-border: #e7d8ca;
   --chart-mask: #ffffff;
+
+  /* 夜睡时间轴：00:00 前后的条形填充需要稳定对比度，单独走 token */
+  --night-sleep-before: #745a82;
+  --night-sleep-after: #c9b0d2;
+  --night-sleep-track: #f7f2f7;
+  --night-sleep-midnight: #8f6f9d;
+  --night-sleep-before-ink: #ffffff;
+  --night-sleep-after-ink: #4a3a55;
+
   --brand-100: #ffe7da;
   --rose-100: #ffe4e6;
   --amber-100: #fef3c7;
@@ -79,6 +88,14 @@
     --chart-tooltip-bg: #241d18;
     --chart-tooltip-border: #4b3d33;
     --chart-mask: #241d18;
+
+    --night-sleep-before: #b296bd;
+    --night-sleep-after: #7d6389;
+    --night-sleep-track: #2f2525;
+    --night-sleep-midnight: #c9b0d2;
+    --night-sleep-before-ink: #241d18;
+    --night-sleep-after-ink: #f7f2f7;
+
     --brand-100: #4a2b21;
     --rose-100: #43262a;
     --amber-100: #40301b;
@@ -486,6 +503,8 @@ textarea {
 .bg-pink-50\/60 { background-color: rgba(56, 33, 37, 0.6); }
 .bg-pink-50\/70 { background-color: rgba(56, 33, 37, 0.7); }
 .bg-plum-100 { background-color: #352a2d; }
+.bg-plum-200 { background-color: #3c2f35; }
+.bg-plum-300 { background-color: #443640; }
 .bg-plum-50 { background-color: #2f2525; }
 .bg-plum-50\/50 { background-color: rgba(47, 37, 37, 0.5); }
 .bg-plum-50\/60 { background-color: rgba(47, 37, 37, 0.6); }
@@ -648,6 +667,7 @@ textarea {
 .hover\:bg-orange-50\/50 { background-color: rgba(57, 38, 24, 0.5); }
 .hover\:bg-orange-50\/70 { background-color: rgba(57, 38, 24, 0.7); }
 .hover\:bg-pink-50 { background-color: #382125; }
+.hover\:bg-plum-50\/60 { background-color: rgba(47, 37, 37, 0.6); }
 .hover\:bg-red-50 { background-color: #38211c; }
 .hover\:bg-sage-50\/50 { background-color: rgba(43, 42, 34, 0.5); }
 .hover\:bg-white\/15 { background-color: color-mix(in srgb, var(--surface) 15%, transparent); }
@@ -661,6 +681,7 @@ textarea {
 .hover\:text-brand-600 { color: #f9a68f; }
 .hover\:text-brand-700 { color: #f9a68f; }
 .hover\:text-red-500 { color: #f77e7e; }
+.hover\:text-red-600 { color: #fca5a5; }
 .hover\:text-stone-800 { color: var(--foreground); }
 .hover\:text-stone-900 { color: var(--foreground); }
 .lg\:bg-white { background-color: var(--surface); }

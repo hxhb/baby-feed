@@ -50,12 +50,28 @@ export function getBeijingDaysAgoStr(daysAgo: number): string {
  *
  * Use inside a `where` block: `OR: buildSleepAwareOrClause(start, end)`
  */
-export function buildSleepAwareOrClause(start: Date, end: Date) {
-  return [
+export const SLEEP_QUERY_PADDING_MS = 12 * 60 * 60 * 1000
+
+export function buildSleepAwareOrClause(start: Date, end: Date, sleepPaddingMs = 0) {
+  const clauses = [
     { recordedAt: { gte: start, lte: end } },
     { type: 'SLEEP', sleepStartTime: { gte: start, lte: end } },
     { type: 'SLEEP', sleepStartTime: { lte: end }, sleepEndTime: { gt: start } },
   ]
+
+  if (sleepPaddingMs > 0) {
+    // 区间首日 00:00 之后才入睡的夜睡、末日跨过 00:00 继续睡的夜睡，
+    // 起止点可能都落在区间之外，需要外扩后再按夜晚归属过滤。
+    clauses.push({
+      type: 'SLEEP',
+      sleepStartTime: {
+        gte: new Date(start.getTime() - sleepPaddingMs),
+        lte: new Date(end.getTime() + sleepPaddingMs),
+      },
+    })
+  }
+
+  return clauses
 }
 
 /**

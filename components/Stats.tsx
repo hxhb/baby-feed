@@ -22,6 +22,8 @@ import type { PreloadedStatsData } from '@/lib/server-stats'
 import { StatsEmptyState, StatsPanel, StatsRangePicker, StatsSegmentedTabs } from '@/components/StatsUi'
 import MemoSection from '@/components/MemoSection'
 import ToothGrowthStats from '@/components/ToothGrowthStats'
+import NightSleepTrendCard from '@/components/NightSleepTrendCard'
+import { formatNightDateLabel, formatSleepDuration } from '@/lib/sleep-trend'
 import { generateWHOCurve } from '@/lib/who-growth-standards'
 import { getBeijingToday, formatDurationChinese } from '@/lib/time'
 import { buildVaccineProgressGroups } from '@/lib/vaccine-progress'
@@ -455,9 +457,15 @@ export default function StatsComponent({
     return { startDate: addUtcDays(endDate, -6), endDate }
   })
   const [activeSubpage, setActiveSubpage] = useState<StatsSubpage>(defaultTab)
+  const [highlightedSleepDate, setHighlightedSleepDate] = useState<string | null>(null)
   const heatmapScrollRef = useRef<HTMLDivElement | null>(null)
   const statsRequestIdRef = useRef(0)
   const initialStatsUsedRef = useRef(false)
+
+  const handleSleepBarClick = (entry: unknown) => {
+    const date = (entry as { rawDate?: string } | null)?.rawDate ?? null
+    setHighlightedSleepDate(previous => (previous === date ? null : date))
+  }
   const [freshFetch] = useState(() => {
     if (typeof window !== 'undefined') {
       const savedTs = window.sessionStorage.getItem('record_saved_ts')
@@ -773,6 +781,10 @@ export default function StatsComponent({
   const sleepChartData = stats?.lastDays.map(day => {
     const parts = day.date.split('-')
     const totalMinutes = day.sleepDurationMinutes
+    const nightMinutes = Math.max(0, day.nightSleepMinutes ?? 0)
+    const daytimeMinutes = Math.max(0, day.daytimeSleepMinutes ?? 0)
+    const beforeMidnightMinutes = Math.max(0, day.nightSleepBeforeMidnightMinutes ?? 0)
+    const afterMidnightMinutes = Math.max(0, day.nightSleepAfterMidnightMinutes ?? 0)
     const hours = Math.floor(totalMinutes / 60)
     const minutes = totalMinutes % 60
     const sleepLabel = totalMinutes > 0
@@ -782,14 +794,22 @@ export default function StatsComponent({
       date: `${parseInt(parts[1])}/${parseInt(parts[2])}`,
       rawDate: day.date,
       睡眠时长: Math.round(totalMinutes / 60 * 10) / 10,
+      夜间睡眠: Math.round(nightMinutes / 60 * 10) / 10,
+      白天小睡: Math.round(daytimeMinutes / 60 * 10) / 10,
       睡眠次数: day.sleepCount,
       sleepLabel,
       totalMinutes,
+      nightMinutes,
+      daytimeMinutes,
+      beforeMidnightMinutes,
+      afterMidnightMinutes,
       hours,
       minutes,
     }
   }) || []
   const hasSleepData = sleepChartData.some(day => day.睡眠时长 > 0 || day.睡眠次数 > 0)
+  const nightSleepTrend = stats?.nightSleepTrend ?? []
+  const hasDaytimeSleep = sleepChartData.some(day => day.daytimeMinutes > 0)
 
   // Sleep summary stats
   const sleepActiveDays = sleepChartData.filter(d => d.totalMinutes > 0).length
@@ -1377,35 +1397,33 @@ export default function StatsComponent({
                   </div>
 
                   {/* Sleep duration trend - side by side with heatmap on PC */}
-                  <div className="min-w-0 rounded-card border border-orange-100/90 bg-surface p-3.5 shadow-card">
-                    <div className="mb-3 flex items-center justify-between gap-2">
-                      <div>
-                        <p className="text-sm font-semibold text-foreground">每日睡眠趋势</p>
-                        <p className="mt-1 text-xs text-clay-700">按自然日统计睡眠时长与次数</p>
-                      </div>
+                  <div className="min-w-0 rounded-card border border-orange-100/90 bg-surface p-3 shadow-card sm:p-3.5">
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-semibold text-foreground">每日睡眠趋势</p>
+                      <p className="hidden text-[11px] text-clay-700 sm:block">按自然日统计夜间与白天</p>
                     </div>
                     {hasSleepData ? (
                       <>
                         {/* Summary row */}
-                        <div className="mb-2 flex items-stretch gap-1.5">
-                          <div className="flex flex-1 items-center gap-1.5 rounded-lg bg-clay-100/60 px-2 py-1.5">
-                            <p className="shrink-0 text-[10px] text-clay-500">日均</p>
-                            <p className="text-xs font-bold text-clay-800 tabular-nums">
+                        <div className="mb-1.5 mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[10px] text-clay-600">
+                          <span className="flex items-baseline gap-1">
+                            日均
+                            <span className="text-[11px] font-bold text-clay-800 tabular-nums">
                               {avgSleepMinutes > 0 ? formatDurationChinese(avgSleepMinutes, true) : '—'}
-                            </p>
-                          </div>
-                          <div className="flex flex-1 items-center gap-1.5 rounded-lg bg-clay-100/60 px-2 py-1.5">
-                            <p className="shrink-0 text-[10px] text-clay-500">最长</p>
-                            <p className="text-xs font-bold text-clay-800 tabular-nums">
+                            </span>
+                          </span>
+                          <span className="flex items-baseline gap-1">
+                            最长
+                            <span className="text-[11px] font-bold text-clay-800 tabular-nums">
                               {peakSleepDay && peakSleepDay.totalMinutes > 0
                                 ? formatDurationChinese(peakSleepDay.totalMinutes, true)
                                 : '—'}
-                            </p>
-                          </div>
-                          <div className="flex flex-1 items-center gap-1.5 rounded-lg bg-clay-100/60 px-2 py-1.5">
-                            <p className="shrink-0 text-[10px] text-clay-500">天数</p>
-                            <p className="text-xs font-bold text-clay-800 tabular-nums">{sleepActiveDays}天</p>
-                          </div>
+                            </span>
+                          </span>
+                          <span className="flex items-baseline gap-1">
+                            天数
+                            <span className="text-[11px] font-bold text-clay-800 tabular-nums">{sleepActiveDays}天</span>
+                          </span>
                         </div>
                         <StableResponsiveChart className="min-w-0 h-56 sm:h-64 -ml-2">
                           <ComposedChart data={sleepChartData} margin={{ top: 22, right: 5, left: -10, bottom: 0 }} style={{ outline: 'none' }}>
@@ -1422,20 +1440,59 @@ export default function StatsComponent({
                               return (
                                 <div className="rounded-lg border border-[color:var(--chart-tooltip-border)] bg-[color:var(--chart-tooltip-bg)] px-3 py-2 text-xs shadow-md">
                                   <p className="font-semibold text-foreground">{label}{ageStr ? <span className="ml-1.5 font-normal text-foreground-subtle">({ageStr})</span> : null}</p>
-                                  <p className="mt-1 text-clay-600">时长：{durationStr}</p>
+                                  <p className="mt-1 text-clay-600">总时长：{durationStr}</p>
+                                  {d.nightMinutes > 0 ? (
+                                    <p className="text-plum-600">夜间睡眠：{formatSleepDuration(d.nightMinutes)}</p>
+                                  ) : null}
+                                  {d.nightMinutes > 0 && (d.beforeMidnightMinutes > 0 || d.afterMidnightMinutes > 0) ? (
+                                    <p className="pl-3 text-[11px] text-plum-600">
+                                      {formatNightDateLabel(d.rawDate)} 24:00 前 {formatSleepDuration(d.beforeMidnightMinutes)} · 次日 00:00 后 {formatSleepDuration(d.afterMidnightMinutes)}
+                                    </p>
+                                  ) : null}
+                                  {d.daytimeMinutes > 0 ? (
+                                    <p className="text-plum-500">白天小睡：{formatSleepDuration(d.daytimeMinutes)}</p>
+                                  ) : null}
                                   <p className="text-plum-600">次数：{d.睡眠次数}次</p>
                                 </div>
                               )
                             }} />
                             {isDenseRange ? (
-                              <Line type="monotone" dataKey="睡眠时长" stroke="#8f6f9d" strokeWidth={2.25} dot={false} activeDot={{ r: 5 }} name="睡眠时长(小时)" />
+                              <>
+                                <Line type="monotone" dataKey="睡眠时长" stroke="#8f6f9d" strokeWidth={2.25} dot={false} activeDot={{ r: 5 }} name="睡眠时长(小时)" />
+                                <Line type="monotone" dataKey="夜间睡眠" stroke="#8f6f9d" strokeDasharray="4 3" strokeWidth={1.5} dot={false} activeDot={false} name="夜间睡眠(小时)" />
+                              </>
                             ) : (
-                              <Bar dataKey="睡眠时长" fill="#ad8eb9" name="睡眠时长(小时)" radius={[3, 3, 0, 0]} barSize={18}>
-                                <LabelList dataKey="sleepLabel" position="top" fill="#5e4a6b" fontSize={10} fontWeight={600} />
-                              </Bar>
+                              <>
+                                <Bar dataKey="夜间睡眠" stackId="sleep" fill="#8f6f9d" name="夜间睡眠(小时)" barSize={18} cursor="pointer" onClick={handleSleepBarClick} />
+                                <Bar dataKey="白天小睡" stackId="sleep" fill="#d9c6e0" name="白天小睡(小时)" radius={[3, 3, 0, 0]} barSize={18} cursor="pointer" onClick={handleSleepBarClick} />
+                                <Line
+                                  dataKey="睡眠时长"
+                                  stroke="transparent"
+                                  strokeWidth={0}
+                                  dot={false}
+                                  activeDot={false}
+                                  legendType="none"
+                                  tooltipType="none"
+                                  name="总睡眠合计"
+                                  isAnimationActive={false}
+                                >
+                                  <LabelList dataKey="sleepLabel" position="top" fill="#5e4a6b" fontSize={10} fontWeight={600} />
+                                </Line>
+                              </>
                             )}
                           </ComposedChart>
                         </StableResponsiveChart>
+                        <div className="mt-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] text-foreground-muted">
+                          <span className="flex items-center gap-1">
+                            <span className="h-2 w-2.5 rounded-sm bg-plum-500" />
+                            夜间睡眠
+                          </span>
+                          <span className="flex items-center gap-1">
+                            <span className="h-2 w-2.5 rounded-sm bg-plum-200" />
+                            白天小睡
+                          </span>
+                          <span className="text-foreground-subtle">点击柱体高亮对应夜晚</span>
+                        </div>
                       </>
                     ) : (
                       <StatsEmptyState
@@ -1444,6 +1501,15 @@ export default function StatsComponent({
                         description="添加睡眠记录后，这里会展示每日睡眠趋势"
                       />
                     )}
+                  </div>
+
+                  <div className="min-w-0 xl:col-span-2">
+                    <NightSleepTrendCard
+                      entries={nightSleepTrend}
+                      selectedDate={highlightedSleepDate}
+                      onSelectDate={setHighlightedSleepDate}
+                      hasDaytimeSleep={hasDaytimeSleep}
+                    />
                   </div>
 
                   <GrowthTrendCard

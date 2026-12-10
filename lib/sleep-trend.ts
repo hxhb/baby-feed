@@ -1,0 +1,547 @@
+import { formatDurationChinese } from './time.ts'
+
+/**
+ * 夜睡趋势的纯数据整理层。
+ *
+ * 自然日统计会把跨午夜的睡眠在 00:00 硬切开，看不出「这一晚到底几点睡、几点醒、
+ * 跨了两天各占多久」。这里按入睡夜晚聚合完整夜睡，同时保留自然日拆解，
+ * 保证「白天小睡 + 夜间睡眠 = 自然日总睡眠」始终可对账。
+ */
+
+const MINUTE_MS = 60 * 1000
+const BEIJING_OFFSET_MS = 8 * 60 * 60 * 1000
+const DAY_MINUTES = 24 * 60
+
+/** 夜晚锚点：归属日 18:00。夜睡偏移量都相对这个时刻计算，避免跨午夜求均值落到 12:00。 */
+export const NIGHT_ANCHOR_MINUTE = 18 * 60
+/** 00:00 相对锚点的偏移（6 小时）。 */
+export const MIDNIGHT_OFFSET_MINUTES = 6 * 60
+
+const MORNING_CUTOFF_MINUTE = 6 * 60
+const EVENING_CUTOFF_MINUTE = 19 * 60
+const EARLY_NIGHT_END_MINUTE = 21 * 60
+const NIGHT_END_MINUTE = 21 * 60 + 30
+const LONG_EVENING_NAP_MINUTES = 90
+
+const DEFAULT_WINDOW_END_OFFSET = 16 * 60
+const WINDOW_MIN_OFFSET = -6 * 60
+const WINDOW_MAX_OFFSET = 18 * 60
+const WINDOW_TICK_STEP = 3 * 60
+/** 未结束的睡眠超过这个时长就视为忘记结束的脏记录，不再按「进行中」计算。 */
+const MAX_ONGOING_MINUTES = 24 * 60
+
+export type SleepKind = 'night' | 'daytime'
+
+export interface SleepRecordLike {
+  id: string
+  startTime: string | Date
+  endTime: string | Date | null
+  quality?: string | null
+  notes?: string | null
+}
+
+export interface SleepClassification {
+  kind: SleepKind
+  /** 夜睡归属的夜晚日期（入睡当晚）；白天小睡时为记录起始日期。 */
+  nightDate: string
+}
+
+export interface SleepDaySplit {
+  date: string
+  minutes: number
+}
+
+export interface SleepDayParts {
+  date: string
+  daytimeMinutes: number
+  nightBeforeMidnightMinutes: number
+  nightAfterMidnightMinutes: number
+  nightMinutes: number
+  totalMinutes: number
+  segments: number
+}
+
+export interface NightSleepSegment {
+  id: string
+  startTime: string
+  endTime: string | null
+  durationMinutes: number
+  beforeMidnightMinutes: number
+  afterMidnightMinutes: number
+  crossesMidnight: boolean
+  quality: string | null
+  notes: string | null
+}
+
+export interface NightSleepEntry {
+  nightDate: string
+  nextDate: string
+  bedtime: string
+  wakeTime: string | null
+  bedtimeOffsetMinutes: number
+  wakeOffsetMinutes: number | null
+  totalMinutes: number
+  beforeMidnightMinutes: number
+  afterMidnightMinutes: number
+  daySplits: SleepDaySplit[]
+  segmentCount: number
+  wakeGapMinutes: number
+  crossesMidnight: boolean
+  isOngoing: boolean
+  segments: NightSleepSegment[]
+}
+
+export interface NightSleepSummary {
+  nightCount: number
+  completedCount: number
+  averageTotalMinutes: number
+  averageBedtime: string | null
+  averageWakeTime: string | null
+  averageBeforeMidnightMinutes: number
+  averageAfterMidnightMinutes: number
+  earliestBedtime: string | null
+  latestWakeTime: string | null
+  hasOngoing: boolean
+}
+
+export interface NightSleepWindow {
+  startOffsetMinutes: number
+  endOffsetMinutes: number
+  ticks: number[]
+}
+
+export type NightSleepBarPhase = 'before' | 'after'
+
+export interface NightSleepBar {
+  segmentId: string
+  phase: NightSleepBarPhase
+  startOffsetMinutes: number
+  endOffsetMinutes: number
+}
+
+export interface SleepTrendOptions {
+  nowMs?: number
+  startDate?: string
+  endDate?: string
+}
+
+export interface SleepTrendResult {
+  days: SleepDayParts[]
+  nights: NightSleepEntry[]
+}
+
+function toMs(value: string | Date): number {
+  return typeof value === 'string' ? new Date(value).getTime() : value.getTime()
+}
+
+function getBeijingDate(ms: number): string {
+  const bj = new Date(ms + BEIJING_OFFSET_MS)
+  const y = bj.getUTCFullYear()
+  const m = String(bj.getUTCMonth() + 1).padStart(2, '0')
+  const d = String(bj.getUTCDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+function getBeijingMinuteOfDay(ms: number): number {
+  const bj = new Date(ms + BEIJING_OFFSET_MS)
+  return bj.getUTCHours() * 60 + bj.getUTCMinutes()
+}
+
+function dateStartMs(date: string): number {
+  return new Date(`${date}T00:00:00+08:00`).getTime()
+}
+
+export function shiftDate(date: string, days: number): string {
+  return getBeijingDate(dateStartMs(date) + days * DAY_MINUTES * MINUTE_MS)
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value))
+}
+
+export function formatSleepClock(totalMinutes: number): string {
+  const normalized = ((Math.round(totalMinutes) % DAY_MINUTES) + DAY_MINUTES) % DAY_MINUTES
+  const hours = Math.floor(normalized / 60)
+  const minutes = normalized % 60
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`
+}
+
+/** 夜睡偏移量（相对 18:00 锚点）转成 HH:mm。23:40 → 340，次日 00:20 → 380。 */
+export function offsetToClockText(offsetMinutes: number): string {
+  return formatSleepClock(NIGHT_ANCHOR_MINUTE + offsetMinutes)
+}
+
+export function formatSleepDuration(minutes: number): string {
+  return formatDurationChinese(minutes, true)
+}
+
+/** M/D，和统计页其它图表的坐标刻度一致。 */
+export function formatNightDateLabel(date: string): string {
+  const parts = date.split('-')
+  if (parts.length < 3) return date
+  const month = Number(parts[1])
+  const day = Number(parts[2])
+  if (!Number.isFinite(month) || !Number.isFinite(day)) return date
+  return `${month}/${day}`
+}
+
+/**
+ * 睡眠分类：跨午夜、凌晨入睡、深夜入睡都归到「入睡当晚」。
+ * 傍晚接近 19:00 的短小睡不算夜睡，避免把入睡时间误拉到下午。
+ */
+export function classifySleepInterval(start: string | Date, end: string | Date): SleepClassification {
+  const startMs = toMs(start)
+  const endMs = toMs(end)
+  const startDate = getBeijingDate(startMs)
+  const endDate = getBeijingDate(endMs)
+  const startMinute = getBeijingMinuteOfDay(startMs)
+  const endMinute = getBeijingMinuteOfDay(endMs)
+
+  if (startDate !== endDate) {
+    return { kind: 'night', nightDate: startDate }
+  }
+
+  if (startMinute < MORNING_CUTOFF_MINUTE) {
+    return { kind: 'night', nightDate: shiftDate(startDate, -1) }
+  }
+
+  const durationMinutes = (endMs - startMs) / MINUTE_MS
+  const isLateEvening = startMinute >= EVENING_CUTOFF_MINUTE
+  const endsLateEnough = endMinute >= NIGHT_END_MINUTE
+  const isLongEveningSleep = durationMinutes >= LONG_EVENING_NAP_MINUTES && endMinute >= EARLY_NIGHT_END_MINUTE
+
+  if (isLateEvening && (endsLateEnough || isLongEveningSleep)) {
+    return { kind: 'night', nightDate: startDate }
+  }
+
+  return { kind: 'daytime', nightDate: startDate }
+}
+
+/** 把一段睡眠按北京时间自然日切开。00:00 之后的分钟数归到后一天。 */
+export function splitSleepByDay(start: string | Date, end: string | Date): SleepDaySplit[] {
+  const startMs = toMs(start)
+  const endMs = toMs(end)
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    return []
+  }
+
+  const splits: SleepDaySplit[] = []
+  let cursor = startMs
+  while (cursor < endMs) {
+    const date = getBeijingDate(cursor)
+    const dayEnd = dateStartMs(shiftDate(date, 1))
+    const segmentEnd = Math.min(endMs, dayEnd)
+    const minutes = Math.round((segmentEnd - cursor) / MINUTE_MS)
+    if (minutes > 0) {
+      splits.push({ date, minutes })
+    }
+    cursor = segmentEnd
+  }
+
+  return splits
+}
+
+function nightAnchorMs(nightDate: string): number {
+  return dateStartMs(nightDate) + NIGHT_ANCHOR_MINUTE * MINUTE_MS
+}
+
+function buildSegment(record: SleepRecordLike, nightDate: string, endMs: number): NightSleepSegment {
+  const startMs = toMs(record.startTime)
+  const splits = splitSleepByDay(new Date(startMs), new Date(endMs))
+  const beforeMidnight = splits
+    .filter((split) => split.date === nightDate)
+    .reduce((sum, split) => sum + split.minutes, 0)
+  const afterMidnight = splits
+    .filter((split) => split.date !== nightDate)
+    .reduce((sum, split) => sum + split.minutes, 0)
+
+  return {
+    id: record.id,
+    startTime: new Date(startMs).toISOString(),
+    endTime: record.endTime == null ? null : new Date(endMs).toISOString(),
+    durationMinutes: Math.max(0, Math.round((endMs - startMs) / MINUTE_MS)),
+    beforeMidnightMinutes: beforeMidnight,
+    afterMidnightMinutes: afterMidnight,
+    crossesMidnight: splits.length > 1,
+    quality: record.quality ?? null,
+    notes: record.notes ?? null,
+  }
+}
+
+function buildNightEntry(nightDate: string, segments: NightSleepSegment[]): NightSleepEntry {
+  const sorted = [...segments].sort(
+    (a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime(),
+  )
+  const anchor = nightAnchorMs(nightDate)
+  const first = sorted[0]
+  const last = sorted[sorted.length - 1]
+  const firstStartMs = new Date(first.startTime).getTime()
+  const lastEndMs = last.endTime ? new Date(last.endTime).getTime() : null
+
+  const splitTotals = new Map<string, number>()
+  let totalMinutes = 0
+  let beforeMidnightMinutes = 0
+  let afterMidnightMinutes = 0
+  let wakeGapMinutes = 0
+
+  sorted.forEach((segment, index) => {
+    totalMinutes += segment.durationMinutes
+    beforeMidnightMinutes += segment.beforeMidnightMinutes
+    afterMidnightMinutes += segment.afterMidnightMinutes
+
+    if (index > 0) {
+      const previousEnd = sorted[index - 1].endTime
+      if (previousEnd) {
+        const segmentStart = new Date(segment.startTime).getTime()
+        wakeGapMinutes += Math.max(0, (segmentStart - new Date(previousEnd).getTime()) / MINUTE_MS)
+      }
+    }
+  })
+
+  sorted.forEach((segment) => {
+    const segmentStartMs = new Date(segment.startTime).getTime()
+    const segmentEndMs = segment.endTime
+      ? new Date(segment.endTime).getTime()
+      : segmentStartMs + segment.durationMinutes * MINUTE_MS
+    splitSleepByDay(new Date(segmentStartMs), new Date(segmentEndMs)).forEach((split) => {
+      splitTotals.set(split.date, (splitTotals.get(split.date) ?? 0) + split.minutes)
+    })
+  })
+
+  return {
+    nightDate,
+    nextDate: shiftDate(nightDate, 1),
+    bedtime: first.startTime,
+    wakeTime: lastEndMs === null ? null : new Date(lastEndMs).toISOString(),
+    bedtimeOffsetMinutes: Math.round((firstStartMs - anchor) / MINUTE_MS),
+    wakeOffsetMinutes: lastEndMs === null ? null : Math.round((lastEndMs - anchor) / MINUTE_MS),
+    totalMinutes,
+    beforeMidnightMinutes,
+    afterMidnightMinutes,
+    daySplits: Array.from(splitTotals.entries())
+      .map(([date, minutes]) => ({ date, minutes }))
+      .sort((a, b) => a.date.localeCompare(b.date)),
+    segmentCount: sorted.length,
+    wakeGapMinutes: Math.round(wakeGapMinutes),
+    crossesMidnight: sorted.some((segment) => segment.crossesMidnight),
+    isOngoing: lastEndMs === null,
+    segments: sorted,
+  }
+}
+
+export function buildNightSleepEntries(
+  records: readonly SleepRecordLike[],
+  options: { nowMs?: number; startDate?: string; endDate?: string } = {},
+): NightSleepEntry[] {
+  const nowMs = options.nowMs ?? Date.now()
+  const grouped = new Map<string, NightSleepSegment[]>()
+
+  records.forEach((record) => {
+    if (!record.startTime) return
+    const startMs = toMs(record.startTime)
+    if (!Number.isFinite(startMs)) return
+
+    const endMsRaw = record.endTime == null ? nowMs : toMs(record.endTime)
+    if (!Number.isFinite(endMsRaw) || endMsRaw <= startMs) return
+    if (record.endTime == null && endMsRaw - startMs > MAX_ONGOING_MINUTES * MINUTE_MS) return
+
+    const classification = classifySleepInterval(new Date(startMs), new Date(endMsRaw))
+    if (classification.kind !== 'night') return
+
+    const segment = buildSegment(record, classification.nightDate, endMsRaw)
+    if (segment.durationMinutes <= 0) return
+
+    const bucket = grouped.get(classification.nightDate) ?? []
+    bucket.push(segment)
+    grouped.set(classification.nightDate, bucket)
+  })
+
+  return Array.from(grouped.entries())
+    .map(([nightDate, segments]) => buildNightEntry(nightDate, segments))
+    .filter((entry) => {
+      if (options.startDate && entry.nextDate < options.startDate) return false
+      if (options.endDate && entry.nightDate > options.endDate) return false
+      return true
+    })
+    .sort((a, b) => a.nightDate.localeCompare(b.nightDate))
+}
+
+/**
+ * 自然日拆解：白天小睡、00:00 前的夜睡、00:00 后的夜睡。
+ * 只统计已完成的睡眠，与自然日总睡眠时长口径一致。
+ */
+export function buildSleepDayParts(records: readonly SleepRecordLike[]): SleepDayParts[] {
+  const map = new Map<string, SleepDayParts>()
+
+  const ensure = (date: string): SleepDayParts => {
+    const existing = map.get(date)
+    if (existing) return existing
+    const created: SleepDayParts = {
+      date,
+      daytimeMinutes: 0,
+      nightBeforeMidnightMinutes: 0,
+      nightAfterMidnightMinutes: 0,
+      nightMinutes: 0,
+      totalMinutes: 0,
+      segments: 0,
+    }
+    map.set(date, created)
+    return created
+  }
+
+  records.forEach((record) => {
+    if (!record.startTime || !record.endTime) return
+    const startMs = toMs(record.startTime)
+    const endMs = toMs(record.endTime)
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return
+
+    const classification = classifySleepInterval(new Date(startMs), new Date(endMs))
+
+    splitSleepByDay(new Date(startMs), new Date(endMs)).forEach((split) => {
+      const parts = ensure(split.date)
+      parts.totalMinutes += split.minutes
+      parts.segments += 1
+
+      if (classification.kind === 'daytime') {
+        parts.daytimeMinutes += split.minutes
+        return
+      }
+
+      if (split.date === classification.nightDate) {
+        parts.nightBeforeMidnightMinutes += split.minutes
+      } else {
+        // 次日 00:00 之后（极端情况下跨多天也统一计入「后一天」）
+        parts.nightAfterMidnightMinutes += split.minutes
+      }
+      parts.nightMinutes = parts.nightBeforeMidnightMinutes + parts.nightAfterMidnightMinutes
+    })
+  })
+
+  return Array.from(map.values()).sort((a, b) => a.date.localeCompare(b.date))
+}
+
+export function buildSleepTrend(
+  records: readonly SleepRecordLike[],
+  options: SleepTrendOptions = {},
+): SleepTrendResult {
+  return {
+    days: buildSleepDayParts(records),
+    nights: buildNightSleepEntries(records, options),
+  }
+}
+
+export function summarizeNightSleep(entries: readonly NightSleepEntry[]): NightSleepSummary {
+  const completed = entries.filter((entry) => !entry.isOngoing)
+
+  const average = (values: number[]): number =>
+    values.length > 0 ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : 0
+
+  const averageTotalMinutes = average(completed.map((entry) => entry.totalMinutes))
+  const averageBedtimeOffset = average(completed.map((entry) => entry.bedtimeOffsetMinutes))
+  const wakeOffsets = completed
+    .map((entry) => entry.wakeOffsetMinutes)
+    .filter((value): value is number => value !== null)
+
+  const earliest = completed.reduce<NightSleepEntry | null>((best, entry) => {
+    if (!best) return entry
+    return entry.bedtimeOffsetMinutes < best.bedtimeOffsetMinutes ? entry : best
+  }, null)
+
+  const latest = completed.reduce<NightSleepEntry | null>((best, entry) => {
+    if (entry.wakeOffsetMinutes === null) return best
+    if (!best || best.wakeOffsetMinutes === null) return entry
+    return entry.wakeOffsetMinutes > best.wakeOffsetMinutes ? entry : best
+  }, null)
+
+  return {
+    nightCount: entries.length,
+    completedCount: completed.length,
+    averageTotalMinutes,
+    averageBedtime: completed.length > 0 ? offsetToClockText(averageBedtimeOffset) : null,
+    averageWakeTime: wakeOffsets.length > 0 ? offsetToClockText(average(wakeOffsets)) : null,
+    averageBeforeMidnightMinutes: average(completed.map((entry) => entry.beforeMidnightMinutes)),
+    averageAfterMidnightMinutes: average(completed.map((entry) => entry.afterMidnightMinutes)),
+    earliestBedtime: earliest ? offsetToClockText(earliest.bedtimeOffsetMinutes) : null,
+    latestWakeTime:
+      latest?.wakeOffsetMinutes != null ? offsetToClockText(latest.wakeOffsetMinutes) : null,
+    hasOngoing: entries.some((entry) => entry.isOngoing),
+  }
+}
+
+/** 时间轴窗口：默认 18:00 → 次日 10:00，有更早入睡或更晚醒来时向外扩到整点。 */
+export function computeNightSleepWindow(entries: readonly NightSleepEntry[]): NightSleepWindow {
+  let start = 0
+  let end = DEFAULT_WINDOW_END_OFFSET
+
+  entries.forEach((entry) => {
+    start = Math.min(start, entry.bedtimeOffsetMinutes)
+    if (entry.wakeOffsetMinutes !== null) {
+      end = Math.max(end, entry.wakeOffsetMinutes)
+    }
+  })
+
+  const startOffsetMinutes = clamp(Math.floor(start / 60) * 60, WINDOW_MIN_OFFSET, WINDOW_MAX_OFFSET)
+  const endOffsetMinutes = clamp(
+    Math.ceil(end / 60) * 60,
+    startOffsetMinutes + WINDOW_TICK_STEP,
+    WINDOW_MAX_OFFSET,
+  )
+
+  const ticks: number[] = []
+  for (let tick = startOffsetMinutes; tick <= endOffsetMinutes; tick += WINDOW_TICK_STEP) {
+    ticks.push(tick)
+  }
+
+  return { startOffsetMinutes, endOffsetMinutes, ticks }
+}
+
+/** 单晚的渲染条：在 00:00 处切成「前日 / 次日」两段。 */
+export function buildNightSleepBars(entry: NightSleepEntry): NightSleepBar[] {
+  const anchor = nightAnchorMs(entry.nightDate)
+  const bars: NightSleepBar[] = []
+
+  entry.segments.forEach((segment) => {
+    const startMs = new Date(segment.startTime).getTime()
+    const endMs = segment.endTime
+      ? new Date(segment.endTime).getTime()
+      : startMs + segment.durationMinutes * MINUTE_MS
+    const startOffset = (startMs - anchor) / MINUTE_MS
+    const endOffset = (endMs - anchor) / MINUTE_MS
+
+    if (startOffset < MIDNIGHT_OFFSET_MINUTES && endOffset > MIDNIGHT_OFFSET_MINUTES) {
+      bars.push({
+        segmentId: segment.id,
+        phase: 'before',
+        startOffsetMinutes: startOffset,
+        endOffsetMinutes: MIDNIGHT_OFFSET_MINUTES,
+      })
+      bars.push({
+        segmentId: segment.id,
+        phase: 'after',
+        startOffsetMinutes: MIDNIGHT_OFFSET_MINUTES,
+        endOffsetMinutes: endOffset,
+      })
+      return
+    }
+
+    bars.push({
+      segmentId: segment.id,
+      phase: startOffset < MIDNIGHT_OFFSET_MINUTES ? 'before' : 'after',
+      startOffsetMinutes: startOffset,
+      endOffsetMinutes: endOffset,
+    })
+  })
+
+  return bars.sort((a, b) => a.startOffsetMinutes - b.startOffsetMinutes)
+}
+
+/** 跨日文本：4/10 3时30分 · 4/11 6时45分 */
+export function formatNightSplitText(entry: NightSleepEntry): string {
+  if (entry.beforeMidnightMinutes <= 0) {
+    return `仅 ${formatNightDateLabel(entry.nextDate)} 凌晨 ${formatSleepDuration(entry.afterMidnightMinutes)}`
+  }
+  if (entry.afterMidnightMinutes <= 0) {
+    return `仅 ${formatNightDateLabel(entry.nightDate)} 当晚 ${formatSleepDuration(entry.beforeMidnightMinutes)}`
+  }
+  return `${formatNightDateLabel(entry.nightDate)} ${formatSleepDuration(entry.beforeMidnightMinutes)} · ${formatNightDateLabel(entry.nextDate)} ${formatSleepDuration(entry.afterMidnightMinutes)}`
+}

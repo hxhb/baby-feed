@@ -1,7 +1,8 @@
 import { prisma } from '@/lib/prisma'
 import { getPreloadedBabies, type PreloadedBaby } from '@/lib/server-babies'
 import { getServerSession } from '@/lib/server-auth'
-import { getBeijingDateStr, getBeijingDayRange, getBeijingTodayStr, getBeijingDaysAgoStr, splitDurationByBeijingDay, buildSleepAwareOrClause } from '@/lib/api-helpers'
+import { getBeijingDateStr, getBeijingDayRange, getBeijingTodayStr, getBeijingDaysAgoStr, buildSleepAwareOrClause, SLEEP_QUERY_PADDING_MS } from '@/lib/api-helpers'
+import { buildSleepTrend, type NightSleepEntry } from '@/lib/sleep-trend'
 
 export interface PreloadedStatsBaby {
   id: string
@@ -25,6 +26,10 @@ export interface PreloadedStatsDay {
   nightFeedingCount: number
   sleepDurationMinutes: number
   sleepCount: number
+  daytimeSleepMinutes: number
+  nightSleepMinutes: number
+  nightSleepBeforeMidnightMinutes: number
+  nightSleepAfterMidnightMinutes: number
   weight?: number
   height?: number
   temperature?: number
@@ -88,6 +93,7 @@ export interface PreloadedStatsData {
   feedingHeatmap: { date: string; hour: number; count: number }[]
   babyBirthDate: string | null
   babyGender: string | null
+  nightSleepTrend: NightSleepEntry[]
 }
 
 export interface PreloadedStatsPageData {
@@ -114,6 +120,10 @@ function createEmptyStatsDay(date: string): PreloadedStatsDay {
     nightFeedingCount: 0,
     sleepDurationMinutes: 0,
     sleepCount: 0,
+    daytimeSleepMinutes: 0,
+    nightSleepMinutes: 0,
+    nightSleepBeforeMidnightMinutes: 0,
+    nightSleepAfterMidnightMinutes: 0,
     weight: undefined,
     height: undefined,
     temperature: undefined,
@@ -162,7 +172,7 @@ async function getPreloadedStatsForBaby(userId: string, babyId: string, days = 7
         babyId,
         // Include records where recordedAt is in range
         // OR sleep records whose sleepStartTime is in range (cross-midnight sleep)
-        OR: buildSleepAwareOrClause(rangeStart, rangeEnd),
+        OR: buildSleepAwareOrClause(rangeStart, rangeEnd, SLEEP_QUERY_PADDING_MS),
       },
       orderBy: { recordedAt: 'asc' },
     }),
@@ -325,20 +335,34 @@ async function getPreloadedStatsForBaby(userId: string, babyId: string, days = 7
       }
     }
 
-    // SLEEP: split duration across natural day boundaries (Beijing time)
-    if (record.type === 'SLEEP' && record.sleepStartTime && record.sleepEndTime) {
-      splitDurationByBeijingDay(
-        new Date(record.sleepStartTime).getTime(),
-        new Date(record.sleepEndTime).getTime(),
-        (dayStr, minutes) => {
-          const targetStats = statsMap.get(dayStr)
-          if (targetStats) {
-            targetStats.sleepDurationMinutes += minutes
-            targetStats.sleepCount += 1
-          }
-        },
-      )
+  })
+
+  const sleepTrend = buildSleepTrend(
+    healthRecords
+      .filter((record) => record.type === 'SLEEP' && record.sleepStartTime)
+      .map((record) => ({
+        id: record.id,
+        startTime: record.sleepStartTime as Date,
+        endTime: record.sleepEndTime,
+        quality: record.sleepQuality,
+        notes: record.notes,
+      })),
+    { startDate: startDateStr, endDate: todayStr },
+  )
+
+  // SLEEP: 自然日总时长保持原口径，同时拆出夜间/白天来源，便于对账。
+  sleepTrend.days.forEach((parts) => {
+    const targetStats = statsMap.get(parts.date)
+    if (!targetStats) {
+      return
     }
+
+    targetStats.sleepDurationMinutes = parts.totalMinutes
+    targetStats.sleepCount = parts.segments
+    targetStats.daytimeSleepMinutes = parts.daytimeMinutes
+    targetStats.nightSleepMinutes = parts.nightMinutes
+    targetStats.nightSleepBeforeMidnightMinutes = parts.nightBeforeMidnightMinutes
+    targetStats.nightSleepAfterMidnightMinutes = parts.nightAfterMidnightMinutes
   })
 
   const todayStats =
@@ -447,6 +471,7 @@ async function getPreloadedStatsForBaby(userId: string, babyId: string, days = 7
     })(),
     babyBirthDate: baby.birthDate ? getBeijingDateStr(new Date(baby.birthDate)) : null,
     babyGender: baby.gender || null,
+    nightSleepTrend: sleepTrend.nights,
   }
 }
 

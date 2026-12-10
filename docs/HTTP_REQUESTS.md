@@ -1103,6 +1103,10 @@ GET /api/memo?babyId=cxxx&date=2024-02-01&rangeDays=14
     "nightFeedingCount": 1,
     "sleepDurationMinutes": 480,
     "sleepCount": 3,
+    "daytimeSleepMinutes": 120,
+    "nightSleepMinutes": 360,
+    "nightSleepBeforeMidnightMinutes": 90,
+    "nightSleepAfterMidnightMinutes": 270,
     "weight": 5.5,
     "height": 55,
     "temperature": 36.5
@@ -1151,6 +1155,40 @@ GET /api/memo?babyId=cxxx&date=2024-02-01&rangeDays=14
     { "date": "2024-01-07", "hour": 8, "count": 1 },
     { "date": "2024-01-07", "hour": 12, "count": 2 }
   ],
+  "nightSleepTrend": [
+    {
+      "nightDate": "2024-01-06",
+      "nextDate": "2024-01-07",
+      "bedtime": "2024-01-06T12:30:00.000Z",
+      "wakeTime": "2024-01-06T22:45:00.000Z",
+      "bedtimeOffsetMinutes": 150,
+      "wakeOffsetMinutes": 765,
+      "totalMinutes": 615,
+      "beforeMidnightMinutes": 210,
+      "afterMidnightMinutes": 405,
+      "daySplits": [
+        { "date": "2024-01-06", "minutes": 210 },
+        { "date": "2024-01-07", "minutes": 405 }
+      ],
+      "segmentCount": 2,
+      "wakeGapMinutes": 30,
+      "crossesMidnight": true,
+      "isOngoing": false,
+      "segments": [
+        {
+          "id": "cxxxxxxxxxxxxxxxxxxxxxxxx",
+          "startTime": "2024-01-06T12:30:00.000Z",
+          "endTime": "2024-01-06T17:30:00.000Z",
+          "durationMinutes": 300,
+          "beforeMidnightMinutes": 210,
+          "afterMidnightMinutes": 90,
+          "crossesMidnight": true,
+          "quality": "GOOD",
+          "notes": null
+        }
+      ]
+    }
+  ],
   "babyBirthDate": "2024-01-01"
 }
 ```
@@ -1169,6 +1207,13 @@ GET /api/memo?babyId=cxxx&date=2024-02-01&rangeDays=14
 | `feedingIntervals` | 连续喂养之间的间隔分钟数（排除 > 720 分钟的间隔） |
 | `feedingHeatmap` | 按日期和小时（0-23, 北京时间）聚合的喂养次数 |
 | `babyBirthDate` | 婴儿出生日期（北京时间格式 `YYYY-MM-DD`） |
+| `lastDays[].daytimeSleepMinutes` | 该自然日的白天小睡分钟数 |
+| `lastDays[].nightSleepMinutes` | 该自然日的夜间睡眠分钟数（= 24:00 前 + 00:00 后） |
+| `lastDays[].nightSleepBeforeMidnightMinutes` | 夜间睡眠中落在当天 24:00 前的分钟数 |
+| `lastDays[].nightSleepAfterMidnightMinutes` | 夜间睡眠中承接前夜、落在当天 00:00 后的分钟数 |
+| `nightSleepTrend` | 按入睡夜晚聚合的完整夜睡列表（含跨日拆解与分段明细） |
+
+`nightSleepTrend` 的 `nightDate` 是入睡当晚，`nextDate` 是次日；`bedtimeOffsetMinutes` / `wakeOffsetMinutes` 是相对 `nightDate` 18:00 的分钟偏移，用于画跨午夜时间轴和求平均入睡/醒来时刻。跨午夜记录会在 `daySplits` 中分别给出两天的分钟数，`wakeGapMinutes` 是同一晚分段之间的清醒间隙，`isOngoing` 表示仍在睡眠中（不计入平均值）。自然日口径保持兼容：`daytimeSleepMinutes + nightSleepMinutes = sleepDurationMinutes`。
 
 ---
 
