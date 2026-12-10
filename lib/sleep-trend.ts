@@ -102,6 +102,13 @@ export interface NightSleepSummary {
   earliestBedtime: string | null
   latestWakeTime: string | null
   hasOngoing: boolean
+  totalWakeCount: number
+  averageWakeCount: number
+  maxWakeCount: number
+  longestStretchMinutes: number
+  shortestTotalMinutes: number
+  longestTotalMinutes: number
+  bedtimeSpreadMinutes: number
 }
 
 export interface NightSleepWindow {
@@ -436,11 +443,35 @@ export function summarizeNightSleep(entries: readonly NightSleepEntry[]): NightS
   const average = (values: number[]): number =>
     values.length > 0 ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : 0
 
+  const averageTenth = (values: number[]): number =>
+    values.length > 0
+      ? Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 10) / 10
+      : 0
+
   const averageTotalMinutes = average(completed.map((entry) => entry.totalMinutes))
   const averageBedtimeOffset = average(completed.map((entry) => entry.bedtimeOffsetMinutes))
   const wakeOffsets = completed
     .map((entry) => entry.wakeOffsetMinutes)
     .filter((value): value is number => value !== null)
+
+  // 分段数 - 1 就是这一晚醒来的次数；单段睡眠记 0 次。
+  const wakeCounts = completed.map((entry) => Math.max(0, entry.segmentCount - 1))
+  const totalWakeCount = wakeCounts.reduce((sum, value) => sum + value, 0)
+  const longestStretchMinutes = completed.reduce((best, entry) => {
+    const nightLongest = entry.segments.reduce(
+      (max, segment) => Math.max(max, segment.durationMinutes),
+      0,
+    )
+    return Math.max(best, nightLongest)
+  }, 0)
+
+  const totalMinutesList = completed.map((entry) => entry.totalMinutes)
+  const bedtimeOffsets = completed.map((entry) => entry.bedtimeOffsetMinutes)
+  // 半个极差：入睡最早与最晚之间的一半，表示「作息前后浮动多少分钟」。
+  const bedtimeSpreadMinutes =
+    bedtimeOffsets.length > 1
+      ? Math.round((Math.max(...bedtimeOffsets) - Math.min(...bedtimeOffsets)) / 2)
+      : 0
 
   const earliest = completed.reduce<NightSleepEntry | null>((best, entry) => {
     if (!best) return entry
@@ -465,6 +496,13 @@ export function summarizeNightSleep(entries: readonly NightSleepEntry[]): NightS
     latestWakeTime:
       latest?.wakeOffsetMinutes != null ? offsetToClockText(latest.wakeOffsetMinutes) : null,
     hasOngoing: entries.some((entry) => entry.isOngoing),
+    totalWakeCount,
+    averageWakeCount: averageTenth(wakeCounts),
+    maxWakeCount: wakeCounts.length > 0 ? Math.max(...wakeCounts) : 0,
+    longestStretchMinutes,
+    shortestTotalMinutes: totalMinutesList.length > 0 ? Math.min(...totalMinutesList) : 0,
+    longestTotalMinutes: totalMinutesList.length > 0 ? Math.max(...totalMinutesList) : 0,
+    bedtimeSpreadMinutes,
   }
 }
 

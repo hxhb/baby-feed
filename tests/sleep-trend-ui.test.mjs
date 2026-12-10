@@ -40,10 +40,23 @@ test('night sleep card renders KPI summary and a midnight-split timeline', () =>
   assert.match(cardSource, /var\(--night-sleep-before\)/)
   assert.match(cardSource, /var\(--night-sleep-after\)/)
   assert.match(cardSource, /var\(--night-sleep-midnight\)/)
-  assert.match(cardSource, /label="总计"/)
   assert.match(cardSource, /label="平均\/晚"/)
-  assert.match(cardSource, /label="入睡"/)
+  assert.match(cardSource, /label="夜醒"/)
+  assert.match(cardSource, /label="最长连续"/)
+  assert.match(cardSource, /作息/)
   assert.match(cardSource, /formatNightSplitText\(entry\)/)
+})
+
+test('the KPI strip shows per-night quality metrics instead of week totals', () => {
+  assert.doesNotMatch(cardSource, /label="总计"/)
+  assert.doesNotMatch(cardSource, /totalNightMinutes/)
+  assert.doesNotMatch(cardSource, /totalBeforeMinutes/)
+  assert.doesNotMatch(cardSource, /totalAfterMinutes/)
+  assert.match(cardSource, /summary\.averageWakeCount/)
+  assert.match(cardSource, /summary\.totalWakeCount/)
+  assert.match(cardSource, /summary\.longestStretchMinutes/)
+  assert.match(cardSource, /summary\.bedtimeSpreadMinutes/)
+  assert.match(cardSource, /±\{summary\.bedtimeSpreadMinutes\}分/)
 })
 
 test('night sleep card exposes per-segment details accessibly', () => {

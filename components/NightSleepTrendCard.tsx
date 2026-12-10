@@ -46,9 +46,9 @@ function SplitDot({ phase }: { phase: NightSleepBarPhase }) {
   )
 }
 
-function StatItem({ label, value }: { label: string; value: string }) {
+function StatItem({ label, value, title }: { label: string; value: string; title?: string }) {
   return (
-    <span className="flex items-baseline gap-1 whitespace-nowrap">
+    <span className="flex items-baseline gap-1 whitespace-nowrap" title={title}>
       <span className="text-[10px] text-plum-600">{label}</span>
       <span className="text-[11px] font-semibold tabular-nums text-plum-800">{value}</span>
     </span>
@@ -150,15 +150,24 @@ export default function NightSleepTrendCard({
   )
 
   const ongoingCount = entries.filter((entry) => entry.isOngoing).length
-  const completedEntries = entries.filter((entry) => !entry.isOngoing)
-  const totalNightMinutes = completedEntries.reduce((sum, entry) => sum + entry.totalMinutes, 0)
-  const totalBeforeMinutes = completedEntries.reduce((sum, entry) => sum + entry.beforeMidnightMinutes, 0)
-  const totalAfterMinutes = completedEntries.reduce((sum, entry) => sum + entry.afterMidnightMinutes, 0)
   const bedtimeLabel = summary.averageBedtime
     ? summary.averageWakeTime
       ? summary.averageBedtime + '→' + summary.averageWakeTime
       : summary.averageBedtime + '→'
     : '—'
+  // 一周累计时长没有决策价值，改为展示单晚看不出来的质量指标。
+  const wakeLabel =
+    summary.completedCount === 0
+      ? '—'
+      : summary.totalWakeCount === 0
+        ? '无夜醒'
+        : (Number.isInteger(summary.averageWakeCount)
+            ? String(summary.averageWakeCount)
+            : summary.averageWakeCount.toFixed(1)) + ' 次/晚'
+  const wakeTitle =
+    summary.completedCount > 0
+      ? '共 ' + summary.totalWakeCount + ' 次夜醒，最多一晚 ' + summary.maxWakeCount + ' 次'
+      : undefined
 
   return (
     <div className="min-w-0 rounded-card border border-orange-100/90 bg-surface p-3 shadow-card sm:p-3.5">
@@ -178,29 +187,28 @@ export default function NightSleepTrendCard({
         <>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
             <StatItem
-              label="总计"
-              value={totalNightMinutes > 0 ? formatSleepDuration(totalNightMinutes) : '—'}
-            />
-            <StatItem
               label="平均/晚"
               value={summary.averageTotalMinutes > 0 ? formatSleepDuration(summary.averageTotalMinutes) : '—'}
             />
-            <span className="flex items-baseline gap-1 whitespace-nowrap" title="0 点前合计 / 0 点后合计">
-              <span className="flex items-center gap-0.5 text-[10px] text-plum-600">
-                <SplitDot phase="before" />前
-              </span>
-              <span className="text-[11px] font-semibold tabular-nums text-plum-800">
-                {formatSleepDuration(totalBeforeMinutes)}
-              </span>
-              <span className="text-[10px] text-plum-600">/</span>
-              <span className="flex items-center gap-0.5 text-[10px] text-plum-600">
-                <SplitDot phase="after" />后
-              </span>
-              <span className="text-[11px] font-semibold tabular-nums text-plum-800">
-                {formatSleepDuration(totalAfterMinutes)}
-              </span>
+            <StatItem label="夜醒" value={wakeLabel} title={wakeTitle} />
+            <StatItem
+              label="最长连续"
+              value={
+                summary.longestStretchMinutes > 0
+                  ? formatSleepDuration(summary.longestStretchMinutes)
+                  : '—'
+              }
+              title="单段连续睡眠的最长时长，不受夜醒打断"
+            />
+            <span className="flex items-baseline gap-1 whitespace-nowrap" title="平均入睡与醒来时间，± 为入睡时间的浮动幅度">
+              <span className="text-[10px] text-plum-600">作息</span>
+              <span className="text-[11px] font-semibold tabular-nums text-plum-800">{bedtimeLabel}</span>
+              {summary.bedtimeSpreadMinutes > 0 ? (
+                <span className="text-[9px] tabular-nums text-foreground-muted">
+                  ±{summary.bedtimeSpreadMinutes}分
+                </span>
+              ) : null}
             </span>
-            <StatItem label="入睡" value={bedtimeLabel} />
             {ongoingCount > 0 ? (
               <span className="rounded-full bg-plum-100 px-1.5 text-[10px] font-medium text-plum-700">
                 {ongoingCount} 晚进行中

@@ -170,6 +170,24 @@ test('ongoing sleep is shown but kept out of the averages', () => {
   assert.equal(summary.hasOngoing, true)
 })
 
+test('summary exposes night wakings, longest stretch, and bedtime spread', () => {
+  const nights = buildNightSleepEntries([
+    record('a', '2026-04-10T21:00:00+08:00', '2026-04-11T06:00:00+08:00'),
+    record('b1', '2026-04-11T21:30:00+08:00', '2026-04-12T02:00:00+08:00'),
+    record('b2', '2026-04-12T02:40:00+08:00', '2026-04-12T07:10:00+08:00'),
+  ])
+
+  const summary = summarizeNightSleep(nights)
+  assert.equal(summary.completedCount, 2)
+  assert.equal(summary.totalWakeCount, 1)
+  assert.equal(summary.averageWakeCount, 0.5)
+  assert.equal(summary.maxWakeCount, 1)
+  assert.equal(summary.longestStretchMinutes, 540)
+  assert.equal(summary.shortestTotalMinutes, 540)
+  assert.equal(summary.longestTotalMinutes, 540)
+  assert.equal(summary.bedtimeSpreadMinutes, 15)
+})
+
 test('nights are filtered to the nights that touch the selected range', () => {
   const trend = buildSleepTrend(
     [
