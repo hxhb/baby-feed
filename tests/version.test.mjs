@@ -16,11 +16,11 @@ import {
   UpdateCheckError,
 } from '../lib/update-check.ts'
 
-test('package metadata is the canonical v0.28.4 version source', () => {
+test('package metadata is the canonical v0.28.5 version source', () => {
   const packageMetadata = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 
-  assert.equal(packageMetadata.version, '0.28.4')
-  assert.equal(formatDisplayVersion(packageMetadata.version), 'v0.28.4')
+  assert.equal(packageMetadata.version, '0.28.5')
+  assert.equal(formatDisplayVersion(packageMetadata.version), 'v0.28.5')
 })
 
 test('semantic versions are normalized and compared numerically', () => {
