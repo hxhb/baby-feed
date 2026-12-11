@@ -92,6 +92,7 @@ COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/app/generated/prisma ./app/generated/prisma
 COPY --from=builder /app/scripts/migrate.mjs ./scripts/migrate.mjs
 COPY --from=builder /app/scripts/set-admin.mjs ./scripts/set-admin.mjs
+COPY --from=builder /app/scripts/backup.mjs ./scripts/backup.mjs
 COPY --from=builder /app/start.sh ./start.sh
 
 # 创建数据目录与运行时缓存目录，并设置权限（否则 nextjs 无法写 .next/cache）

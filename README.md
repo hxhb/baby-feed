@@ -321,7 +321,7 @@ docker compose up -d --build
 
 ### 部署注意
 
-- **备份要带上 WAL**：数据库运行在 WAL 模式，只复制 `baby-feed.db` 会丢掉 `-wal` 里尚未落盘的写入。用 `sqlite3 data/baby-feed.db ".backup '/path/backup.db'"`，或停容器后复制整个 `data` 目录。
+- **备份走容器内快照**：数据库运行在 WAL 模式，提交先落在 `baby-feed.db-wal`，只复制 `baby-feed.db` 会丢掉尚未 checkpoint 的写入。用 `docker exec -u nextjs baby-feed node scripts/backup.mjs /app/data/backup.db`：脚本通过 `VACUUM INTO` 读取同一连接（含 WAL），校验 `integrity_check`、表结构与迁移记录后才替换目标文件，失败时保留上一份备份并返回非零码。停容器后复制整个 `data` 目录同样有效。
 - **反向代理要传真实 IP**：`TRUST_PROXY=true` 时只采信代理写入的 `X-Real-IP`，或 `X-Forwarded-For` 的最后一跳。缺少这个头时所有请求落进同一个限流桶，一个人触发限流会导致其他人也登录失败。
 - **API 未登录返回 401**：页面请求仍然跳转 `/login`，`/api/*` 返回 JSON，小程序和脚本可以直接按状态码处理。
 - **内存上限按峰值给**：稳态 RSS 约 85–115 MB，冷启动峰值约 230 MB，所以 compose 的内存上限设为 384 MB。把上限压到接近稳态值会在启动瞬间被 OOM kill；批量部署按稳态估算密度即可，上限只是保险丝。
