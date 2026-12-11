@@ -11,7 +11,7 @@ test('daily sleep chart uses sleep-cycle days, stacks night sleep with daytime n
   assert.match(statsSource, /按作息日统计（当日小睡 \+ 当晚整夜）/)
   assert.match(statsSource, /<Bar dataKey="夜间睡眠" stackId="sleep"[^>]*name="夜间睡眠\(小时\)"/)
   assert.match(statsSource, /<Bar dataKey="白天小睡" stackId="sleep"[^>]*name="白天小睡\(小时\)"/)
-  assert.match(statsSource, /<LabelList dataKey="sleepLabel" position="top"/)
+  assert.match(statsSource, /<LabelList dataKey="labelTop" content=\{renderSleepValueLabel\(sleepLabelFontSizeValue\)\} \/>/)
   assert.match(statsSource, /const nightHours = Math\.round\(nightMinutes \/ 60 \* 10\) \/ 10/)
   assert.match(statsSource, /const daytimeHours = Math\.round\(daytimeMinutes \/ 60 \* 10\) \/ 10/)
   assert.match(statsSource, /趋势总时长: day\.isIncomplete \? null : totalHours/)
@@ -94,11 +94,23 @@ test('every night row shows its own duration and the 0 点前 / 0 点后 split',
   assert.match(cardSource, /0 点后 /)
 })
 
-test('narrow screens hide the bar value labels instead of overlapping them', () => {
-  assert.match(statsSource, /function useNarrowChart\(\)/)
-  assert.match(statsSource, /window\.matchMedia\('\(max-width: 767px\)'\)/)
-  assert.match(statsSource, /const hideSleepBarLabels = useNarrowChart\(\)/)
-  assert.match(statsSource, /\{hideSleepBarLabels \? null : \(/)
+test('each bar labels only the total, with the split left to the tooltip', () => {
+  assert.match(statsSource, /<LabelList dataKey="labelFlat" content=\{renderSleepValueLabel\(sleepLabelFontSizeValue\)\} \/>/)
+  assert.match(statsSource, /<LabelList dataKey="labelTop" content=\{renderSleepValueLabel\(sleepLabelFontSizeValue\)\} \/>/)
+  assert.match(statsSource, /labelFlat: daytimeMinutes > 0 \? '' : totalLabel/)
+  assert.match(statsSource, /labelTop: daytimeMinutes > 0 \? totalLabel : ''/)
+  assert.match(statsSource, /点击柱体高亮对应夜晚/)
+  assert.doesNotMatch(statsSource, /renderSleepStackLabel|SLEEP_LABEL_LINE_COLORS|labelBlock/)
+  assert.doesNotMatch(statsSource, /sleepLabelStyle, '夜'|sleepLabelStyle, '昼'/)
+  assert.doesNotMatch(statsSource, /useNarrowChart|hideSleepBarLabels/)
+  assert.doesNotMatch(statsSource, /dataKey="sleepLabel"/)
+})
+
+test('bar labels pick their granularity from the measured bar slot', () => {
+  assert.match(statsSource, /onWidthChange=\{setSleepChartWidth\}/)
+  assert.match(statsSource, /sleepBarSlotWidth\(sleepChartWidth, sleepCycleDays.length\)/)
+  assert.match(statsSource, /pickSleepLabelStyle\(sleepBarSlot\)/)
+  assert.match(statsSource, /sleepLabelFontSize\(sleepLabelStyle, sleepBarSlot\)/)
 })
 
 test('dense ranges swap the bar legend for the line legend and drop the click hint', () => {
@@ -109,7 +121,7 @@ test('dense ranges swap the bar legend for the line legend and drop the click hi
   assert.match(statsSource, /border-t-2 border-dashed border-plum-500/)
   assert.match(
     statsSource,
-    /\{hasIncompleteSleepDay \? \(\s*<span className="text-foreground-subtle">半透明为未完成作息<\/span>\s*\) : null\}\s*<span className="text-foreground-subtle">点击柱体高亮对应夜晚<\/span>/,
+    /\{hasIncompleteSleepDay \? \(\s*<span className="text-foreground-subtle">半透明为未完成作息<\/span>\s*\) : null\}[\s\S]*?<span className="text-foreground-subtle">点击柱体高亮对应夜晚<\/span>/,
   )
 })
 

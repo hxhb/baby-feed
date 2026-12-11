@@ -26,6 +26,7 @@ import ToothGrowthStats from '@/components/ToothGrowthStats'
 import NightSleepTrendCard from '@/components/NightSleepTrendCard'
 import { formatSleepDuration, summarizeSleepCycleDays, type SleepCycleDay } from '@/lib/sleep-trend'
 import { pickAxisTicks } from '@/lib/chart-axis'
+import { formatSleepLabel, pickSleepLabelStyle, sleepBarSlotWidth, sleepLabelFontSize } from '@/lib/sleep-chart-labels'
 import { generateWHOCurve } from '@/lib/who-growth-standards'
 import { getBeijingToday, formatBeijingTime, formatDurationChinese } from '@/lib/time'
 import { buildVaccineProgressGroups } from '@/lib/vaccine-progress'
@@ -71,9 +72,11 @@ type MeasuredChartElement = ReactElement<{
 function StableResponsiveChart({
   className,
   children,
+  onWidthChange,
 }: {
   className: string
   children: MeasuredChartElement
+  onWidthChange?: (width: number) => void
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
@@ -86,10 +89,12 @@ function StableResponsiveChart({
 
     const updateSize = () => {
       const { width, height } = node.getBoundingClientRect()
-      setSize(prev => {
-        const nextWidth = Math.floor(width)
-        const nextHeight = Math.floor(height)
+      const nextWidth = Math.floor(width)
+      const nextHeight = Math.floor(height)
 
+      onWidthChange?.(nextWidth)
+
+      setSize(prev => {
         if (prev.width === nextWidth && prev.height === nextHeight) {
           return prev
         }
@@ -112,7 +117,7 @@ function StableResponsiveChart({
     observer.observe(node)
 
     return () => observer.disconnect()
-  }, [])
+  }, [onWidthChange])
 
   const isReady = size.width > 0 && size.height > 0
 
@@ -129,23 +134,30 @@ function StableResponsiveChart({
 }
 
 /**
- * 窄屏下柱顶数值标签会互相压住：7 根柱子挤在 390px 宽时
- * 「11时5分 11时20分 11时10分」几乎连成一片，因此窄屏隐藏标签，
- * 数值改由 tooltip 与下方夜睡卡片承载。
+ * 柱顶总睡眠时长。夜睡与白天小睡的明细放在 tooltip 与下方夜睡卡片里，
+ * 柱顶只留一个数字，窄屏上才不会互相压住。
  */
-function useNarrowChart() {
-  const [narrow, setNarrow] = useState(false)
+function renderSleepValueLabel(fontSize: number) {
+  return function SleepValueLabel(props: LabelProps) {
+    const text = typeof props.value === 'string' ? props.value : ''
+    if (!text) return null
 
-  useEffect(() => {
-    const query = window.matchMedia('(max-width: 767px)')
-    const update = () => setNarrow(query.matches)
-
-    update()
-    query.addEventListener('change', update)
-    return () => query.removeEventListener('change', update)
-  }, [])
-
-  return narrow
+    return (
+      <text
+        x={Number(props.x) + Number(props.width) / 2}
+        y={Number(props.y) - 5}
+        textAnchor="middle"
+        fontSize={fontSize}
+        fontWeight={700}
+        fill="#5e4a6b"
+        stroke="var(--chart-mask)"
+        strokeWidth={2.5}
+        paintOrder="stroke"
+      >
+        {text}
+      </text>
+    )
+  }
 }
 
 /**
@@ -480,6 +492,7 @@ export default function StatsComponent({
   })
   const [activeSubpage, setActiveSubpage] = useState<StatsSubpage>(defaultTab)
   const [highlightedSleepDate, setHighlightedSleepDate] = useState<string | null>(null)
+  const [sleepChartWidth, setSleepChartWidth] = useState(0)
   const heatmapScrollRef = useRef<HTMLDivElement | null>(null)
   const statsRequestIdRef = useRef(0)
   const initialStatsUsedRef = useRef(false)
@@ -498,7 +511,6 @@ export default function StatsComponent({
     return false
   })
   const [showCompletedVaccines, setShowCompletedVaccines] = useState(false)
-  const hideSleepBarLabels = useNarrowChart()
   const today = getBeijingToday()
   const rangeDayCount = rangeSelection.kind === 'preset'
     ? rangeSelection.days
@@ -814,6 +826,9 @@ export default function StatsComponent({
     isNightOngoing: false,
     isIncomplete: false,
   })) || [])
+  const sleepBarSlot = sleepBarSlotWidth(sleepChartWidth, sleepCycleDays.length)
+  const sleepLabelStyle = pickSleepLabelStyle(sleepBarSlot)
+  const sleepLabelFontSizeValue = sleepLabelFontSize(sleepLabelStyle, sleepBarSlot)
   const sleepChartData = sleepCycleDays.map(day => {
     const parts = day.date.split('-')
     const totalMinutes = day.totalMinutes
@@ -822,9 +837,7 @@ export default function StatsComponent({
     const totalHours = Math.round(totalMinutes / 60 * 10) / 10
     const nightHours = Math.round(nightMinutes / 60 * 10) / 10
     const daytimeHours = Math.round(daytimeMinutes / 60 * 10) / 10
-    const sleepLabel = totalMinutes > 0
-      ? formatDurationChinese(totalMinutes, true)
-      : ''
+    const totalLabel = formatSleepLabel(totalMinutes, sleepLabelStyle)
     return {
       date: `${parseInt(parts[1])}/${parseInt(parts[2])}`,
       rawDate: day.date,
@@ -836,7 +849,8 @@ export default function StatsComponent({
       睡眠次数: day.sleepCount,
       daytimeCount: day.daytimeCount,
       nightSegmentCount: day.nightSegmentCount,
-      sleepLabel,
+      labelFlat: daytimeMinutes > 0 ? '' : totalLabel,
+      labelTop: daytimeMinutes > 0 ? totalLabel : '',
       totalMinutes,
       nightMinutes,
       daytimeMinutes,
@@ -1479,8 +1493,8 @@ export default function StatsComponent({
                             </span>
                           ) : null}
                         </div>
-                        <StableResponsiveChart className="min-w-0 h-56 sm:h-64 -ml-2">
-                          <ComposedChart data={sleepChartData} margin={{ top: 22, right: 18, left: -10, bottom: 0 }} style={{ outline: 'none' }}>
+                        <StableResponsiveChart className="min-w-0 h-56 sm:h-64 -ml-2" onWidthChange={setSleepChartWidth}>
+                          <ComposedChart data={sleepChartData} margin={{ top: 24, right: 18, left: -10, bottom: 0 }} style={{ outline: 'none' }}>
                             <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
                             <XAxis dataKey="date" ticks={sleepAxisTicks} interval={0} tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} axisLine={{ stroke: 'var(--chart-axis)' }} tickLine={false} />
                             <YAxis tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} tickFormatter={(v) => `${v}时`} axisLine={false} tickLine={false} domain={[0, (dataMax: number) => Math.ceil(dataMax) + 1]} />
@@ -1552,6 +1566,7 @@ export default function StatsComponent({
                                       strokeWidth={highlightedSleepDate === entry.rawDate ? 1.5 : 0}
                                     />
                                   ))}
+                                  <LabelList dataKey="labelFlat" content={renderSleepValueLabel(sleepLabelFontSizeValue)} />
                                 </Bar>
                                 <Bar dataKey="白天小睡" stackId="sleep" fill="#d9c6e0" name="白天小睡(小时)" radius={[3, 3, 0, 0]} barSize={18} cursor="pointer" onClick={handleSleepBarClick}>
                                   {sleepChartData.map((entry) => (
@@ -1563,22 +1578,8 @@ export default function StatsComponent({
                                       strokeWidth={highlightedSleepDate === entry.rawDate ? 1.5 : 0}
                                     />
                                   ))}
+                                  <LabelList dataKey="labelTop" content={renderSleepValueLabel(sleepLabelFontSizeValue)} />
                                 </Bar>
-                                <Line
-                                  dataKey="睡眠时长"
-                                  stroke="transparent"
-                                  strokeWidth={0}
-                                  dot={false}
-                                  activeDot={false}
-                                  legendType="none"
-                                  tooltipType="none"
-                                  name="总睡眠合计"
-                                  isAnimationActive={false}
-                                >
-                                  {hideSleepBarLabels ? null : (
-                                    <LabelList dataKey="sleepLabel" position="top" fill="#5e4a6b" fontSize={10} fontWeight={600} />
-                                  )}
-                                </Line>
                               </>
                             )}
                           </ComposedChart>
