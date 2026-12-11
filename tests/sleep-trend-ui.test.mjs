@@ -93,3 +93,34 @@ test('every night row shows its own duration and the 0 点前 / 0 点后 split',
   assert.match(cardSource, /0 点前 /)
   assert.match(cardSource, /0 点后 /)
 })
+
+test('narrow screens hide the bar value labels instead of overlapping them', () => {
+  assert.match(statsSource, /function useNarrowChart\(\)/)
+  assert.match(statsSource, /window\.matchMedia\('\(max-width: 767px\)'\)/)
+  assert.match(statsSource, /const hideSleepBarLabels = useNarrowChart\(\)/)
+  assert.match(statsSource, /\{hideSleepBarLabels \? null : \(/)
+})
+
+test('dense ranges swap the bar legend for the line legend and drop the click hint', () => {
+  assert.match(
+    statsSource,
+    /\{isDenseRange \? \(\s*<>\s*<span className="flex items-center gap-1">\s*<span className="h-0 w-4 border-t-2 border-plum-500" \/>\s*总睡眠/,
+  )
+  assert.match(statsSource, /border-t-2 border-dashed border-plum-500/)
+  assert.match(
+    statsSource,
+    /\{hasIncompleteSleepDay \? \(\s*<span className="text-foreground-subtle">半透明为未完成作息<\/span>\s*\) : null\}\s*<span className="text-foreground-subtle">点击柱体高亮对应夜晚<\/span>/,
+  )
+})
+
+test('daily trend charts reserve right margin for the last axis label', () => {
+  const margins = [
+    ...statsSource.matchAll(
+      /<ComposedChart data=\{(?:chartData|sleepChartData|diaperChartData|feedingStructureData|breastSideData)\} margin=\{\{ top: \d+, right: (\d+)/g,
+    ),
+  ]
+  assert.equal(margins.length, 5)
+  for (const [, right] of margins) {
+    assert.ok(Number(right) >= 16, `right margin ${right} clips the last tick label`)
+  }
+})

@@ -129,6 +129,26 @@ function StableResponsiveChart({
 }
 
 /**
+ * 窄屏下柱顶数值标签会互相压住：7 根柱子挤在 390px 宽时
+ * 「11时5分 11时20分 11时10分」几乎连成一片，因此窄屏隐藏标签，
+ * 数值改由 tooltip 与下方夜睡卡片承载。
+ */
+function useNarrowChart() {
+  const [narrow, setNarrow] = useState(false)
+
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 767px)')
+    const update = () => setNarrow(query.matches)
+
+    update()
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
+
+  return narrow
+}
+
+/**
  * 智能稀疏标签渲染器：数据点多时只显示首末点 + 均匀间隔点的标签，
  * 并上下交替偏移防止相邻标签重叠。
  */
@@ -478,6 +498,7 @@ export default function StatsComponent({
     return false
   })
   const [showCompletedVaccines, setShowCompletedVaccines] = useState(false)
+  const hideSleepBarLabels = useNarrowChart()
   const today = getBeijingToday()
   const rangeDayCount = rangeSelection.kind === 'preset'
     ? rangeSelection.days
@@ -1207,7 +1228,7 @@ export default function StatsComponent({
                       </span>
                     </div>
                     <StableResponsiveChart className="min-w-0 h-60 sm:h-72 -mx-1">
-                      <ComposedChart data={chartData} margin={{ top: 24, right: 4, left: 0, bottom: 0 }} barGap={1} barCategoryGap="20%" style={{ outline: 'none' }}>
+                      <ComposedChart data={chartData} margin={{ top: 24, right: 18, left: 0, bottom: 0 }} barGap={1} barCategoryGap="20%" style={{ outline: 'none' }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
                         <XAxis dataKey="date" ticks={feedingAxisTicks} interval={0} tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} axisLine={{ stroke: 'var(--chart-axis)' }} tickLine={false} />
                         <YAxis
@@ -1459,7 +1480,7 @@ export default function StatsComponent({
                           ) : null}
                         </div>
                         <StableResponsiveChart className="min-w-0 h-56 sm:h-64 -ml-2">
-                          <ComposedChart data={sleepChartData} margin={{ top: 22, right: 5, left: -10, bottom: 0 }} style={{ outline: 'none' }}>
+                          <ComposedChart data={sleepChartData} margin={{ top: 22, right: 18, left: -10, bottom: 0 }} style={{ outline: 'none' }}>
                             <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
                             <XAxis dataKey="date" ticks={sleepAxisTicks} interval={0} tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} axisLine={{ stroke: 'var(--chart-axis)' }} tickLine={false} />
                             <YAxis tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} tickFormatter={(v) => `${v}时`} axisLine={false} tickLine={false} domain={[0, (dataMax: number) => Math.ceil(dataMax) + 1]} />
@@ -1554,25 +1575,42 @@ export default function StatsComponent({
                                   name="总睡眠合计"
                                   isAnimationActive={false}
                                 >
-                                  <LabelList dataKey="sleepLabel" position="top" fill="#5e4a6b" fontSize={10} fontWeight={600} />
+                                  {hideSleepBarLabels ? null : (
+                                    <LabelList dataKey="sleepLabel" position="top" fill="#5e4a6b" fontSize={10} fontWeight={600} />
+                                  )}
                                 </Line>
                               </>
                             )}
                           </ComposedChart>
                         </StableResponsiveChart>
                         <div className="mt-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] text-foreground-muted">
-                          <span className="flex items-center gap-1">
-                            <span className="h-2 w-2.5 rounded-sm bg-plum-500" />
-                            当晚夜睡
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <span className="h-2 w-2.5 rounded-sm bg-plum-200" />
-                            白天小睡
-                          </span>
-                          {!isDenseRange && hasIncompleteSleepDay ? (
-                            <span className="text-foreground-subtle">半透明为未完成作息</span>
-                          ) : null}
-                          <span className="text-foreground-subtle">点击柱体高亮对应夜晚</span>
+                          {isDenseRange ? (
+                            <>
+                              <span className="flex items-center gap-1">
+                                <span className="h-0 w-4 border-t-2 border-plum-500" />
+                                总睡眠
+                              </span>
+                              <span className="flex items-center gap-1">
+                                <span className="h-0 w-4 border-t-2 border-dashed border-plum-500" />
+                                当晚夜睡
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <span className="flex items-center gap-1">
+                                <span className="h-2 w-2.5 rounded-sm bg-plum-500" />
+                                当晚夜睡
+                              </span>
+                              <span className="flex items-center gap-1">
+                                <span className="h-2 w-2.5 rounded-sm bg-plum-200" />
+                                白天小睡
+                              </span>
+                              {hasIncompleteSleepDay ? (
+                                <span className="text-foreground-subtle">半透明为未完成作息</span>
+                              ) : null}
+                              <span className="text-foreground-subtle">点击柱体高亮对应夜晚</span>
+                            </>
+                          )}
                         </div>
                       </>
                     ) : (
@@ -2110,7 +2148,7 @@ export default function StatsComponent({
                   </div>
                   {hasDiaperData ? (
                     <StableResponsiveChart className="min-w-0 h-56 sm:h-72 -ml-2">
-                      <ComposedChart data={diaperChartData} margin={{ top: 25, right: 5, left: -10, bottom: 0 }} barCategoryGap="25%" style={{ outline: 'none' }}>
+                      <ComposedChart data={diaperChartData} margin={{ top: 25, right: 18, left: -10, bottom: 0 }} barCategoryGap="25%" style={{ outline: 'none' }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
                         <XAxis dataKey="date" ticks={diaperAxisTicks} interval={0} tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} axisLine={{ stroke: 'var(--chart-axis)' }} tickLine={false} />
                         <YAxis tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} axisLine={false} tickLine={false} />
@@ -2158,7 +2196,7 @@ export default function StatsComponent({
                   </div>
                   {hasFeedingStructureData ? (
                     <StableResponsiveChart className="min-w-0 h-56 sm:h-72 -ml-2">
-                      <ComposedChart data={feedingStructureData} margin={{ top: 20, right: 5, left: -10, bottom: 0 }} barCategoryGap="25%" style={{ outline: 'none' }}>
+                      <ComposedChart data={feedingStructureData} margin={{ top: 20, right: 18, left: -10, bottom: 0 }} barCategoryGap="25%" style={{ outline: 'none' }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
                         <XAxis dataKey="date" ticks={feedingStructureAxisTicks} interval={0} tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} axisLine={{ stroke: 'var(--chart-axis)' }} tickLine={false} />
                         <YAxis tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} axisLine={false} tickLine={false} />
@@ -2219,7 +2257,7 @@ export default function StatsComponent({
                   </div>
                   {hasBreastSideData ? (
                     <StableResponsiveChart className="min-w-0 h-56 sm:h-72 -ml-2">
-                      <ComposedChart data={breastSideData} margin={{ top: 25, right: 5, left: -10, bottom: 0 }} barGap={4} barCategoryGap="30%" style={{ outline: 'none' }}>
+                      <ComposedChart data={breastSideData} margin={{ top: 25, right: 18, left: -10, bottom: 0 }} barGap={4} barCategoryGap="30%" style={{ outline: 'none' }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
                         <XAxis dataKey="date" ticks={breastSideAxisTicks} interval={0} tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} axisLine={{ stroke: 'var(--chart-axis)' }} tickLine={false} />
                         <YAxis tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} tickFormatter={(v) => `${v}分`} axisLine={false} tickLine={false} />
