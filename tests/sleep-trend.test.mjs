@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {
   buildNightSleepBars,
   buildNightSleepEntries,
+  buildSleepCycleDays,
   buildSleepDayParts,
   buildSleepTrend,
   classifySleepInterval,
@@ -13,6 +14,7 @@ import {
   offsetToClockText,
   splitSleepByDay,
   summarizeNightSleep,
+  summarizeSleepCycleDays,
 } from '../lib/sleep-trend.ts'
 
 const record = (id, startTime, endTime) => ({ id, startTime, endTime })
@@ -243,4 +245,137 @@ test('clock helpers render offsets across midnight', () => {
   assert.equal(offsetToClockText(150), '20:30')
   assert.equal(offsetToClockText(360), '00:00')
   assert.equal(offsetToClockText(750), '06:30')
+})
+
+test('buildSleepCycleDays keeps overnight sleep whole on its bedtime day instead of splitting at midnight', () => {
+  const cycles = buildSleepCycleDays(
+    [
+      record('nap1', '2026-04-10T13:30:00+08:00', '2026-04-10T14:30:00+08:00'),
+      record('night1', '2026-04-10T20:00:00+08:00', '2026-04-11T08:00:00+08:00'),
+      record('nap2', '2026-04-11T10:00:00+08:00', '2026-04-11T11:00:00+08:00'),
+    ],
+    {
+      startDate: '2026-04-10',
+      endDate: '2026-04-11',
+      nowMs: new Date('2026-04-12T12:00:00+08:00').getTime(),
+    },
+  )
+
+  assert.equal(cycles.length, 2)
+  assert.equal(cycles[0].date, '2026-04-10')
+  assert.equal(cycles[0].daytimeMinutes, 60)
+  assert.equal(cycles[0].daytimeCount, 1)
+  assert.equal(cycles[0].nightMinutes, 720)
+  assert.equal(cycles[0].nightSegmentCount, 1)
+  assert.equal(cycles[0].totalMinutes, 780)
+  assert.equal(cycles[0].sleepCount, 2)
+  assert.equal(cycles[0].nightCrossesMidnight, true)
+  assert.equal(cycles[0].isIncomplete, false)
+
+  // 次日不再被塞入前一天晚上的后半夜 8 小时
+  assert.equal(cycles[1].date, '2026-04-11')
+  assert.equal(cycles[1].daytimeMinutes, 60)
+  assert.equal(cycles[1].nightMinutes, 0)
+  assert.equal(cycles[1].totalMinutes, 60)
+  assert.equal(cycles[1].isIncomplete, false)
+})
+
+test('buildSleepCycleDays merges post-midnight night wakings onto the bedtime cycle day', () => {
+  const cycles = buildSleepCycleDays(
+    [
+      record('n1', '2026-04-10T20:30:00+08:00', '2026-04-11T01:30:00+08:00'),
+      record('n2', '2026-04-11T02:00:00+08:00', '2026-04-11T06:30:00+08:00'),
+      record('nap', '2026-04-11T13:00:00+08:00', '2026-04-11T14:00:00+08:00'),
+    ],
+    {
+      startDate: '2026-04-10',
+      endDate: '2026-04-11',
+      nowMs: new Date('2026-04-12T12:00:00+08:00').getTime(),
+    },
+  )
+
+  assert.equal(cycles[0].date, '2026-04-10')
+  assert.equal(cycles[0].nightMinutes, 570)
+  assert.equal(cycles[0].nightSegmentCount, 2)
+  assert.equal(cycles[0].totalMinutes, 570)
+
+  assert.equal(cycles[1].date, '2026-04-11')
+  assert.equal(cycles[1].daytimeMinutes, 60)
+  assert.equal(cycles[1].nightMinutes, 0)
+  assert.equal(cycles[1].totalMinutes, 60)
+})
+
+test('buildSleepCycleDays marks today pending and summarizeSleepCycleDays excludes it from averages', () => {
+  const cycles = buildSleepCycleDays(
+    [
+      record('d1-nap', '2026-04-09T13:00:00+08:00', '2026-04-09T14:30:00+08:00'),
+      record('d1-night', '2026-04-09T20:00:00+08:00', '2026-04-10T07:00:00+08:00'),
+      record('d2-nap', '2026-04-10T13:00:00+08:00', '2026-04-10T15:00:00+08:00'),
+      record('d2-night', '2026-04-10T20:00:00+08:00', '2026-04-11T08:00:00+08:00'),
+      record('d3-nap', '2026-04-11T13:00:00+08:00', '2026-04-11T14:30:00+08:00'),
+    ],
+    {
+      startDate: '2026-04-09',
+      endDate: '2026-04-11',
+      nowMs: new Date('2026-04-11T15:30:00+08:00').getTime(),
+    },
+  )
+
+  assert.deepEqual(
+    cycles.map((c) => ({ date: c.date, total: c.totalMinutes, incomplete: c.isIncomplete })),
+    [
+      { date: '2026-04-09', total: 750, incomplete: false },
+      { date: '2026-04-10', total: 840, incomplete: false },
+      { date: '2026-04-11', total: 90, incomplete: true },
+    ],
+  )
+
+  const summary = summarizeSleepCycleDays(cycles)
+  assert.equal(summary.activeDays, 3)
+  assert.equal(summary.completedDays, 2)
+  assert.equal(summary.averageTotalMinutes, 795)
+  assert.equal(summary.peakDay?.date, '2026-04-10')
+  assert.equal(summary.hasIncomplete, true)
+  assert.equal(summary.hasOngoingNight, false)
+})
+
+test('ongoing overnight sleep marks its bedtime cycle day incomplete and keeps it out of averages', () => {
+  const cycles = buildSleepCycleDays(
+    [
+      record('d1-night', '2026-04-09T20:00:00+08:00', '2026-04-10T07:00:00+08:00'),
+      record('d2-night', '2026-04-10T20:00:00+08:00', null),
+    ],
+    {
+      startDate: '2026-04-09',
+      endDate: '2026-04-11',
+      nowMs: new Date('2026-04-11T04:00:00+08:00').getTime(),
+    },
+  )
+
+  const ongoingDay = cycles.find((c) => c.date === '2026-04-10')
+  assert.equal(ongoingDay.nightMinutes, 480)
+  assert.equal(ongoingDay.isNightOngoing, true)
+  assert.equal(ongoingDay.isIncomplete, true)
+
+  const summary = summarizeSleepCycleDays(cycles)
+  assert.equal(summary.completedDays, 1)
+  assert.equal(summary.averageTotalMinutes, 660)
+  assert.equal(summary.hasOngoingNight, true)
+})
+
+test('buildSleepTrend returns natural days, nights, and cycle days together', () => {
+  const trend = buildSleepTrend(
+    [record('a', '2026-04-10T20:00:00+08:00', '2026-04-11T08:00:00+08:00')],
+    {
+      startDate: '2026-04-10',
+      endDate: '2026-04-11',
+      nowMs: new Date('2026-04-12T12:00:00+08:00').getTime(),
+    },
+  )
+
+  assert.equal(trend.days.length, 2)
+  assert.equal(trend.nights.length, 1)
+  assert.equal(trend.cycles.length, 2)
+  assert.equal(trend.cycles[0].totalMinutes, 720)
+  assert.equal(trend.cycles[1].totalMinutes, 0)
 })

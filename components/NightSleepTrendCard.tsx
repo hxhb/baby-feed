@@ -253,7 +253,7 @@ export default function NightSleepTrendCard({
             }
           >
             {sortedEntries.map((entry) => {
-              const highlighted = selectedDate === entry.nightDate || selectedDate === entry.nextDate
+              const highlighted = selectedDate === entry.nightDate
               const isExpanded = expandedNight === entry.nightDate
               const nightLabel = formatNightDateLabel(entry.nightDate)
               const times =

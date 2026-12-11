@@ -5,25 +5,29 @@ import { readFileSync } from 'node:fs'
 const statsSource = readFileSync(new URL('../components/Stats.tsx', import.meta.url), 'utf8')
 const cardSource = readFileSync(new URL('../components/NightSleepTrendCard.tsx', import.meta.url), 'utf8')
 
-test('daily sleep chart stacks night sleep over daytime naps and keeps the total label', () => {
+test('daily sleep chart uses sleep-cycle days, stacks night sleep with daytime naps, and dims incomplete days', () => {
+  assert.match(statsSource, /stats\?\.sleepCycleTrend/)
+  assert.match(statsSource, /summarizeSleepCycleDays\(sleepCycleDays\)/)
+  assert.match(statsSource, /按作息日统计（当日小睡 \+ 当晚整夜）/)
   assert.match(statsSource, /<Bar dataKey="夜间睡眠" stackId="sleep"[^>]*name="夜间睡眠\(小时\)"/)
   assert.match(statsSource, /<Bar dataKey="白天小睡" stackId="sleep"[^>]*name="白天小睡\(小时\)"/)
   assert.match(statsSource, /<LabelList dataKey="sleepLabel" position="top"/)
-  assert.match(statsSource, /夜间睡眠: Math\.round\(nightMinutes \/ 60 \* 10\) \/ 10/)
-  assert.match(statsSource, /白天小睡: Math\.round\(daytimeMinutes \/ 60 \* 10\) \/ 10/)
+  assert.match(statsSource, /const nightHours = Math\.round\(nightMinutes \/ 60 \* 10\) \/ 10/)
+  assert.match(statsSource, /const daytimeHours = Math\.round\(daytimeMinutes \/ 60 \* 10\) \/ 10/)
+  assert.match(statsSource, /趋势总时长: day\.isIncomplete \? null : totalHours/)
+  assert.match(statsSource, /fillOpacity=\{entry\.isIncomplete \? 0\.5 : 1\}/)
 })
 
-test('daily sleep tooltip explains the cross-day split', () => {
+test('daily sleep tooltip explains the whole-night cycle and incomplete status', () => {
   assert.match(statsSource, /总时长：\{durationStr\}/)
-  assert.match(statsSource, /夜间睡眠：\{formatSleepDuration\(d\.nightMinutes\)\}/)
-  assert.match(
-    statsSource,
-    /24:00 前 \{formatSleepDuration\(d\.beforeMidnightMinutes\)\} · 次日 00:00 后 \{formatSleepDuration\(d\.afterMidnightMinutes\)\}/,
-  )
+  assert.match(statsSource, /当晚夜睡：\{formatSleepDuration\(d\.nightMinutes\)\}/)
   assert.match(statsSource, /白天小睡：\{formatSleepDuration\(d\.daytimeMinutes\)\}/)
+  assert.match(statsSource, /今晚夜睡尚未记录，暂不计入日均/)
+  assert.match(statsSource, /当晚睡眠尚未结束，暂不计入日均/)
+  assert.doesNotMatch(statsSource, /24:00 前.*次日 00:00 后/)
 })
 
-test('clicking a day column highlights the matching night rows', () => {
+test('clicking a day column highlights the matching night row 1-to-1', () => {
   assert.match(statsSource, /const handleSleepBarClick = \(entry: unknown\) => \{/)
   assert.match(statsSource, /setHighlightedSleepDate\(previous => \(previous === date \? null : date\)\)/)
   assert.match(statsSource, /onClick=\{handleSleepBarClick\}/)
@@ -31,6 +35,8 @@ test('clicking a day column highlights the matching night rows', () => {
     statsSource,
     /<NightSleepTrendCard[\s\S]*?entries=\{nightSleepTrend\}[\s\S]*?selectedDate=\{highlightedSleepDate\}[\s\S]*?onSelectDate=\{setHighlightedSleepDate\}/,
   )
+  assert.match(cardSource, /const highlighted = selectedDate === entry\.nightDate\b/)
+  assert.doesNotMatch(cardSource, /selectedDate === entry\.nightDate \|\| selectedDate === entry\.nextDate/)
 })
 
 test('night sleep card renders KPI summary and a midnight-split timeline', () => {

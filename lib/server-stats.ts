@@ -2,7 +2,7 @@ import { prisma } from '@/lib/prisma'
 import { getPreloadedBabies, type PreloadedBaby } from '@/lib/server-babies'
 import { getServerSession } from '@/lib/server-auth'
 import { getBeijingDateStr, getBeijingDayRange, getBeijingTodayStr, getBeijingDaysAgoStr, buildSleepAwareOrClause, SLEEP_QUERY_PADDING_MS } from '@/lib/api-helpers'
-import { buildSleepTrend, type NightSleepEntry } from '@/lib/sleep-trend'
+import { buildSleepTrend, type NightSleepEntry, type SleepCycleDay } from '@/lib/sleep-trend'
 
 export interface PreloadedStatsBaby {
   id: string
@@ -94,6 +94,7 @@ export interface PreloadedStatsData {
   babyBirthDate: string | null
   babyGender: string | null
   nightSleepTrend: NightSleepEntry[]
+  sleepCycleTrend: SleepCycleDay[]
 }
 
 export interface PreloadedStatsPageData {
@@ -472,6 +473,7 @@ async function getPreloadedStatsForBaby(userId: string, babyId: string, days = 7
     babyBirthDate: baby.birthDate ? getBeijingDateStr(new Date(baby.birthDate)) : null,
     babyGender: baby.gender || null,
     nightSleepTrend: sleepTrend.nights,
+    sleepCycleTrend: sleepTrend.cycles,
   }
 }
 

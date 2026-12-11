@@ -3,6 +3,7 @@
 import { cloneElement, isValidElement, useState, useEffect, useCallback, useRef, type ReactElement, type ReactNode } from 'react'
 import {
   Bar,
+  Cell,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -23,10 +24,10 @@ import { StatsEmptyState, StatsPanel, StatsRangePicker, StatsSegmentedTabs } fro
 import MemoSection from '@/components/MemoSection'
 import ToothGrowthStats from '@/components/ToothGrowthStats'
 import NightSleepTrendCard from '@/components/NightSleepTrendCard'
-import { formatNightDateLabel, formatSleepDuration } from '@/lib/sleep-trend'
+import { formatSleepDuration, summarizeSleepCycleDays, type SleepCycleDay } from '@/lib/sleep-trend'
 import { pickAxisTicks } from '@/lib/chart-axis'
 import { generateWHOCurve } from '@/lib/who-growth-standards'
-import { getBeijingToday, formatDurationChinese } from '@/lib/time'
+import { getBeijingToday, formatBeijingTime, formatDurationChinese } from '@/lib/time'
 import { buildVaccineProgressGroups } from '@/lib/vaccine-progress'
 import { buildBreastDailyRows, formatBreastDuration } from '@/lib/breast-trend'
 
@@ -777,36 +778,54 @@ export default function StatsComponent({
   }) || []
   const hasBreastSideData = breastSideData.some(day => day.左乳 > 0 || day.右乳 > 0)
 
-  // Sleep trend data
-  const sleepChartData = stats?.lastDays.map(day => {
+  // Sleep trend data (按作息日：当日白天小睡 + 当晚完整夜睡，不再按 00:00 拆分)
+  const sleepCycleDays: SleepCycleDay[] = stats?.sleepCycleTrend ?? (stats?.lastDays.map(day => ({
+    date: day.date,
+    daytimeMinutes: Math.max(0, day.daytimeSleepMinutes ?? 0),
+    daytimeCount: 0,
+    nightMinutes: Math.max(0, day.nightSleepMinutes ?? 0),
+    nightSegmentCount: 0,
+    totalMinutes: day.sleepDurationMinutes,
+    sleepCount: day.sleepCount,
+    nightBedtime: null,
+    nightWakeTime: null,
+    nightCrossesMidnight: false,
+    isNightOngoing: false,
+    isIncomplete: false,
+  })) || [])
+  const sleepChartData = sleepCycleDays.map(day => {
     const parts = day.date.split('-')
-    const totalMinutes = day.sleepDurationMinutes
-    const nightMinutes = Math.max(0, day.nightSleepMinutes ?? 0)
-    const daytimeMinutes = Math.max(0, day.daytimeSleepMinutes ?? 0)
-    const beforeMidnightMinutes = Math.max(0, day.nightSleepBeforeMidnightMinutes ?? 0)
-    const afterMidnightMinutes = Math.max(0, day.nightSleepAfterMidnightMinutes ?? 0)
-    const hours = Math.floor(totalMinutes / 60)
-    const minutes = totalMinutes % 60
+    const totalMinutes = day.totalMinutes
+    const nightMinutes = Math.max(0, day.nightMinutes)
+    const daytimeMinutes = Math.max(0, day.daytimeMinutes)
+    const totalHours = Math.round(totalMinutes / 60 * 10) / 10
+    const nightHours = Math.round(nightMinutes / 60 * 10) / 10
+    const daytimeHours = Math.round(daytimeMinutes / 60 * 10) / 10
     const sleepLabel = totalMinutes > 0
       ? formatDurationChinese(totalMinutes, true)
       : ''
     return {
       date: `${parseInt(parts[1])}/${parseInt(parts[2])}`,
       rawDate: day.date,
-      睡眠时长: Math.round(totalMinutes / 60 * 10) / 10,
-      夜间睡眠: Math.round(nightMinutes / 60 * 10) / 10,
-      白天小睡: Math.round(daytimeMinutes / 60 * 10) / 10,
+      睡眠时长: totalHours,
+      趋势总时长: day.isIncomplete ? null : totalHours,
+      夜间睡眠: nightHours,
+      趋势夜睡: day.isIncomplete ? null : nightHours,
+      白天小睡: daytimeHours,
       睡眠次数: day.sleepCount,
+      daytimeCount: day.daytimeCount,
+      nightSegmentCount: day.nightSegmentCount,
       sleepLabel,
       totalMinutes,
       nightMinutes,
       daytimeMinutes,
-      beforeMidnightMinutes,
-      afterMidnightMinutes,
-      hours,
-      minutes,
+      nightBedtime: day.nightBedtime,
+      nightWakeTime: day.nightWakeTime,
+      nightCrossesMidnight: day.nightCrossesMidnight,
+      isNightOngoing: day.isNightOngoing,
+      isIncomplete: day.isIncomplete,
     }
-  }) || []
+  })
   const hasSleepData = sleepChartData.some(day => day.睡眠时长 > 0 || day.睡眠次数 > 0)
   const nightSleepTrend = stats?.nightSleepTrend ?? []
   const hasDaytimeSleep = sleepChartData.some(day => day.daytimeMinutes > 0)
@@ -818,14 +837,14 @@ export default function StatsComponent({
   const feedingStructureAxisTicks = pickAxisTicks(feedingStructureData.map(day => day.date))
   const breastSideAxisTicks = pickAxisTicks(breastSideData.map(day => day.date))
 
-  // Sleep summary stats
-  const sleepActiveDays = sleepChartData.filter(d => d.totalMinutes > 0).length
-  const totalSleepMinutes = sleepChartData.reduce((sum, d) => sum + d.totalMinutes, 0)
-  const avgSleepMinutes = sleepActiveDays > 0 ? Math.round(totalSleepMinutes / sleepActiveDays) : 0
-  const peakSleepDay = sleepChartData.reduce<typeof sleepChartData[number] | null>((best, d) => {
-    if (!best || d.totalMinutes > best.totalMinutes) return d
-    return best
-  }, null)
+  // Sleep summary stats（日均仅统计已完成整晚的作息日，避免尚未入夜的今天拉低均值）
+  const sleepCycleSummary = summarizeSleepCycleDays(sleepCycleDays)
+  const sleepActiveDays = sleepCycleSummary.activeDays
+  const sleepCompletedDays = sleepCycleSummary.completedDays
+  const avgSleepMinutes = sleepCycleSummary.averageTotalMinutes
+  const peakSleepDay = sleepCycleSummary.peakDay
+  const hasIncompleteSleepDay = sleepCycleSummary.hasIncomplete
+  const hasOngoingNightSleep = sleepCycleSummary.hasOngoingNight
 
   const latestWeightRecord = weightRecords[weightRecords.length - 1] || null
   const previousWeightRecord = weightRecords.length > 1 ? weightRecords[weightRecords.length - 2] : null
@@ -1407,13 +1426,13 @@ export default function StatsComponent({
                   <div className="min-w-0 rounded-card border border-orange-100/90 bg-surface p-3 shadow-card sm:p-3.5">
                     <div className="flex items-center gap-2">
                       <p className="text-sm font-semibold text-foreground">每日睡眠趋势</p>
-                      <p className="hidden text-[11px] text-clay-700 sm:block">按自然日统计夜间与白天</p>
+                      <p className="hidden text-[11px] text-clay-700 sm:block">按作息日统计（当日小睡 + 当晚整夜）</p>
                     </div>
                     {hasSleepData ? (
                       <>
                         {/* Summary row */}
                         <div className="mb-1.5 mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[10px] text-clay-600">
-                          <span className="flex items-baseline gap-1">
+                          <span className="flex items-baseline gap-1" title="仅统计已完成整晚睡眠的作息日，不含今日待夜睡或进行中的记录">
                             日均
                             <span className="text-[11px] font-bold text-clay-800 tabular-nums">
                               {avgSleepMinutes > 0 ? formatDurationChinese(avgSleepMinutes, true) : '—'}
@@ -1427,10 +1446,17 @@ export default function StatsComponent({
                                 : '—'}
                             </span>
                           </span>
-                          <span className="flex items-baseline gap-1">
+                          <span className="flex items-baseline gap-1" title="已完成整晚睡眠的天数">
                             天数
-                            <span className="text-[11px] font-bold text-clay-800 tabular-nums">{sleepActiveDays}天</span>
+                            <span className="text-[11px] font-bold text-clay-800 tabular-nums">
+                              {sleepCompletedDays > 0 ? sleepCompletedDays : sleepActiveDays}天
+                            </span>
                           </span>
+                          {hasIncompleteSleepDay ? (
+                            <span className="rounded-full bg-plum-50 px-1.5 py-0.5 text-[10px] font-medium text-plum-700">
+                              {hasOngoingNightSleep ? '夜睡进行中' : '今日待夜睡'}
+                            </span>
+                          ) : null}
                         </div>
                         <StableResponsiveChart className="min-w-0 h-56 sm:h-64 -ml-2">
                           <ComposedChart data={sleepChartData} margin={{ top: 22, right: 5, left: -10, bottom: 0 }} style={{ outline: 'none' }}>
@@ -1444,34 +1470,79 @@ export default function StatsComponent({
                                 ? formatDurationChinese(d.totalMinutes)
                                 : '无记录'
                               const ageStr = d.rawDate ? formatBabyAge(d.rawDate) : null
+                              const nightRangeStr = d.nightBedtime
+                                ? `${formatBeijingTime(d.nightBedtime)} → ${
+                                    d.nightWakeTime
+                                      ? `${d.nightCrossesMidnight ? '次日 ' : ''}${formatBeijingTime(d.nightWakeTime)}`
+                                      : '睡眠中'
+                                  }`
+                                : null
+                              const nightWakeCount = Math.max(0, d.nightSegmentCount - 1)
                               return (
                                 <div className="rounded-lg border border-[color:var(--chart-tooltip-border)] bg-[color:var(--chart-tooltip-bg)] px-3 py-2 text-xs shadow-md">
-                                  <p className="font-semibold text-foreground">{label}{ageStr ? <span className="ml-1.5 font-normal text-foreground-subtle">({ageStr})</span> : null}</p>
+                                  <p className="font-semibold text-foreground">
+                                    {label}
+                                    {ageStr ? <span className="ml-1.5 font-normal text-foreground-subtle">({ageStr})</span> : null}
+                                    {d.isIncomplete ? (
+                                      <span className="ml-1.5 rounded bg-plum-50 px-1 py-0.5 text-[10px] font-medium text-plum-700">
+                                        {d.isNightOngoing ? '夜睡进行中' : '待夜睡'}
+                                      </span>
+                                    ) : null}
+                                  </p>
                                   <p className="mt-1 text-clay-600">总时长：{durationStr}</p>
                                   {d.nightMinutes > 0 ? (
-                                    <p className="text-plum-600">夜间睡眠：{formatSleepDuration(d.nightMinutes)}</p>
-                                  ) : null}
-                                  {d.nightMinutes > 0 && (d.beforeMidnightMinutes > 0 || d.afterMidnightMinutes > 0) ? (
-                                    <p className="pl-3 text-[11px] text-plum-600">
-                                      {formatNightDateLabel(d.rawDate)} 24:00 前 {formatSleepDuration(d.beforeMidnightMinutes)} · 次日 00:00 后 {formatSleepDuration(d.afterMidnightMinutes)}
+                                    <p className="text-plum-600">
+                                      当晚夜睡：{formatSleepDuration(d.nightMinutes)}
+                                      {nightWakeCount > 0 ? ` · 夜醒${nightWakeCount}次` : ''}
                                     </p>
                                   ) : null}
+                                  {nightRangeStr ? (
+                                    <p className="pl-3 text-[11px] tabular-nums text-plum-600">{nightRangeStr}</p>
+                                  ) : null}
                                   {d.daytimeMinutes > 0 ? (
-                                    <p className="text-plum-500">白天小睡：{formatSleepDuration(d.daytimeMinutes)}</p>
+                                    <p className="text-plum-500">
+                                      白天小睡：{formatSleepDuration(d.daytimeMinutes)}
+                                      {d.daytimeCount > 0 ? `（${d.daytimeCount}次）` : ''}
+                                    </p>
                                   ) : null}
                                   <p className="text-plum-600">次数：{d.睡眠次数}次</p>
+                                  {d.isIncomplete ? (
+                                    <p className="mt-1 text-[10px] text-foreground-muted">
+                                      {d.isNightOngoing ? '当晚睡眠尚未结束，暂不计入日均' : '今晚夜睡尚未记录，暂不计入日均'}
+                                    </p>
+                                  ) : null}
                                 </div>
                               )
                             }} />
                             {isDenseRange ? (
                               <>
-                                <Line type="monotone" dataKey="睡眠时长" stroke="#8f6f9d" strokeWidth={2.25} dot={false} activeDot={{ r: 5 }} name="睡眠时长(小时)" />
-                                <Line type="monotone" dataKey="夜间睡眠" stroke="#8f6f9d" strokeDasharray="4 3" strokeWidth={1.5} dot={false} activeDot={false} name="夜间睡眠(小时)" />
+                                <Line type="monotone" dataKey="趋势总时长" stroke="#8f6f9d" strokeWidth={2.25} dot={false} activeDot={{ r: 5 }} name="睡眠时长(小时)" />
+                                <Line type="monotone" dataKey="趋势夜睡" stroke="#8f6f9d" strokeDasharray="4 3" strokeWidth={1.5} dot={false} activeDot={false} name="夜间睡眠(小时)" />
                               </>
                             ) : (
                               <>
-                                <Bar dataKey="夜间睡眠" stackId="sleep" fill="#8f6f9d" name="夜间睡眠(小时)" barSize={18} cursor="pointer" onClick={handleSleepBarClick} />
-                                <Bar dataKey="白天小睡" stackId="sleep" fill="#d9c6e0" name="白天小睡(小时)" radius={[3, 3, 0, 0]} barSize={18} cursor="pointer" onClick={handleSleepBarClick} />
+                                <Bar dataKey="夜间睡眠" stackId="sleep" fill="#8f6f9d" name="夜间睡眠(小时)" barSize={18} cursor="pointer" onClick={handleSleepBarClick}>
+                                  {sleepChartData.map((entry) => (
+                                    <Cell
+                                      key={`night-${entry.rawDate}`}
+                                      fill="#8f6f9d"
+                                      fillOpacity={entry.isIncomplete ? 0.5 : 1}
+                                      stroke={highlightedSleepDate === entry.rawDate ? '#5e4a6b' : undefined}
+                                      strokeWidth={highlightedSleepDate === entry.rawDate ? 1.5 : 0}
+                                    />
+                                  ))}
+                                </Bar>
+                                <Bar dataKey="白天小睡" stackId="sleep" fill="#d9c6e0" name="白天小睡(小时)" radius={[3, 3, 0, 0]} barSize={18} cursor="pointer" onClick={handleSleepBarClick}>
+                                  {sleepChartData.map((entry) => (
+                                    <Cell
+                                      key={`day-${entry.rawDate}`}
+                                      fill="#d9c6e0"
+                                      fillOpacity={entry.isIncomplete ? 0.55 : 1}
+                                      stroke={highlightedSleepDate === entry.rawDate ? '#5e4a6b' : undefined}
+                                      strokeWidth={highlightedSleepDate === entry.rawDate ? 1.5 : 0}
+                                    />
+                                  ))}
+                                </Bar>
                                 <Line
                                   dataKey="睡眠时长"
                                   stroke="transparent"
@@ -1492,12 +1563,15 @@ export default function StatsComponent({
                         <div className="mt-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] text-foreground-muted">
                           <span className="flex items-center gap-1">
                             <span className="h-2 w-2.5 rounded-sm bg-plum-500" />
-                            夜间睡眠
+                            当晚夜睡
                           </span>
                           <span className="flex items-center gap-1">
                             <span className="h-2 w-2.5 rounded-sm bg-plum-200" />
                             白天小睡
                           </span>
+                          {!isDenseRange && hasIncompleteSleepDay ? (
+                            <span className="text-foreground-subtle">半透明为未完成作息</span>
+                          ) : null}
                           <span className="text-foreground-subtle">点击柱体高亮对应夜晚</span>
                         </div>
                       </>

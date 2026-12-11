@@ -448,6 +448,7 @@ export async function GET(request: NextRequest) {
       babyBirthDate: baby.birthDate ? getBeijingDateStr(new Date(baby.birthDate)) : null,
       babyGender: baby.gender || null,
       nightSleepTrend: sleepTrend.nights,
+      sleepCycleTrend: sleepTrend.cycles,
       memoRecords: memoRecords.map(record => ({
         id: record.id,
         title: record.title,

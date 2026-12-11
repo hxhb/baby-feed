@@ -126,6 +126,32 @@ export interface NightSleepBar {
   endOffsetMinutes: number
 }
 
+export interface SleepCycleDay {
+  /** 作息归属日（YYYY-MM-DD）：当天白天小睡 + 当晚完整夜睡（含跨午夜至次日醒来） */
+  date: string
+  daytimeMinutes: number
+  daytimeCount: number
+  nightMinutes: number
+  nightSegmentCount: number
+  totalMinutes: number
+  sleepCount: number
+  nightBedtime: string | null
+  nightWakeTime: string | null
+  nightCrossesMidnight: boolean
+  isNightOngoing: boolean
+  /** 当日尚未完成整晚睡眠（如今天或夜睡进行中），不计入日均避免拉低均值 */
+  isIncomplete: boolean
+}
+
+export interface SleepCycleSummary {
+  activeDays: number
+  completedDays: number
+  averageTotalMinutes: number
+  peakDay: SleepCycleDay | null
+  hasIncomplete: boolean
+  hasOngoingNight: boolean
+}
+
 export interface SleepTrendOptions {
   nowMs?: number
   startDate?: string
@@ -135,6 +161,7 @@ export interface SleepTrendOptions {
 export interface SleepTrendResult {
   days: SleepDayParts[]
   nights: NightSleepEntry[]
+  cycles: SleepCycleDay[]
 }
 
 function toMs(value: string | Date): number {
@@ -427,6 +454,126 @@ export function buildSleepDayParts(records: readonly SleepRecordLike[]): SleepDa
   return Array.from(map.values()).sort((a, b) => a.date.localeCompare(b.date))
 }
 
+/**
+ * 按「作息日（入睡日 = 当天白天小睡 + 当晚完整夜睡）」聚合睡眠。
+ *
+ * 与自然日拆解不同，跨午夜的整觉不再在 00:00 劈成两半，而是完整归属到入睡当晚，
+ * 与夜睡分布卡片口径 1:1 对齐。当天（尚未入夜）及正在进行中的夜睡会标记为
+ * `isIncomplete`，供界面提示并在计算日均时排除。
+ */
+export function buildSleepCycleDays(
+  records: readonly SleepRecordLike[],
+  options: SleepTrendOptions = {},
+): SleepCycleDay[] {
+  const nowMs = options.nowMs ?? Date.now()
+  const todayDate = getBeijingDate(nowMs)
+  const map = new Map<string, SleepCycleDay>()
+
+  const ensure = (date: string): SleepCycleDay => {
+    const existing = map.get(date)
+    if (existing) return existing
+    const created: SleepCycleDay = {
+      date,
+      daytimeMinutes: 0,
+      daytimeCount: 0,
+      nightMinutes: 0,
+      nightSegmentCount: 0,
+      totalMinutes: 0,
+      sleepCount: 0,
+      nightBedtime: null,
+      nightWakeTime: null,
+      nightCrossesMidnight: false,
+      isNightOngoing: false,
+      isIncomplete: date >= todayDate,
+    }
+    map.set(date, created)
+    return created
+  }
+
+  if (options.startDate && options.endDate && options.startDate <= options.endDate) {
+    let cursor = options.startDate
+    for (let guard = 0; guard < 400 && cursor <= options.endDate; guard += 1) {
+      ensure(cursor)
+      cursor = shiftDate(cursor, 1)
+    }
+  }
+
+  const inRange = (date: string): boolean => {
+    if (options.startDate && date < options.startDate) return false
+    if (options.endDate && date > options.endDate) return false
+    return true
+  }
+
+  // 1. 当天白天小睡
+  records.forEach((record) => {
+    if (!record.startTime) return
+    const startMs = toMs(record.startTime)
+    if (!Number.isFinite(startMs)) return
+
+    const endMsRaw = record.endTime == null ? nowMs : toMs(record.endTime)
+    if (!Number.isFinite(endMsRaw) || endMsRaw <= startMs) return
+    if (record.endTime == null && endMsRaw - startMs > MAX_ONGOING_MINUTES * MINUTE_MS) return
+
+    const classification = classifySleepInterval(new Date(startMs), new Date(endMsRaw))
+    if (classification.kind !== 'daytime') return
+
+    const durationMinutes = Math.max(0, Math.round((endMsRaw - startMs) / MINUTE_MS))
+    if (durationMinutes <= 0) return
+
+    const date = classification.nightDate
+    if (!inRange(date)) return
+
+    const cycle = ensure(date)
+    cycle.daytimeMinutes += durationMinutes
+    cycle.daytimeCount += 1
+  })
+
+  // 2. 当晚完整夜睡：复用 buildNightSleepEntries，确保与夜睡分布卡片完全同源
+  const nights = buildNightSleepEntries(records, options)
+  nights.forEach((night) => {
+    if (!inRange(night.nightDate)) return
+    const cycle = ensure(night.nightDate)
+    cycle.nightMinutes = night.totalMinutes
+    cycle.nightSegmentCount = night.segmentCount
+    cycle.nightBedtime = night.bedtime
+    cycle.nightWakeTime = night.wakeTime
+    cycle.nightCrossesMidnight = night.crossesMidnight
+    cycle.isNightOngoing = night.isOngoing
+    cycle.isIncomplete = cycle.date >= todayDate || night.isOngoing
+  })
+
+  const result = Array.from(map.values()).sort((a, b) => a.date.localeCompare(b.date))
+  result.forEach((cycle) => {
+    cycle.totalMinutes = cycle.daytimeMinutes + cycle.nightMinutes
+    cycle.sleepCount = cycle.daytimeCount + cycle.nightSegmentCount
+  })
+  return result
+}
+
+export function summarizeSleepCycleDays(days: readonly SleepCycleDay[]): SleepCycleSummary {
+  const active = days.filter((day) => day.totalMinutes > 0)
+  const completed = active.filter((day) => !day.isIncomplete)
+  const averageTotalMinutes =
+    completed.length > 0
+      ? Math.round(completed.reduce((sum, day) => sum + day.totalMinutes, 0) / completed.length)
+      : 0
+
+  const peakPool = completed.length > 0 ? completed : active
+  const peakDay = peakPool.reduce<SleepCycleDay | null>((best, day) => {
+    if (!best || day.totalMinutes > best.totalMinutes) return day
+    return best
+  }, null)
+
+  return {
+    activeDays: active.length,
+    completedDays: completed.length,
+    averageTotalMinutes,
+    peakDay,
+    hasIncomplete: days.some((day) => day.isIncomplete),
+    hasOngoingNight: days.some((day) => day.isNightOngoing),
+  }
+}
+
 export function buildSleepTrend(
   records: readonly SleepRecordLike[],
   options: SleepTrendOptions = {},
@@ -434,6 +581,7 @@ export function buildSleepTrend(
   return {
     days: buildSleepDayParts(records),
     nights: buildNightSleepEntries(records, options),
+    cycles: buildSleepCycleDays(records, options),
   }
 }
 
