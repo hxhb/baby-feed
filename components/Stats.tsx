@@ -24,6 +24,7 @@ import MemoSection from '@/components/MemoSection'
 import ToothGrowthStats from '@/components/ToothGrowthStats'
 import NightSleepTrendCard from '@/components/NightSleepTrendCard'
 import { formatNightDateLabel, formatSleepDuration } from '@/lib/sleep-trend'
+import { pickAxisTicks } from '@/lib/chart-axis'
 import { generateWHOCurve } from '@/lib/who-growth-standards'
 import { getBeijingToday, formatDurationChinese } from '@/lib/time'
 import { buildVaccineProgressGroups } from '@/lib/vaccine-progress'
@@ -640,7 +641,6 @@ export default function StatsComponent({
   }) || []
   const isDenseRange = chartData.length > 14
   const showFeedingBarLabels = chartData.length <= 10
-  const dailyTickInterval = Math.max(0, Math.ceil(chartData.length / 6) - 1)
 
   const renderFeedingBarLabel = (fill: string, suffix = '', narrowDx = 0) => {
     return function FeedingBarLabel(props: LabelProps) {
@@ -810,6 +810,13 @@ export default function StatsComponent({
   const hasSleepData = sleepChartData.some(day => day.睡眠时长 > 0 || day.睡眠次数 > 0)
   const nightSleepTrend = stats?.nightSleepTrend ?? []
   const hasDaytimeSleep = sleepChartData.some(day => day.daytimeMinutes > 0)
+
+  // 横轴日期刻度：超过 7 天只抽稀中间日期，首尾（含今天）始终保留
+  const feedingAxisTicks = pickAxisTicks(chartData.map(day => day.date))
+  const sleepAxisTicks = pickAxisTicks(sleepChartData.map(day => day.date))
+  const diaperAxisTicks = pickAxisTicks(diaperChartData.map(day => day.date))
+  const feedingStructureAxisTicks = pickAxisTicks(feedingStructureData.map(day => day.date))
+  const breastSideAxisTicks = pickAxisTicks(breastSideData.map(day => day.date))
 
   // Sleep summary stats
   const sleepActiveDays = sleepChartData.filter(d => d.totalMinutes > 0).length
@@ -1183,7 +1190,7 @@ export default function StatsComponent({
                     <StableResponsiveChart className="min-w-0 h-60 sm:h-72 -mx-1">
                       <ComposedChart data={chartData} margin={{ top: 24, right: 4, left: 0, bottom: 0 }} barGap={1} barCategoryGap="20%" style={{ outline: 'none' }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
-                        <XAxis dataKey="date" interval={dailyTickInterval} minTickGap={24} tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} axisLine={{ stroke: 'var(--chart-axis)' }} tickLine={false} />
+                        <XAxis dataKey="date" ticks={feedingAxisTicks} interval={0} tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} axisLine={{ stroke: 'var(--chart-axis)' }} tickLine={false} />
                         <YAxis
                           yAxisId="ml"
                           tick={{ fontSize: 10, fill: 'var(--chart-tick)' }}
@@ -1428,7 +1435,7 @@ export default function StatsComponent({
                         <StableResponsiveChart className="min-w-0 h-56 sm:h-64 -ml-2">
                           <ComposedChart data={sleepChartData} margin={{ top: 22, right: 5, left: -10, bottom: 0 }} style={{ outline: 'none' }}>
                             <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
-                            <XAxis dataKey="date" interval={dailyTickInterval} minTickGap={24} tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} axisLine={{ stroke: 'var(--chart-axis)' }} tickLine={false} />
+                            <XAxis dataKey="date" ticks={sleepAxisTicks} interval={0} tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} axisLine={{ stroke: 'var(--chart-axis)' }} tickLine={false} />
                             <YAxis tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} tickFormatter={(v) => `${v}时`} axisLine={false} tickLine={false} domain={[0, (dataMax: number) => Math.ceil(dataMax) + 1]} />
                             <Tooltip content={({ active, payload, label }) => {
                               if (!active || !payload?.length) return null
@@ -2031,7 +2038,7 @@ export default function StatsComponent({
                     <StableResponsiveChart className="min-w-0 h-56 sm:h-72 -ml-2">
                       <ComposedChart data={diaperChartData} margin={{ top: 25, right: 5, left: -10, bottom: 0 }} barCategoryGap="25%" style={{ outline: 'none' }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
-                        <XAxis dataKey="date" interval={dailyTickInterval} minTickGap={24} tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} axisLine={{ stroke: 'var(--chart-axis)' }} tickLine={false} />
+                        <XAxis dataKey="date" ticks={diaperAxisTicks} interval={0} tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} axisLine={{ stroke: 'var(--chart-axis)' }} tickLine={false} />
                         <YAxis tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} axisLine={false} tickLine={false} />
                         <Tooltip content={(props) => renderTooltipWithAge(props as unknown as Parameters<typeof renderTooltipWithAge>[0], (items) => (
                           <>
@@ -2079,7 +2086,7 @@ export default function StatsComponent({
                     <StableResponsiveChart className="min-w-0 h-56 sm:h-72 -ml-2">
                       <ComposedChart data={feedingStructureData} margin={{ top: 20, right: 5, left: -10, bottom: 0 }} barCategoryGap="25%" style={{ outline: 'none' }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
-                        <XAxis dataKey="date" interval={dailyTickInterval} minTickGap={24} tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} axisLine={{ stroke: 'var(--chart-axis)' }} tickLine={false} />
+                        <XAxis dataKey="date" ticks={feedingStructureAxisTicks} interval={0} tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} axisLine={{ stroke: 'var(--chart-axis)' }} tickLine={false} />
                         <YAxis tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} axisLine={false} tickLine={false} />
                         <Tooltip content={(props) => renderTooltipWithAge(props as unknown as Parameters<typeof renderTooltipWithAge>[0], (items) => (
                           <>
@@ -2140,7 +2147,7 @@ export default function StatsComponent({
                     <StableResponsiveChart className="min-w-0 h-56 sm:h-72 -ml-2">
                       <ComposedChart data={breastSideData} margin={{ top: 25, right: 5, left: -10, bottom: 0 }} barGap={4} barCategoryGap="30%" style={{ outline: 'none' }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
-                        <XAxis dataKey="date" interval={dailyTickInterval} minTickGap={24} tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} axisLine={{ stroke: 'var(--chart-axis)' }} tickLine={false} />
+                        <XAxis dataKey="date" ticks={breastSideAxisTicks} interval={0} tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} axisLine={{ stroke: 'var(--chart-axis)' }} tickLine={false} />
                         <YAxis tick={{ fontSize: 11, fill: 'var(--chart-tick)' }} tickFormatter={(v) => `${v}分`} axisLine={false} tickLine={false} />
                         <Tooltip content={(props) => renderTooltipWithAge(props as unknown as Parameters<typeof renderTooltipWithAge>[0], (items) => (
                           <>
