@@ -12,9 +12,9 @@ const composerEditorSource = readFileSync(new URL('../components/record-composer
 test('daily sleep chart uses sleep-cycle days, stacks night sleep with daytime naps, and dims incomplete days', () => {
   assert.match(statsSource, /stats\?\.sleepCycleTrend/)
   assert.match(statsSource, /summarizeSleepCycleDays\(sleepCycleDays\)/)
-  assert.match(statsSource, /按作息日统计（当日小睡 \+ 当晚整夜）/)
-  assert.match(statsSource, /<Bar dataKey="夜间睡眠" stackId="sleep"[^>]*name="夜间睡眠\(小时\)"/)
-  assert.match(statsSource, /<Bar dataKey="白天小睡" stackId="sleep"[^>]*name="白天小睡\(小时\)"/)
+  assert.match(statsSource, /按醒来日统计（昨夜整觉 \+ 当日小睡）/)
+  assert.match(statsSource, /<Bar dataKey="夜间睡眠" stackId="sleep"[^>]*name="昨夜睡眠\(小时\)"/)
+  assert.match(statsSource, /<Bar dataKey="白天小睡" stackId="sleep"[^>]*name="当日小睡\(小时\)"/)
   assert.match(statsSource, /<LabelList dataKey="labelTop" content=\{renderSleepValueLabel\(sleepLabelFontSizeValue\)\} \/>/)
   assert.match(statsSource, /const nightHours = Math\.round\(nightMinutes \/ 60 \* 10\) \/ 10/)
   assert.match(statsSource, /const daytimeHours = Math\.round\(daytimeMinutes \/ 60 \* 10\) \/ 10/)
@@ -23,11 +23,13 @@ test('daily sleep chart uses sleep-cycle days, stacks night sleep with daytime n
 })
 
 test('daily sleep tooltip explains the whole-night cycle and incomplete status', () => {
-  assert.match(statsSource, /总时长：\{durationStr\}/)
-  assert.match(statsSource, /当晚夜睡：\{formatSleepDuration\(d\.nightMinutes\)\}/)
-  assert.match(statsSource, /白天小睡：\{formatSleepDuration\(d\.daytimeMinutes\)\}/)
-  assert.match(statsSource, /今晚夜睡尚未记录，暂不计入日均/)
-  assert.match(statsSource, /当晚睡眠尚未结束，暂不计入日均/)
+  assert.match(statsSource, /合计：\{durationStr\}/)
+  assert.match(statsSource, /昨夜睡眠：\{formatSleepDuration\(d\.nightMinutes\)\}/)
+  assert.match(statsSource, /当日小睡：\{formatSleepDuration\(d\.daytimeMinutes\)\}/)
+  assert.match(statsSource, /今天还在累计小睡，暂不计入日均/)
+  assert.match(statsSource, /formatNightDateLabel\(d\.nightDate\)/)
+
+  assert.match(statsSource, /夜睡尚未结束，暂不计入日均/)
   assert.doesNotMatch(statsSource, /24:00 前.*次日 00:00 后/)
 })
 
@@ -37,8 +39,11 @@ test('clicking a day column highlights the matching night row 1-to-1', () => {
   assert.match(statsSource, /onClick=\{handleSleepBarClick\}/)
   assert.match(
     statsSource,
-    /<NightSleepTrendCard[\s\S]*?entries=\{nightSleepTrend\}[\s\S]*?selectedDate=\{highlightedSleepDate\}[\s\S]*?onSelectDate=\{setHighlightedSleepDate\}/,
+    /<NightSleepTrendCard[\s\S]*?entries=\{nightSleepTrend\}[\s\S]*?selectedDate=\{highlightedNightDate\}[\s\S]*?onSelectDate=\{handleNightSelect\}/,
   )
+  assert.match(statsSource, /const highlightedNightDate = highlightedSleepDate[\s\S]*?\.nightDate/)
+  assert.match(statsSource, /const match = sleepCycleDays\.find\(day => day\.nightDate === nightDate\)/)
+  assert.match(statsSource, /nightDate: day\.nightDate,/)
   assert.match(cardSource, /const highlighted = selectedDate === entry\.nightDate\b/)
   assert.doesNotMatch(cardSource, /selectedDate === entry\.nightDate \|\| selectedDate === entry\.nextDate/)
 })
@@ -125,7 +130,7 @@ test('dense ranges swap the bar legend for the line legend and drop the click hi
   assert.match(statsSource, /border-t-2 border-dashed border-plum-500/)
   assert.match(
     statsSource,
-    /\{hasIncompleteSleepDay \? \(\s*<span className="text-foreground-subtle">半透明为未完成作息<\/span>\s*\) : null\}[\s\S]*?<span className="text-foreground-subtle">点击柱体高亮对应夜晚<\/span>/,
+    /\{hasIncompleteSleepDay \? \(\s*<span className="text-foreground-subtle">半透明为今日累计中<\/span>\s*\) : null\}[\s\S]*?<span className="text-foreground-subtle">点击柱体高亮对应夜晚<\/span>/,
   )
 })
 
@@ -142,11 +147,11 @@ test('daily trend charts reserve right margin for the last axis label', () => {
 })
 
 test('dashboard and timeline merge daily sleep intervals and dashboard exposes one-tap wake up', () => {
-  assert.match(dashboardSource, /calculateMergedDaySleep\(sleepRecords, todayStr\)/)
+  assert.match(dashboardSource, /buildSleepCycleDays\(sleepRecords\)\.find\(day => day\.date === todayStr\)/)
   assert.match(dashboardSource, /findActiveOngoingSleep\(sleepRecords\)/)
   assert.match(dashboardSource, /openFinishSleep\(\{/)
   assert.match(dashboardSource, /getDashboardSleepDisplayTime/)
-  assert.match(timelineSource, /calculateMergedDaySleep\(/)
+  assert.match(timelineSource, /buildSleepCycleDays\(/)
 })
 
 test('live sleep timer persists to DB, syncs across devices, and closes via PUT', () => {

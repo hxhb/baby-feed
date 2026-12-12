@@ -18,6 +18,9 @@ export const NIGHT_ANCHOR_MINUTE = 18 * 60
 export const MIDNIGHT_OFFSET_MINUTES = 6 * 60
 
 const MORNING_CUTOFF_MINUTE = 6 * 60
+/** 清晨回笼觉判定窗口：06:00–07:00 之间开始、距当晚醒来不超过 90 分钟。 */
+const MORNING_NAP_WINDOW_END_MINUTE = 7 * 60
+const MORNING_NAP_MAX_GAP_MINUTES = 90
 const EVENING_CUTOFF_MINUTE = 19 * 60
 const EARLY_NIGHT_END_MINUTE = 21 * 60
 const NIGHT_END_MINUTE = 21 * 60 + 30
@@ -131,8 +134,10 @@ export interface NightSleepBar {
 }
 
 export interface SleepCycleDay {
-  /** 作息归属日（YYYY-MM-DD）：当天白天小睡 + 当晚完整夜睡（含跨午夜至次日醒来） */
+  /** 醒来的那一天（YYYY-MM-DD）：昨夜整段夜睡 + 当日白天小睡 */
   date: string
+  /** 归属到这一天的夜晚（入睡日）；当天没有夜睡记录时为 null */
+  nightDate: string | null
   daytimeMinutes: number
   daytimeCount: number
   nightMinutes: number
@@ -494,6 +499,82 @@ function mergeSleepIntervals(intervals: readonly SleepInterval[]): SleepInterval
   return merged
 }
 
+interface ClassifiedSleepInterval extends SleepInterval {
+  kind: SleepKind
+  nightDate: string
+}
+
+/**
+ * 把原始记录整理成带分类的睡眠区间。
+ *
+ * 除了 classifySleepInterval 的固定规则外，这里补一条「清晨回笼觉」：
+ * 06:00–07:00 之间开始、且距当晚醒来不超过 90 分钟的续睡仍归入同一晚夜睡，
+ * 避免早醒后补的一小觉被算成白天小睡，把相邻两天的数字同时拉偏。
+ */
+function classifySleepRecords(
+  records: readonly SleepRecordLike[],
+  nowMs: number,
+): ClassifiedSleepInterval[] {
+  const completedBounds = collectCompletedSleepBounds(records)
+  const intervals: ClassifiedSleepInterval[] = []
+
+  records.forEach((record) => {
+    if (!record.startTime) return
+    const startMs = toMs(record.startTime)
+    if (!Number.isFinite(startMs)) return
+
+    const ongoing = record.endTime == null
+    if (ongoing && isOngoingSupersededByCompleted(startMs, completedBounds, nowMs)) return
+
+    const endMsRaw = ongoing ? nowMs : toMs(record.endTime as string | Date)
+    if (!Number.isFinite(endMsRaw) || endMsRaw <= startMs) return
+    if (Math.round((endMsRaw - startMs) / MINUTE_MS) > MAX_SLEEP_MINUTES) return
+
+    const classification = classifySleepInterval(new Date(startMs), new Date(endMsRaw))
+    intervals.push({
+      ...toSleepInterval(record, endMsRaw, ongoing),
+      kind: classification.kind,
+      nightDate: classification.nightDate,
+    })
+  })
+
+  // 每晚最后一次醒来的时间，用来识别清晨回笼觉。
+  const nightWakeMs = new Map<string, number>()
+  const rememberWake = (nightDate: string, endMs: number) => {
+    const current = nightWakeMs.get(nightDate)
+    if (current == null || endMs > current) {
+      nightWakeMs.set(nightDate, endMs)
+    }
+  }
+  intervals.forEach((interval) => {
+    if (interval.kind !== 'night' || interval.ongoing) return
+    rememberWake(interval.nightDate, interval.endMs)
+  })
+
+  // 按时间顺序处理：回笼觉本身也会推迟当晚的「最后一次醒来」。
+  intervals
+    .slice()
+    .sort((a, b) => a.startMs - b.startMs)
+    .forEach((interval) => {
+      if (interval.kind !== 'daytime') return
+      const startMinute = getBeijingMinuteOfDay(interval.startMs)
+      if (startMinute < MORNING_CUTOFF_MINUTE || startMinute >= MORNING_NAP_WINDOW_END_MINUTE) return
+
+      const previousNightDate = shiftDate(getBeijingDate(interval.startMs), -1)
+      const wakeMs = nightWakeMs.get(previousNightDate)
+      if (wakeMs == null || interval.startMs < wakeMs) return
+      if (interval.startMs - wakeMs > MORNING_NAP_MAX_GAP_MINUTES * MINUTE_MS) return
+
+      interval.kind = 'night'
+      interval.nightDate = previousNightDate
+      if (!interval.ongoing) {
+        rememberWake(previousNightDate, interval.endMs)
+      }
+    })
+
+  return intervals
+}
+
 function buildSegment(interval: SleepInterval, nightDate: string): NightSleepSegment {
   const splits = splitSleepByDay(new Date(interval.startMs), new Date(interval.endMs))
   const beforeMidnight = splits
@@ -581,28 +662,13 @@ export function buildNightSleepEntries(
   options: { nowMs?: number; startDate?: string; endDate?: string } = {},
 ): NightSleepEntry[] {
   const nowMs = options.nowMs ?? Date.now()
-  const completedBounds = collectCompletedSleepBounds(records)
   const grouped = new Map<string, SleepInterval[]>()
 
-  records.forEach((record) => {
-    if (!record.startTime) return
-    const startMs = toMs(record.startTime)
-    if (!Number.isFinite(startMs)) return
-
-    const ongoing = record.endTime == null
-    if (ongoing && isOngoingSupersededByCompleted(startMs, completedBounds, nowMs)) return
-
-    const endMsRaw = ongoing ? nowMs : toMs(record.endTime as string | Date)
-    if (!Number.isFinite(endMsRaw) || endMsRaw <= startMs) return
-    if (Math.round((endMsRaw - startMs) / MINUTE_MS) > MAX_SLEEP_MINUTES) return
-
-    const classification = classifySleepInterval(new Date(startMs), new Date(endMsRaw))
-    if (classification.kind !== 'night') return
-
-    const interval = toSleepInterval(record, endMsRaw, ongoing)
-    const bucket = grouped.get(classification.nightDate) ?? []
+  classifySleepRecords(records, nowMs).forEach((interval) => {
+    if (interval.kind !== 'night') return
+    const bucket = grouped.get(interval.nightDate) ?? []
     bucket.push(interval)
-    grouped.set(classification.nightDate, bucket)
+    grouped.set(interval.nightDate, bucket)
   })
 
   return Array.from(grouped.entries())
@@ -639,61 +705,52 @@ export function buildSleepDayParts(records: readonly SleepRecordLike[]): SleepDa
     return created
   }
 
-  const nightBuckets = new Map<string, SleepInterval[]>()
-  const daytimeBuckets = new Map<string, SleepInterval[]>()
-
-  records.forEach((record) => {
-    if (!record.startTime || !record.endTime) return
-    const startMs = toMs(record.startTime)
-    const endMs = toMs(record.endTime)
-    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return
-    if (Math.round((endMs - startMs) / MINUTE_MS) > MAX_SLEEP_MINUTES) return
-
-    const classification = classifySleepInterval(new Date(startMs), new Date(endMs))
-    const bucket = classification.kind === 'night' ? nightBuckets : daytimeBuckets
-    const list = bucket.get(classification.nightDate) ?? []
-    list.push(toSleepInterval(record, endMs, false))
-    bucket.set(classification.nightDate, list)
+  // 只统计已完成的睡眠；清晨回笼觉按夜睡归到同一晚（见 classifySleepRecords）。
+  // 同一晚 / 同一天的重复或重叠记录先取并集，自然日合计才不会把同一段时间算两遍。
+  const buckets = new Map<string, SleepInterval[]>()
+  classifySleepRecords(records, Date.now()).forEach((interval) => {
+    if (interval.ongoing) return
+    const key = interval.kind === 'night' ? `night:${interval.nightDate}` : `day:${getBeijingDate(interval.startMs)}`
+    const bucket = buckets.get(key) ?? []
+    bucket.push(interval)
+    buckets.set(key, bucket)
   })
 
-  const applyInterval = (interval: SleepInterval, kind: SleepKind, nightDate: string) => {
-    splitSleepByDay(new Date(interval.startMs), new Date(interval.endMs)).forEach((split) => {
-      const parts = ensure(split.date)
-      parts.totalMinutes += split.minutes
-      parts.segments += 1
+  buckets.forEach((intervals, key) => {
+    const isNight = key.startsWith('night:')
+    const nightDate = key.slice(key.indexOf(':') + 1)
+    mergeSleepIntervals(intervals).forEach((interval) => {
+      splitSleepByDay(new Date(interval.startMs), new Date(interval.endMs)).forEach((split) => {
+        const parts = ensure(split.date)
+        parts.totalMinutes += split.minutes
+        parts.segments += 1
 
-      if (kind === 'daytime') {
-        parts.daytimeMinutes += split.minutes
-        return
-      }
+        if (!isNight) {
+          parts.daytimeMinutes += split.minutes
+          return
+        }
 
-      if (split.date === nightDate) {
-        parts.nightBeforeMidnightMinutes += split.minutes
-      } else {
-        // 次日 00:00 之后（极端情况下跨多天也统一计入「后一天」）
-        parts.nightAfterMidnightMinutes += split.minutes
-      }
-      parts.nightMinutes = parts.nightBeforeMidnightMinutes + parts.nightAfterMidnightMinutes
+        if (split.date === nightDate) {
+          parts.nightBeforeMidnightMinutes += split.minutes
+        } else {
+          // 次日 00:00 之后（极端情况下跨多天也统一计入「后一天」）
+          parts.nightAfterMidnightMinutes += split.minutes
+        }
+        parts.nightMinutes = parts.nightBeforeMidnightMinutes + parts.nightAfterMidnightMinutes
+      })
     })
-  }
-
-  // 同一晚的重复/重叠记录先取并集，自然日合计才不会把同一段时间算两遍。
-  nightBuckets.forEach((intervals, nightDate) => {
-    mergeSleepIntervals(intervals).forEach((interval) => applyInterval(interval, 'night', nightDate))
-  })
-  daytimeBuckets.forEach((intervals, nightDate) => {
-    mergeSleepIntervals(intervals).forEach((interval) => applyInterval(interval, 'daytime', nightDate))
   })
 
   return Array.from(map.values()).sort((a, b) => a.date.localeCompare(b.date))
 }
 
 /**
- * 按「作息日（入睡日 = 当天白天小睡 + 当晚完整夜睡）」聚合睡眠。
+ * 按「醒来日（昨夜完整夜睡 + 当日白天小睡）」聚合睡眠。
  *
- * 与自然日拆解不同，跨午夜的整觉不再在 00:00 劈成两半，而是完整归属到入睡当晚，
- * 与夜睡分布卡片口径 1:1 对齐。当天（尚未入夜）及正在进行中的夜睡会标记为
- * `isIncomplete`，供界面提示并在计算日均时排除。
+ * 婴儿的睡眠稳态是「昨晚睡得怎样 → 今天白天补多少」，所以把整段夜睡归到醒来的那天：
+ * - 早上起床后，今天的柱子立刻带着昨夜整觉，不会出现「今天空着」；
+ * - 与夜睡分布卡片通过 nightDate 一一对应（夜睡卡片仍按入睡夜晚展示）；
+ * - 今天下午/傍晚的小睡还在累计，因此标记 isIncomplete 并在日均中排除。
  */
 export function buildSleepCycleDays(
   records: readonly SleepRecordLike[],
@@ -708,6 +765,7 @@ export function buildSleepCycleDays(
     if (existing) return existing
     const created: SleepCycleDay = {
       date,
+      nightDate: null,
       daytimeMinutes: 0,
       daytimeCount: 0,
       nightMinutes: 0,
@@ -738,28 +796,17 @@ export function buildSleepCycleDays(
     return true
   }
 
-  // 1. 当天白天小睡：同样按墙钟时间取并集，且忽略已被已完成记录覆盖的幽灵进行中记录
-  const completedBounds = collectCompletedSleepBounds(records)
+  const classified = classifySleepRecords(records, nowMs)
+
+  // 1. 白天小睡：归属到记录所在的那一天
   const daytimeByDate = new Map<string, SleepInterval[]>()
-  records.forEach((record) => {
-    if (!record.startTime) return
-    const startMs = toMs(record.startTime)
-    if (!Number.isFinite(startMs)) return
-
-    const ongoing = record.endTime == null
-    if (ongoing && isOngoingSupersededByCompleted(startMs, completedBounds, nowMs)) return
-
-    const endMsRaw = ongoing ? nowMs : toMs(record.endTime as string | Date)
-    if (!Number.isFinite(endMsRaw) || endMsRaw <= startMs) return
-    if (Math.round((endMsRaw - startMs) / MINUTE_MS) > MAX_SLEEP_MINUTES) return
-
-    const classification = classifySleepInterval(new Date(startMs), new Date(endMsRaw))
-    if (classification.kind !== 'daytime') return
-    if (!inRange(classification.nightDate)) return
-
-    const bucket = daytimeByDate.get(classification.nightDate) ?? []
-    bucket.push(toSleepInterval(record, endMsRaw, ongoing))
-    daytimeByDate.set(classification.nightDate, bucket)
+  classified.forEach((interval) => {
+    if (interval.kind !== 'daytime') return
+    const date = getBeijingDate(interval.startMs)
+    if (!inRange(date)) return
+    const bucket = daytimeByDate.get(date) ?? []
+    bucket.push(interval)
+    daytimeByDate.set(date, bucket)
   })
 
   daytimeByDate.forEach((intervals, date) => {
@@ -769,24 +816,69 @@ export function buildSleepCycleDays(
     cycle.daytimeMinutes = merged.reduce((sum, interval) => sum + intervalMinutes(interval), 0)
   })
 
-  // 2. 当晚完整夜睡：复用 buildNightSleepEntries，确保与夜睡分布卡片完全同源
-  const nights = buildNightSleepEntries(records, options)
-  nights.forEach((night) => {
-    if (!inRange(night.nightDate)) return
-    const cycle = ensure(night.nightDate)
-    cycle.nightMinutes = night.totalMinutes
-    cycle.nightSegmentCount = night.segmentCount
-    cycle.nightBedtime = night.bedtime
-    cycle.nightWakeTime = night.wakeTime
-    cycle.nightCrossesMidnight = night.crossesMidnight
-    cycle.isNightOngoing = night.isOngoing
-    cycle.isIncomplete = cycle.date >= todayDate || night.isOngoing
+  // 2. 夜睡：整段归属到醒来的那一天（极端情况下一天出现两段「夜睡」时累加）
+  const nightly = new Map<string, SleepInterval[]>()
+  classified.forEach((interval) => {
+    if (interval.kind !== 'night') return
+    const bucket = nightly.get(interval.nightDate) ?? []
+    bucket.push(interval)
+    nightly.set(interval.nightDate, bucket)
+  })
+
+  interface NightAggregate {
+    totalMinutes: number
+    segmentCount: number
+    ongoing: boolean
+    primary: NightSleepEntry
+  }
+  const byWakeDay = new Map<string, NightAggregate>()
+
+  nightly.forEach((intervals, nightDate) => {
+    const entry = buildNightEntry(nightDate, intervals)
+    if (entry.totalMinutes <= 0) return
+
+    const wakeDay = entry.wakeTime
+      ? getBeijingDate(toMs(entry.wakeTime))
+      : shiftDate(nightDate, 1)
+    if (!inRange(wakeDay)) {
+      // 还在睡的这一晚要等到明早才归属；区间截止到今天时也要让「夜睡进行中」照常显示，
+      // 但不把分钟数加进今天的柱子（那段属于明天的醒来日）。
+      if (entry.isOngoing && inRange(nightDate)) {
+        ensure(nightDate).isNightOngoing = true
+      }
+      return
+    }
+
+    const aggregate = byWakeDay.get(wakeDay) ?? {
+      totalMinutes: 0,
+      segmentCount: 0,
+      ongoing: false,
+      primary: entry,
+    }
+    aggregate.totalMinutes += entry.totalMinutes
+    aggregate.segmentCount += entry.segmentCount
+    aggregate.ongoing = aggregate.ongoing || entry.isOngoing
+    if (entry.totalMinutes > aggregate.primary.totalMinutes) {
+      aggregate.primary = entry
+    }
+    byWakeDay.set(wakeDay, aggregate)
+  })
+
+  byWakeDay.forEach((aggregate, wakeDay) => {
+    const cycle = ensure(wakeDay)
+    cycle.nightDate = aggregate.primary.nightDate
+    cycle.nightMinutes = aggregate.totalMinutes
+    cycle.nightSegmentCount = aggregate.segmentCount
+    cycle.nightBedtime = aggregate.primary.bedtime
+    cycle.nightWakeTime = aggregate.primary.wakeTime
+    cycle.nightCrossesMidnight = aggregate.primary.crossesMidnight
+    cycle.isNightOngoing = aggregate.ongoing
+    cycle.isIncomplete = cycle.isIncomplete || aggregate.ongoing
   })
 
   const result = Array.from(map.values()).sort((a, b) => a.date.localeCompare(b.date))
   result.forEach((cycle) => {
-    // 一个作息日只有 24 小时：夜睡与白天小睡若仍互相覆盖（补录把白天也计进夜里），
-    // 裁掉超出的部分，避免柱子上出现「26 时」这样的数字。
+    // 一个醒来日同样只有 24 小时：夜睡与白天小睡若仍互相覆盖，裁掉超出的白天部分。
     cycle.nightMinutes = Math.min(cycle.nightMinutes, MAX_SLEEP_MINUTES)
     const remainingDayMinutes = Math.max(0, MAX_SLEEP_MINUTES - cycle.nightMinutes)
     cycle.daytimeMinutes = Math.min(cycle.daytimeMinutes, remainingDayMinutes)

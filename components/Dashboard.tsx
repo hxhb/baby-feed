@@ -8,7 +8,7 @@ import {
   calculateBeijingAge,
   formatDurationChinese,
 } from '@/lib/time'
-import { calculateMergedDaySleep, findActiveOngoingSleep, type ActiveOngoingSleep } from '@/lib/sleep-trend'
+import { buildSleepCycleDays, findActiveOngoingSleep, type ActiveOngoingSleep } from '@/lib/sleep-trend'
 import type { PrimaryToothCode } from '@/lib/tooth-eruptions'
 import { invalidateRequestCache } from '@/lib/client-request-cache'
 import Link from 'next/link'
@@ -98,6 +98,8 @@ interface DailyStats {
   peeCount: number
   poopCount: number
   sleepDurationMinutes: number
+  nightSleepMinutes: number
+  daytimeSleepMinutes: number
   sleepCount: number
   ongoingSleep: ActiveOngoingSleep | null
   lastFeedingTime: string | null
@@ -149,9 +151,12 @@ function buildDailyStats(feedingData: FeedingRecord[], healthData: HealthRecord[
       quality: record.sleepQuality ?? null,
       notes: record.notes ?? null,
     }))
-  const mergedDaySleep = calculateMergedDaySleep(sleepRecords, todayStr)
-  const sleepDurationMinutes = mergedDaySleep.totalMinutes
-  const sleepCount = mergedDaySleep.count
+  // 与统计页同口径：昨夜整段夜睡 + 今天白天小睡（醒来日）
+  const todayCycle = buildSleepCycleDays(sleepRecords).find(day => day.date === todayStr) ?? null
+  const sleepDurationMinutes = todayCycle?.totalMinutes ?? 0
+  const sleepCount = todayCycle?.sleepCount ?? 0
+  const nightSleepMinutes = todayCycle?.nightMinutes ?? 0
+  const daytimeSleepMinutes = todayCycle?.daytimeMinutes ?? 0
   const ongoingSleep = findActiveOngoingSleep(sleepRecords)
 
   const sortedMilkFeedings = feedingData
@@ -181,6 +186,8 @@ function buildDailyStats(feedingData: FeedingRecord[], healthData: HealthRecord[
     poopCount: healthData.filter(r => r.type === 'DIAPER' && (r.diaperType === 'POOP' || r.diaperType === 'BOTH')).length,
     sleepDurationMinutes,
     sleepCount,
+    nightSleepMinutes,
+    daytimeSleepMinutes,
     ongoingSleep,
     lastFeedingTime: sortedMilkFeedings[0]?.startTime ?? null,
   }
@@ -567,13 +574,18 @@ export default function Dashboard({
               <Moon size={15} className="text-plum-500" />
               睡眠
             </span>
-            <span className="text-[11px] text-stone-400">当日计入</span>
+            <span className="text-[11px] text-stone-400">{stats?.ongoingSleep ? '睡中' : '昨夜+今日'}</span>
           </div>
           <p className="text-xl sm:text-2xl font-extrabold text-foreground tracking-tight tabular-nums leading-tight">
             {formatDurationChinese(stats?.sleepDurationMinutes || 0, true)}
           </p>
-          <p className="text-[11px] text-stone-500 mt-1">
-            已醒 {stats?.sleepCount || 0}次{stats?.ongoingSleep ? ' · 1次进行中' : ''}
+          <p className="text-[11px] text-stone-500 mt-1 leading-tight">
+            共 {stats?.sleepCount || 0}段{stats?.ongoingSleep ? ' · 1次进行中' : ''}
+          </p>
+          <p className="text-[10px] text-stone-400 mt-0.5 leading-tight tabular-nums">
+            昨夜 {stats?.nightSleepMinutes ? formatDurationChinese(stats.nightSleepMinutes, true) : '—'}
+            <span className="text-stone-300"> · </span>
+            小睡 {stats?.daytimeSleepMinutes ? formatDurationChinese(stats.daytimeSleepMinutes, true) : '—'}
           </p>
         </div>
 

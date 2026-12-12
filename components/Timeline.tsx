@@ -5,7 +5,7 @@ import TimelineEditRecordModal from '@/components/TimelineEditRecordModal'
 import RecordActionMenu from '@/components/RecordActionMenu'
 import { formatBeijingTime, getBeijingHour, formatDurationChinese } from '@/lib/time'
 import { getBeijingDateStr } from '@/lib/api-helpers'
-import { calculateMergedDaySleep } from '@/lib/sleep-trend'
+import { buildSleepCycleDays } from '@/lib/sleep-trend'
 import { dedupeRequest, invalidateRequestCache } from '@/lib/client-request-cache'
 import type { PreloadedTimelineRecord } from '@/lib/server-timeline'
 import type { PrimaryToothCode } from '@/lib/tooth-eruptions'
@@ -767,6 +767,8 @@ export default function TimelineComponent({
     let adGiven = false
     let vitaminDGiven = false
     let sleepTotalMinutes = 0
+    let sleepNightMinutes = 0
+    let sleepDaytimeMinutes = 0
     let sleepCount = 0
 
     records.forEach((record) => {
@@ -815,7 +817,8 @@ export default function TimelineComponent({
 
     })
 
-    const mergedDaySleep = calculateMergedDaySleep(
+    // 与统计页同口径（醒来日）：昨夜整段夜睡 + 当天白天小睡
+    const sleepCycleDay = buildSleepCycleDays(
       records
         .filter((record): record is HealthRecord & { sleepStartTime: string } => record.recordType === 'health' && record.type === 'SLEEP' && Boolean((record as HealthRecord).sleepStartTime))
         .map((record) => ({
@@ -825,10 +828,11 @@ export default function TimelineComponent({
           quality: record.sleepQuality ?? null,
           notes: record.notes ?? null,
         })),
-      currentDateStr,
-    )
-    sleepTotalMinutes = mergedDaySleep.totalMinutes
-    sleepCount = mergedDaySleep.count
+    ).find(day => day.date === currentDateStr) ?? null
+    sleepTotalMinutes = sleepCycleDay?.totalMinutes ?? 0
+    sleepNightMinutes = sleepCycleDay?.nightMinutes ?? 0
+    sleepDaytimeMinutes = sleepCycleDay?.daytimeMinutes ?? 0
+    sleepCount = sleepCycleDay?.sleepCount ?? 0
 
     return {
       breastFeedingCount,
@@ -842,6 +846,8 @@ export default function TimelineComponent({
       adGiven,
       vitaminDGiven,
       sleepTotalMinutes,
+      sleepNightMinutes,
+      sleepDaytimeMinutes,
       sleepCount,
     }
   }, [records, currentDateStr])
@@ -1072,7 +1078,12 @@ export default function TimelineComponent({
                 : '0分'}
             </p>
             <p className="text-[10px] text-stone-500 leading-tight mt-0.5">
-              共 {timelineSummary.sleepCount}次
+              共 {timelineSummary.sleepCount}段
+            </p>
+            <p className="text-[10px] text-stone-400 leading-tight mt-0.5 tabular-nums">
+              昨夜 {timelineSummary.sleepNightMinutes ? formatDurationChinese(timelineSummary.sleepNightMinutes, true) : '—'}
+              <span className="text-stone-300"> · </span>
+              小睡 {timelineSummary.sleepDaytimeMinutes ? formatDurationChinese(timelineSummary.sleepDaytimeMinutes, true) : '—'}
             </p>
           </div>
           <div className="rounded-element bg-amber-50/50 border border-amber-100/80 px-2.5 py-2">
