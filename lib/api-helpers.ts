@@ -51,12 +51,24 @@ export function getBeijingDaysAgoStr(daysAgo: number): string {
  * Use inside a `where` block: `OR: buildSleepAwareOrClause(start, end)`
  */
 export const SLEEP_QUERY_PADDING_MS = 12 * 60 * 60 * 1000
+export const ONGOING_SLEEP_LOOKBACK_MS = 24 * 60 * 60 * 1000
 
 export function buildSleepAwareOrClause(start: Date, end: Date, sleepPaddingMs = 0) {
-  const clauses = [
+  const clauses: Record<string, unknown>[] = [
     { recordedAt: { gte: start, lte: end } },
     { type: 'SLEEP', sleepStartTime: { gte: start, lte: end } },
     { type: 'SLEEP', sleepStartTime: { lte: end }, sleepEndTime: { gt: start } },
+    // 跨午夜仍在进行中的睡眠（sleepEndTime 为 null）：回溯 24 小时，
+    // 保证次日的首页、时间轴和 /api/health?date=今天 都能看到昨晚未结束的睡眠，
+    // 且不会把更早遗忘的旧记录拖进后续日期。
+    {
+      type: 'SLEEP',
+      sleepEndTime: null,
+      sleepStartTime: {
+        gte: new Date(start.getTime() - ONGOING_SLEEP_LOOKBACK_MS),
+        lte: end,
+      },
+    },
   ]
 
   if (sleepPaddingMs > 0) {

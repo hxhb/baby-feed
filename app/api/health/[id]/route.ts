@@ -104,8 +104,22 @@ export async function PUT(
       return NextResponse.json({ error: '健康记录类型字段无效' }, { status: 400, headers: noStoreHeaders })
     }
 
+    const nextSleepEndTime = body.sleepEndTime === undefined
+      ? (existingRecord.sleepEndTime ? existingRecord.sleepEndTime.toISOString() : null)
+      : body.sleepEndTime
+    // 闭合一条进行中睡眠时，若调用方未显式传 recordedAt，自动将 recordedAt 对齐为醒来时间，
+    // 确保跨午夜夜睡结束后能出现在醒来日的记录列表中。
+    const autoSyncedSleepRecordedAt =
+      recordedAt === undefined
+      && nextType === 'SLEEP'
+      && existingRecord.sleepEndTime === null
+      && typeof nextSleepEndTime === 'string'
+      && nextSleepEndTime.trim() !== ''
+        ? nextSleepEndTime
+        : null
+
     const nextRecordedAt = recordedAt === undefined
-      ? existingRecord.recordedAt.toISOString()
+      ? (autoSyncedSleepRecordedAt ?? existingRecord.recordedAt.toISOString())
       : typeof recordedAt === 'string'
         ? recordedAt
         : null

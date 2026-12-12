@@ -54,6 +54,7 @@ export interface ComposerDraft {
   sleepStartTime: string
   sleepEndTime: string
   sleepQuality: string
+  editingRecordId: string | null
   toothCodes: PrimaryToothCode[]
   memoTitle: string
   memoContent: string
@@ -67,6 +68,7 @@ export interface SavedRecord {
   kind: ComposerRecordKind
   babyId: string
   summary: string
+  isUpdate?: boolean
 }
 
 export type ActiveRecordTimer =
@@ -82,6 +84,7 @@ export type ActiveRecordTimer =
       kind: 'sleep'
       babyId: string
       startedAt: number
+      recordId?: string
     }
 
 export interface RecordTypeMeta {
@@ -222,6 +225,7 @@ export function createComposerDraft(babyId: string, eventTime: string): Composer
     sleepStartTime: '',
     sleepEndTime: '',
     sleepQuality: '',
+    editingRecordId: null,
     toothCodes: [],
     memoTitle: '',
     memoContent: '',

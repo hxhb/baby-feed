@@ -4,7 +4,8 @@ import { prisma } from '@/lib/prisma'
 import { validateId, validateDateOnlyString } from '@/lib/validation'
 import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
-import { noStoreHeaders, getBeijingDayRange, buildSleepAwareOrClause, splitDurationByBeijingDay } from '@/lib/api-helpers'
+import { noStoreHeaders, getBeijingDayRange, buildSleepAwareOrClause } from '@/lib/api-helpers'
+import { calculateMergedDaySleep } from '@/lib/sleep-trend'
 import { logError } from '@/lib/logger'
 import { requireBabyAccess } from '@/lib/baby-access'
 
@@ -86,22 +87,20 @@ export async function GET(request: NextRequest) {
       const t = r.recordedAt.getTime()
       return t >= dayStart.getTime() && t <= dayEnd.getTime()
     })
-    let sleepDurationMinutes = 0
-    let sleepCount = 0
-    for (const record of healthRecords) {
-      if (record.type === 'SLEEP' && record.sleepStartTime && record.sleepEndTime) {
-        splitDurationByBeijingDay(
-          record.sleepStartTime.getTime(),
-          record.sleepEndTime.getTime(),
-          (day, mins) => {
-            if (day === dateStr) {
-              sleepDurationMinutes += mins
-              sleepCount += 1
-            }
-          },
-        )
-      }
-    }
+    const mergedDaySleep = calculateMergedDaySleep(
+      healthRecords
+        .filter((record): record is typeof record & { sleepStartTime: Date } => record.type === 'SLEEP' && record.sleepStartTime !== null)
+        .map((record) => ({
+          id: record.id,
+          startTime: record.sleepStartTime,
+          endTime: record.sleepEndTime,
+          quality: record.sleepQuality,
+          notes: record.notes,
+        })),
+      dateStr,
+    )
+    const sleepDurationMinutes = mergedDaySleep.totalMinutes
+    const sleepCount = mergedDaySleep.count
 
     const dayStats = {
       date: dateStr,

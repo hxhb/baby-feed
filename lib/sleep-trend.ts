@@ -29,6 +29,10 @@ const WINDOW_MAX_OFFSET = 18 * 60
 const WINDOW_TICK_STEP = 3 * 60
 /** 一条睡眠最长 24 小时：无论是未结束还是漏点结束，超过都不可能是真实睡眠。 */
 const MAX_SLEEP_MINUTES = 24 * 60
+/** 补录已完成睡眠时，向前匹配同一觉未结束记录的起睡容差（60 分钟）。 */
+const OPEN_SLEEP_RECONCILE_TOLERANCE_MS = 60 * 60 * 1000
+/** 重复点击「开始睡眠」时的幂等去重窗口（30 分钟）。 */
+const OPEN_SLEEP_DUPLICATE_WINDOW_MS = 30 * 60 * 1000
 
 export type SleepKind = 'night' | 'daytime'
 
@@ -305,6 +309,162 @@ function intervalMinutes(interval: SleepInterval): number {
 }
 
 /**
+ * 收集所有合法的「已完成」睡眠区间，用于判定某条未结束记录是否已被后续真实记录覆盖。
+ */
+function collectCompletedSleepBounds(
+  records: readonly SleepRecordLike[],
+): Array<{ startMs: number; endMs: number }> {
+  const completed: Array<{ startMs: number; endMs: number }> = []
+  records.forEach((record) => {
+    if (!record.startTime || record.endTime == null) return
+    const startMs = toMs(record.startTime)
+    const endMs = toMs(record.endTime)
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return
+    if (Math.round((endMs - startMs) / MINUTE_MS) > MAX_SLEEP_MINUTES) return
+    completed.push({ startMs, endMs })
+  })
+  return completed
+}
+
+/**
+ * 只要宝宝存在任何一条在 `ongoingStartMs` 之后才结束的已完成睡眠记录
+ * （例如同一起点已补录结束、重叠的完整夜睡、或次日已经完成了一次白天小睡），
+ * 这条未结束记录就是漏关的幽灵记录，不应继续按 nowMs 延展为「进行中」。
+ *
+ * 注意：严格用 `>` 而非 `>=`，因此夜醒前半段 `20:30→01:30` 不会误伤后半段进行中的 `01:30→null` 或 `02:00→null`。
+ */
+function isOngoingSupersededByCompleted(
+  ongoingStartMs: number,
+  completedBounds: readonly { startMs: number; endMs: number }[],
+  nowMs: number,
+): boolean {
+  return completedBounds.some(
+    (completed) => completed.startMs <= nowMs && completed.endMs > ongoingStartMs,
+  )
+}
+
+export interface ActiveOngoingSleep {
+  id: string
+  startTime: string
+}
+
+/**
+ * 从一组睡眠记录中找出当前真正仍在进行中的睡眠（最近 24 小时内且未被已完成睡眠覆盖）。
+ * 供首页状态条、全局计时器同步与防重复创建共用。
+ */
+export function findActiveOngoingSleep(
+  records: readonly SleepRecordLike[],
+  nowMs = Date.now(),
+): ActiveOngoingSleep | null {
+  const completedBounds = collectCompletedSleepBounds(records)
+  let latest: { id: string; startMs: number } | null = null
+
+  records.forEach((record) => {
+    if (!record.startTime || record.endTime != null) return
+    const startMs = toMs(record.startTime)
+    if (!Number.isFinite(startMs) || startMs >= nowMs) return
+    if (Math.round((nowMs - startMs) / MINUTE_MS) > MAX_SLEEP_MINUTES) return
+    if (isOngoingSupersededByCompleted(startMs, completedBounds, nowMs)) return
+    if (!latest || startMs > latest.startMs) {
+      latest = { id: record.id, startMs }
+    }
+  })
+
+  if (!latest) return null
+  const active = latest as { id: string; startMs: number }
+  return {
+    id: active.id,
+    startTime: new Date(active.startMs).toISOString(),
+  }
+}
+
+/**
+ * 按自然日（北京时间）计算当天已完成的睡眠总时长与段数，重叠记录按墙钟时间取并集，
+ * 避免首页、时间轴和单日统计把同一觉重复累加。
+ */
+export function calculateMergedDaySleep(
+  records: readonly SleepRecordLike[],
+  dateStr: string,
+): { totalMinutes: number; count: number } {
+  const dayStartMs = dateStartMs(dateStr)
+  const dayEndMs = dateStartMs(shiftDate(dateStr, 1))
+  const clipped: SleepInterval[] = []
+
+  records.forEach((record) => {
+    if (!record.startTime || record.endTime == null) return
+    const startMs = toMs(record.startTime)
+    const endMs = toMs(record.endTime)
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return
+    if (Math.round((endMs - startMs) / MINUTE_MS) > MAX_SLEEP_MINUTES) return
+
+    const segStart = Math.max(startMs, dayStartMs)
+    const segEnd = Math.min(endMs, dayEndMs)
+    if (segEnd <= segStart) return
+
+    clipped.push({
+      id: record.id,
+      startMs: segStart,
+      endMs: segEnd,
+      ongoing: false,
+      quality: record.quality ?? null,
+      notes: record.notes ?? null,
+    })
+  })
+
+  const merged = mergeSleepIntervals(clipped)
+  const totalMinutes = merged.reduce((sum, interval) => sum + intervalMinutes(interval), 0)
+  return {
+    totalMinutes,
+    count: merged.length,
+  }
+}
+
+/**
+ * 写入睡眠前匹配可闭合/复用的未结束睡眠记录：
+ * - 提交已完成睡眠（带 endTime）：匹配入睡时间落在 `[incomingStart - 60min, incomingEnd]` 内的未结束记录，直接闭合更新。
+ * - 提交新的进行中睡眠（无 endTime）：匹配入睡时间在 ±30min 内的未结束记录，防止连点重复创建。
+ */
+export function findReconcilableOpenSleep(
+  openRecords: readonly { id: string; startTime: string | Date }[],
+  incomingStart: string | Date,
+  incomingEnd: string | Date | null,
+): string | null {
+  const incomingStartMs = toMs(incomingStart)
+  if (!Number.isFinite(incomingStartMs)) return null
+
+  const incomingEndMs = incomingEnd == null ? null : toMs(incomingEnd)
+  if (incomingEnd != null && (!Number.isFinite(incomingEndMs) || (incomingEndMs as number) <= incomingStartMs)) {
+    return null
+  }
+
+  let bestId: string | null = null
+  let bestDistance = Number.POSITIVE_INFINITY
+  let bestStartMs = -Infinity
+
+  openRecords.forEach((record) => {
+    const openStartMs = toMs(record.startTime)
+    if (!Number.isFinite(openStartMs)) return
+
+    if (incomingEndMs !== null) {
+      if (openStartMs < incomingStartMs - OPEN_SLEEP_RECONCILE_TOLERANCE_MS) return
+      if (openStartMs > incomingEndMs) return
+      if (Math.round((incomingEndMs - openStartMs) / MINUTE_MS) > MAX_SLEEP_MINUTES) return
+    } else if (Math.abs(openStartMs - incomingStartMs) > OPEN_SLEEP_DUPLICATE_WINDOW_MS) {
+      return
+    }
+
+    const distance = Math.abs(openStartMs - incomingStartMs)
+    if (distance < bestDistance || (distance === bestDistance && openStartMs > bestStartMs)) {
+      bestId = record.id
+      bestDistance = distance
+      bestStartMs = openStartMs
+    }
+  })
+
+  return bestId
+}
+
+/**
  * 把同一晚（或同一天）的多条记录合并成互不重叠的区间。
  *
  * 重复记录同一觉（连点开始/结束、补录时又建一条）或忘记点结束会让区间互相重叠，
@@ -421,6 +581,7 @@ export function buildNightSleepEntries(
   options: { nowMs?: number; startDate?: string; endDate?: string } = {},
 ): NightSleepEntry[] {
   const nowMs = options.nowMs ?? Date.now()
+  const completedBounds = collectCompletedSleepBounds(records)
   const grouped = new Map<string, SleepInterval[]>()
 
   records.forEach((record) => {
@@ -429,6 +590,8 @@ export function buildNightSleepEntries(
     if (!Number.isFinite(startMs)) return
 
     const ongoing = record.endTime == null
+    if (ongoing && isOngoingSupersededByCompleted(startMs, completedBounds, nowMs)) return
+
     const endMsRaw = ongoing ? nowMs : toMs(record.endTime as string | Date)
     if (!Number.isFinite(endMsRaw) || endMsRaw <= startMs) return
     if (Math.round((endMsRaw - startMs) / MINUTE_MS) > MAX_SLEEP_MINUTES) return
@@ -575,7 +738,8 @@ export function buildSleepCycleDays(
     return true
   }
 
-  // 1. 当天白天小睡：同样按墙钟时间取并集，重复记录不会把时长算两遍
+  // 1. 当天白天小睡：同样按墙钟时间取并集，且忽略已被已完成记录覆盖的幽灵进行中记录
+  const completedBounds = collectCompletedSleepBounds(records)
   const daytimeByDate = new Map<string, SleepInterval[]>()
   records.forEach((record) => {
     if (!record.startTime) return
@@ -583,6 +747,8 @@ export function buildSleepCycleDays(
     if (!Number.isFinite(startMs)) return
 
     const ongoing = record.endTime == null
+    if (ongoing && isOngoingSupersededByCompleted(startMs, completedBounds, nowMs)) return
+
     const endMsRaw = ongoing ? nowMs : toMs(record.endTime as string | Date)
     if (!Number.isFinite(endMsRaw) || endMsRaw <= startMs) return
     if (Math.round((endMsRaw - startMs) / MINUTE_MS) > MAX_SLEEP_MINUTES) return

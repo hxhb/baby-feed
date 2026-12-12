@@ -54,8 +54,11 @@ interface Props {
   onSaved: (record: SavedRecord) => void
   onStartBreastTimer: (side: 'left' | 'right', babyId: string) => void
   onSwitchBreastSide: () => void
-  onStartSleepTimer: (babyId: string) => void
+  onStartSleepTimer: (babyId: string) => void | Promise<void>
+  onCancelSleepTimer: () => void | Promise<void>
   onFinishTimer: () => void
+  sleepTimerBusy?: boolean
+  sleepTimerError?: string
 }
 
 function formatElapsed(totalSeconds: number) {
@@ -135,7 +138,10 @@ export default function RecordComposerEditor({
   onStartBreastTimer,
   onSwitchBreastSide,
   onStartSleepTimer,
+  onCancelSleepTimer,
   onFinishTimer,
+  sleepTimerBusy = false,
+  sleepTimerError = '',
 }: Props) {
   const [loading, setLoading] = useState(false)
   const [submitAttempted, setSubmitAttempted] = useState(false)
@@ -263,7 +269,9 @@ export default function RecordComposerEditor({
 
     try {
       let endpoint = '/api/feeding'
+      let method: 'POST' | 'PUT' = 'POST'
       let body: Record<string, unknown>
+      const isClosingOngoingSleep = type === 'SLEEP' && Boolean(draft.editingRecordId)
 
       if (kind === 'feeding') {
         body = {
@@ -274,7 +282,10 @@ export default function RecordComposerEditor({
           ...buildFeedingRecordPayload(type as FeedingType, feedingValues),
         }
       } else if (kind === 'health') {
-        endpoint = '/api/health'
+        endpoint = isClosingOngoingSleep
+          ? `/api/health/${draft.editingRecordId}?babyId=${encodeURIComponent(draft.babyId)}`
+          : '/api/health'
+        method = isClosingOngoingSleep ? 'PUT' : 'POST'
         const recordTime = type === 'SLEEP'
           ? draft.sleepEndTime || draft.sleepStartTime || draft.eventTime || getBeijingNow()
           : draft.eventTime || getBeijingNow()
@@ -296,7 +307,7 @@ export default function RecordComposerEditor({
       }
 
       const response = await fetch(endpoint, {
-        method: 'POST',
+        method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       })
@@ -314,7 +325,8 @@ export default function RecordComposerEditor({
         id: result.id,
         kind,
         babyId: draft.babyId,
-        summary: buildSummary(type, draft),
+        summary: isClosingOngoingSleep ? '已结束睡眠' : buildSummary(type, draft),
+        isUpdate: isClosingOngoingSleep,
       })
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : '保存失败，请重试')
@@ -323,16 +335,17 @@ export default function RecordComposerEditor({
     }
   }
 
+  const isClosingOngoingSleep = type === 'SLEEP' && Boolean(draft.editingRecordId)
   const activeBreastTimer = timer?.kind === 'breast' && timer.babyId === draft.babyId ? timer : null
-  const activeSleepTimer = timer?.kind === 'sleep' && timer.babyId === draft.babyId ? timer : null
+  const activeSleepTimer = !isClosingOngoingSleep && timer?.kind === 'sleep' && timer.babyId === draft.babyId ? timer : null
   const breastTimerValues = activeBreastTimer ? getBreastTimerSeconds(activeBreastTimer, timerNow) : null
   const sleepElapsed = activeSleepTimer ? Math.floor((timerNow - activeSleepTimer.startedAt) / 1000) : 0
   const timerIsRunningForThisType = (type === 'BREAST_MILK' && Boolean(activeBreastTimer)) || (type === 'SLEEP' && Boolean(activeSleepTimer))
-  const isLiveTimerMode = (type === 'BREAST_MILK' || type === 'SLEEP') && timerMode === 'timer'
+  const isLiveTimerMode = (type === 'BREAST_MILK' || (type === 'SLEEP' && !isClosingOngoingSleep)) && timerMode === 'timer'
   const showFormActions = !timerIsRunningForThisType && !isLiveTimerMode
 
   const renderTimerChoice = () => {
-    if ((type !== 'BREAST_MILK' && type !== 'SLEEP') || timerIsRunningForThisType) return null
+    if ((type !== 'BREAST_MILK' && type !== 'SLEEP') || timerIsRunningForThisType || isClosingOngoingSleep) return null
     const isBreast = type === 'BREAST_MILK'
     const choices = [
       {
@@ -434,9 +447,17 @@ export default function RecordComposerEditor({
       return (
         <div className="rounded-lg border border-plum-100 bg-plum-50/60 p-4">
           <p className="text-sm font-medium text-foreground">宝宝准备睡觉了吗？</p>
-          <p className="mt-1 text-sm text-foreground-soft">开始后可关闭面板，醒来时从全局计时条结束。</p>
-          <button type="button" onClick={() => onStartSleepTimer(draft.babyId)} className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-plum-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-plum-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-plum-500 focus-visible:ring-offset-2">
-            <MoonIcon />开始睡眠
+          <p className="mt-1 text-sm text-foreground-soft">开始后会同步保存到云端，跨设备或次日都能一键结束睡眠。</p>
+          {sleepTimerError ? (
+            <p role="alert" className="mt-2 text-xs text-red-600">{sleepTimerError}</p>
+          ) : null}
+          <button
+            type="button"
+            disabled={sleepTimerBusy || !draft.babyId}
+            onClick={() => void onStartSleepTimer(draft.babyId)}
+            className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-plum-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-plum-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-plum-500 focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-70"
+          >
+            {sleepTimerBusy ? <><Loader2 size={17} className="animate-spin" />保存中...</> : <><MoonIcon />开始睡眠</>}
           </button>
         </div>
       )
@@ -444,10 +465,23 @@ export default function RecordComposerEditor({
 
     return (
       <div className="rounded-lg border border-plum-200 bg-plum-50/70 p-4 text-center">
-        <p className="text-sm font-medium text-plum-800">宝宝正在睡</p>
+        <p className="text-sm font-medium text-plum-800">
+          宝宝正在睡 · {formatBeijingTime(new Date(activeSleepTimer.startedAt).toISOString())}入睡
+        </p>
         <p className="mt-2 font-mono text-3xl font-semibold tabular-nums text-foreground">{formatElapsed(sleepElapsed)}</p>
-        <button type="button" onClick={() => { onFinishTimer(); setTimerMode('manual') }} className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400">
+        {sleepTimerError ? (
+          <p role="alert" className="mt-2 text-xs text-red-600">{sleepTimerError}</p>
+        ) : null}
+        <button type="button" disabled={sleepTimerBusy} onClick={() => { onFinishTimer(); setTimerMode('manual') }} className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:opacity-70">
           <Check size={17} />醒了，确认时间
+        </button>
+        <button
+          type="button"
+          disabled={sleepTimerBusy}
+          onClick={() => void onCancelSleepTimer()}
+          className="mt-2 min-h-9 w-full rounded-lg text-xs font-medium text-foreground-muted hover:bg-plum-100/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-plum-500 disabled:opacity-70"
+        >
+          取消本次入睡
         </button>
       </div>
     )
@@ -543,6 +577,12 @@ export default function RecordComposerEditor({
 
           {renderTimerChoice()}
 
+          {isClosingOngoingSleep ? (
+            <div className="mb-4 rounded-lg border border-plum-200 bg-plum-50/70 px-3 py-2 text-xs text-plum-800">
+              正在结束本次入睡记录，确认起止时间后保存即可闭合计时。
+            </div>
+          ) : null}
+
           <div className="composer-fields">
             {renderFields()}
           </div>
@@ -602,7 +642,7 @@ export default function RecordComposerEditor({
               </div>
             ) : null}
             <button type="submit" disabled={loading || babies.length === 0} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-button gradient-primary px-4 text-base font-semibold text-white shadow-elevated transition hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:shadow-none">
-              {loading ? <><Loader2 size={18} className="animate-spin" />保存中...</> : <><Check size={18} />保存{meta.label}记录</>}
+              {loading ? <><Loader2 size={18} className="animate-spin" />保存中...</> : <><Check size={18} />{isClosingOngoingSleep ? '确认醒来并保存' : `保存${meta.label}记录`}</>}
             </button>
           </div>
         </div>

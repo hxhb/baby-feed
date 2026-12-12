@@ -4,6 +4,10 @@ import { readFileSync } from 'node:fs'
 
 const statsSource = readFileSync(new URL('../components/Stats.tsx', import.meta.url), 'utf8')
 const cardSource = readFileSync(new URL('../components/NightSleepTrendCard.tsx', import.meta.url), 'utf8')
+const dashboardSource = readFileSync(new URL('../components/Dashboard.tsx', import.meta.url), 'utf8')
+const timelineSource = readFileSync(new URL('../components/Timeline.tsx', import.meta.url), 'utf8')
+const composerProviderSource = readFileSync(new URL('../components/RecordComposerProvider.tsx', import.meta.url), 'utf8')
+const composerEditorSource = readFileSync(new URL('../components/record-composer/RecordComposerEditor.tsx', import.meta.url), 'utf8')
 
 test('daily sleep chart uses sleep-cycle days, stacks night sleep with daytime naps, and dims incomplete days', () => {
   assert.match(statsSource, /stats\?\.sleepCycleTrend/)
@@ -135,4 +139,22 @@ test('daily trend charts reserve right margin for the last axis label', () => {
   for (const [, right] of margins) {
     assert.ok(Number(right) >= 16, `right margin ${right} clips the last tick label`)
   }
+})
+
+test('dashboard and timeline merge daily sleep intervals and dashboard exposes one-tap wake up', () => {
+  assert.match(dashboardSource, /calculateMergedDaySleep\(sleepRecords, todayStr\)/)
+  assert.match(dashboardSource, /findActiveOngoingSleep\(sleepRecords\)/)
+  assert.match(dashboardSource, /openFinishSleep\(\{/)
+  assert.match(dashboardSource, /getDashboardSleepDisplayTime/)
+  assert.match(timelineSource, /calculateMergedDaySleep\(/)
+})
+
+test('live sleep timer persists to DB, syncs across devices, and closes via PUT', () => {
+  assert.match(composerProviderSource, /findActiveOngoingSleep\(/)
+  assert.match(composerProviderSource, /syncOngoingSleepFromServer/)
+  assert.match(composerProviderSource, /method: 'POST'[\s\S]*?type: 'SLEEP'/)
+  assert.match(composerProviderSource, /openFinishSleep/)
+  assert.match(composerEditorSource, /isClosingOngoingSleep[\s\S]*?\/api\/health\/\$\{draft\.editingRecordId\}/)
+  assert.match(composerEditorSource, /method = isClosingOngoingSleep \? 'PUT' : 'POST'/)
+  assert.match(composerEditorSource, /确认醒来并保存/)
 })

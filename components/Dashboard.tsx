@@ -8,7 +8,7 @@ import {
   calculateBeijingAge,
   formatDurationChinese,
 } from '@/lib/time'
-import { splitDurationByBeijingDay } from '@/lib/api-helpers'
+import { calculateMergedDaySleep, findActiveOngoingSleep, type ActiveOngoingSleep } from '@/lib/sleep-trend'
 import type { PrimaryToothCode } from '@/lib/tooth-eruptions'
 import { invalidateRequestCache } from '@/lib/client-request-cache'
 import Link from 'next/link'
@@ -99,7 +99,7 @@ interface DailyStats {
   poopCount: number
   sleepDurationMinutes: number
   sleepCount: number
-  ongoingSleepStart: string | null
+  ongoingSleep: ActiveOngoingSleep | null
   lastFeedingTime: string | null
 }
 
@@ -140,28 +140,19 @@ function buildDailyStats(feedingData: FeedingRecord[], healthData: HealthRecord[
   const latestTemperatureRecord = healthData.find(r => r.type === 'TEMPERATURE' && typeof r.temperature === 'number')
   const todayStr = getBeijingToday()
 
-  let sleepDurationMinutes = 0
-  let sleepCount = 0
-  let ongoingSleepStart: string | null = null
-
-  for (const record of healthData) {
-    if (record.type !== 'SLEEP' || !record.sleepStartTime) continue
-    if (!record.sleepEndTime) {
-      if (!ongoingSleepStart || new Date(record.sleepStartTime).getTime() > new Date(ongoingSleepStart).getTime()) {
-        ongoingSleepStart = record.sleepStartTime
-      }
-      continue
-    }
-    const startMs = new Date(record.sleepStartTime).getTime()
-    const endMs = new Date(record.sleepEndTime).getTime()
-    if (endMs > startMs) {
-      splitDurationByBeijingDay(startMs, endMs, (dayStr, minutes) => {
-        if (dayStr !== todayStr) return
-        sleepDurationMinutes += minutes
-        sleepCount += 1
-      })
-    }
-  }
+  const sleepRecords = healthData
+    .filter((record): record is HealthRecord & { sleepStartTime: string } => record.type === 'SLEEP' && Boolean(record.sleepStartTime))
+    .map((record) => ({
+      id: record.id,
+      startTime: record.sleepStartTime,
+      endTime: record.sleepEndTime ?? null,
+      quality: record.sleepQuality ?? null,
+      notes: record.notes ?? null,
+    }))
+  const mergedDaySleep = calculateMergedDaySleep(sleepRecords, todayStr)
+  const sleepDurationMinutes = mergedDaySleep.totalMinutes
+  const sleepCount = mergedDaySleep.count
+  const ongoingSleep = findActiveOngoingSleep(sleepRecords)
 
   const sortedMilkFeedings = feedingData
     .filter(r => r.type === 'BREAST_MILK' || r.type === 'BREAST_MILK_BOTTLE' || r.type === 'FORMULA')
@@ -190,9 +181,19 @@ function buildDailyStats(feedingData: FeedingRecord[], healthData: HealthRecord[
     poopCount: healthData.filter(r => r.type === 'DIAPER' && (r.diaperType === 'POOP' || r.diaperType === 'BOTH')).length,
     sleepDurationMinutes,
     sleepCount,
-    ongoingSleepStart,
+    ongoingSleep,
     lastFeedingTime: sortedMilkFeedings[0]?.startTime ?? null,
   }
+}
+
+function getDashboardSleepDisplayTime(record: HealthRecord, todayStr: string): string {
+  if (record.type !== 'SLEEP' || !record.sleepStartTime) {
+    return record.recordedAt
+  }
+  if (extractDateStr(record.sleepStartTime) === todayStr) {
+    return record.sleepStartTime
+  }
+  return record.sleepEndTime ?? record.sleepStartTime
 }
 
 function getBeijingDateDiffDays(targetIso: string, todayStr: string): number {
@@ -214,7 +215,7 @@ export default function Dashboard({
   initialRecentMemos = [],
   initialQuickRecordKeys = [...DEFAULT_QUICK_RECORD_KEYS],
 }: Props) {
-  const { openComposer } = useRecordComposer()
+  const { openComposer, openFinishSleep } = useRecordComposer()
   const [babies, setBabies] = useState<Baby[]>(initialBabies)
   const [internalSelectedBabyId, setInternalSelectedBabyId] = useState<string | null>(
     selectedBabyId ?? initialBabies[0]?.id ?? null
@@ -357,13 +358,42 @@ export default function Dashboard({
     fetchTodayData()
   }, [fetchTodayData])
 
+  useEffect(() => {
+    if (!resolvedSelectedBabyId) return
+    const handleRecordsUpdated = async () => {
+      try {
+        const today = getBeijingToday()
+        const [feedingResponse, healthResponse] = await Promise.all([
+          fetch(`/api/feeding?babyId=${resolvedSelectedBabyId}&date=${today}`),
+          fetch(`/api/health?babyId=${resolvedSelectedBabyId}&date=${today}`),
+        ])
+        const feedingDataRaw = feedingResponse.ok ? await feedingResponse.json() : []
+        const feedingData: FeedingRecord[] = Array.isArray(feedingDataRaw)
+          ? feedingDataRaw.map(r => ({ ...r, recordType: 'feeding' as const }))
+          : []
+        const healthDataRaw = healthResponse.ok ? await healthResponse.json() : []
+        const healthData: HealthRecord[] = Array.isArray(healthDataRaw)
+          ? healthDataRaw.map(r => ({ ...r, recordType: 'health' as const }))
+          : []
+        setTodayRecords(feedingData)
+        setTodayHealthRecords(healthData)
+        setStats(buildDailyStats(feedingData, healthData))
+      } catch (error) {
+        console.error('刷新今日数据失败:', error)
+      }
+    }
+    window.addEventListener('baby-feed:records-updated', handleRecordsUpdated)
+    return () => window.removeEventListener('baby-feed:records-updated', handleRecordsUpdated)
+  }, [resolvedSelectedBabyId])
+
   const sortedTodayRecords = useMemo(() => {
+    const todayStr = getBeijingToday()
     return [...todayRecords, ...todayHealthRecords]
       .sort((a, b) => {
         const getTime = (rec: typeof a) => {
           if (rec.recordType === 'feeding') return new Date(rec.startTime).getTime()
           const hr = rec as HealthRecord
-          return new Date((hr.type === 'SLEEP' && hr.sleepStartTime) ? hr.sleepStartTime : hr.recordedAt).getTime()
+          return new Date(getDashboardSleepDisplayTime(hr, todayStr)).getTime()
         }
         return getTime(b) - getTime(a)
       })
@@ -399,8 +429,8 @@ export default function Dashboard({
   const selectedBaby = babies.find(b => b.id === resolvedSelectedBabyId)
   const todayDateStr = getBeijingToday()
 
-  const ongoingSleepMinutes = stats?.ongoingSleepStart && nowMs
-    ? Math.max(1, Math.floor((nowMs - new Date(stats.ongoingSleepStart).getTime()) / 60_000))
+  const ongoingSleepMinutes = stats?.ongoingSleep && nowMs
+    ? Math.max(1, Math.floor((nowMs - new Date(stats.ongoingSleep.startTime).getTime()) / 60_000))
     : null
 
   const lastFeedElapsedMinutes = stats?.lastFeedingTime && nowMs
@@ -453,13 +483,26 @@ export default function Dashboard({
             </div>
           )}
 
-          {(stats?.ongoingSleepStart || stats?.lastFeedingTime) && (
+          {(stats?.ongoingSleep || stats?.lastFeedingTime) && (
             <div className="mt-3 flex flex-wrap items-center gap-1.5">
-              {stats.ongoingSleepStart && (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-plum-50 border border-plum-200/70 text-plum-700 text-xs font-medium">
-                  <span className="h-2 w-2 rounded-full bg-plum-500 animate-pulse" />
-                  正在睡觉 · {formatBeijingTime(stats.ongoingSleepStart)}入睡
-                  {ongoingSleepMinutes !== null && `（已睡${formatDurationChinese(ongoingSleepMinutes, true)}）`}
+              {stats.ongoingSleep && resolvedSelectedBabyId && (
+                <span className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-0.5 rounded-full bg-plum-50 border border-plum-200/70 text-plum-700 text-xs font-medium">
+                  <span className="h-2 w-2 rounded-full bg-plum-500 animate-pulse shrink-0" />
+                  <span>
+                    正在睡觉 · {formatBeijingTime(stats.ongoingSleep.startTime)}入睡
+                    {ongoingSleepMinutes !== null && `（已睡${formatDurationChinese(ongoingSleepMinutes, true)}）`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => openFinishSleep({
+                      recordId: stats.ongoingSleep!.id,
+                      babyId: resolvedSelectedBabyId,
+                      startTime: stats.ongoingSleep!.startTime,
+                    })}
+                    className="ml-0.5 rounded-full bg-plum-600 px-2 py-0.5 text-[11px] font-semibold text-white transition hover:bg-plum-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-plum-500"
+                  >
+                    醒了
+                  </button>
                 </span>
               )}
               {stats.lastFeedingTime && (
@@ -530,7 +573,7 @@ export default function Dashboard({
             {formatDurationChinese(stats?.sleepDurationMinutes || 0, true)}
           </p>
           <p className="text-[11px] text-stone-500 mt-1">
-            已醒 {stats?.sleepCount || 0}次{stats?.ongoingSleepStart ? ' · 1次进行中' : ''}
+            已醒 {stats?.sleepCount || 0}次{stats?.ongoingSleep ? ' · 1次进行中' : ''}
           </p>
         </div>
 
@@ -706,9 +749,7 @@ export default function Dashboard({
               .map((record) => {
                 const time = record.recordType === 'feeding'
                   ? (record as FeedingRecord).startTime
-                  : ((record as HealthRecord).type === 'SLEEP' && (record as HealthRecord).sleepStartTime)
-                    ? (record as HealthRecord).sleepStartTime!
-                    : (record as HealthRecord).recordedAt
+                  : getDashboardSleepDisplayTime(record as HealthRecord, todayDateStr)
 
                 return (
                   <div

@@ -4,7 +4,8 @@ import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react'
 import TimelineEditRecordModal from '@/components/TimelineEditRecordModal'
 import RecordActionMenu from '@/components/RecordActionMenu'
 import { formatBeijingTime, getBeijingHour, formatDurationChinese } from '@/lib/time'
-import { getBeijingDateStr, splitDurationByBeijingDay } from '@/lib/api-helpers'
+import { getBeijingDateStr } from '@/lib/api-helpers'
+import { calculateMergedDaySleep } from '@/lib/sleep-trend'
 import { dedupeRequest, invalidateRequestCache } from '@/lib/client-request-cache'
 import type { PreloadedTimelineRecord } from '@/lib/server-timeline'
 import type { PrimaryToothCode } from '@/lib/tooth-eruptions'
@@ -812,21 +813,22 @@ export default function TimelineComponent({
         }
       }
 
-      if (record.type === 'SLEEP') {
-        const hr = record as HealthRecord
-        if (hr.sleepStartTime && hr.sleepEndTime) {
-          const startMs = new Date(hr.sleepStartTime).getTime()
-          const endMs = new Date(hr.sleepEndTime).getTime()
-          if (endMs > startMs) {
-              splitDurationByBeijingDay(startMs, endMs, (dayStr, minutes) => {
-                if (dayStr !== currentDateStr) return
-                sleepTotalMinutes += minutes
-                sleepCount += 1
-              })
-          }
-        }
-      }
     })
+
+    const mergedDaySleep = calculateMergedDaySleep(
+      records
+        .filter((record): record is HealthRecord & { sleepStartTime: string } => record.recordType === 'health' && record.type === 'SLEEP' && Boolean((record as HealthRecord).sleepStartTime))
+        .map((record) => ({
+          id: record.id,
+          startTime: record.sleepStartTime,
+          endTime: record.sleepEndTime ?? null,
+          quality: record.sleepQuality ?? null,
+          notes: record.notes ?? null,
+        })),
+      currentDateStr,
+    )
+    sleepTotalMinutes = mergedDaySleep.totalMinutes
+    sleepCount = mergedDaySleep.count
 
     return {
       breastFeedingCount,
