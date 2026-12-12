@@ -27,8 +27,8 @@ const DEFAULT_WINDOW_END_OFFSET = 16 * 60
 const WINDOW_MIN_OFFSET = -6 * 60
 const WINDOW_MAX_OFFSET = 18 * 60
 const WINDOW_TICK_STEP = 3 * 60
-/** 未结束的睡眠超过这个时长就视为忘记结束的脏记录，不再按「进行中」计算。 */
-const MAX_ONGOING_MINUTES = 24 * 60
+/** 一条睡眠最长 24 小时：无论是未结束还是漏点结束，超过都不可能是真实睡眠。 */
+const MAX_SLEEP_MINUTES = 24 * 60
 
 export type SleepKind = 'night' | 'daytime'
 
@@ -279,9 +279,63 @@ function nightAnchorMs(nightDate: string): number {
   return dateStartMs(nightDate) + NIGHT_ANCHOR_MINUTE * MINUTE_MS
 }
 
-function buildSegment(record: SleepRecordLike, nightDate: string, endMs: number): NightSleepSegment {
-  const startMs = toMs(record.startTime)
-  const splits = splitSleepByDay(new Date(startMs), new Date(endMs))
+/** 一条睡眠记录的中间表示，便于按墙钟时间合并重叠区间。 */
+interface SleepInterval {
+  id: string
+  startMs: number
+  endMs: number
+  ongoing: boolean
+  quality: string | null
+  notes: string | null
+}
+
+function toSleepInterval(record: SleepRecordLike, endMs: number, ongoing: boolean): SleepInterval {
+  return {
+    id: record.id,
+    startMs: toMs(record.startTime),
+    endMs,
+    ongoing,
+    quality: record.quality ?? null,
+    notes: record.notes ?? null,
+  }
+}
+
+function intervalMinutes(interval: SleepInterval): number {
+  return Math.max(0, Math.round((interval.endMs - interval.startMs) / MINUTE_MS))
+}
+
+/**
+ * 把同一晚（或同一天）的多条记录合并成互不重叠的区间。
+ *
+ * 重复记录同一觉（连点开始/结束、补录时又建一条）或忘记点结束会让区间互相重叠，
+ * 按记录直接求和会把重叠时段算两遍，一小时能睡出 25 小时。这里按墙钟时间取并集：
+ * 重叠或首尾相接的区间合并成一段，时长只计一次。
+ */
+function mergeSleepIntervals(intervals: readonly SleepInterval[]): SleepInterval[] {
+  const sorted = [...intervals].sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs)
+  const merged: SleepInterval[] = []
+
+  sorted.forEach((interval) => {
+    const last = merged[merged.length - 1]
+    if (last && interval.startMs <= last.endMs) {
+      if (interval.endMs > last.endMs) {
+        last.endMs = interval.endMs
+        // 结束得更晚的那条才是真正的「最后一次入睡」，用它判断是否仍在睡
+        last.ongoing = interval.ongoing
+        last.id = interval.id
+        last.quality = interval.quality
+        last.notes = interval.notes
+      }
+      return
+    }
+    merged.push({ ...interval })
+  })
+
+  return merged
+}
+
+function buildSegment(interval: SleepInterval, nightDate: string): NightSleepSegment {
+  const splits = splitSleepByDay(new Date(interval.startMs), new Date(interval.endMs))
   const beforeMidnight = splits
     .filter((split) => split.date === nightDate)
     .reduce((sum, split) => sum + split.minutes, 0)
@@ -290,22 +344,21 @@ function buildSegment(record: SleepRecordLike, nightDate: string, endMs: number)
     .reduce((sum, split) => sum + split.minutes, 0)
 
   return {
-    id: record.id,
-    startTime: new Date(startMs).toISOString(),
-    endTime: record.endTime == null ? null : new Date(endMs).toISOString(),
-    durationMinutes: Math.max(0, Math.round((endMs - startMs) / MINUTE_MS)),
+    id: interval.id,
+    startTime: new Date(interval.startMs).toISOString(),
+    endTime: interval.ongoing ? null : new Date(interval.endMs).toISOString(),
+    durationMinutes: intervalMinutes(interval),
     beforeMidnightMinutes: beforeMidnight,
     afterMidnightMinutes: afterMidnight,
     crossesMidnight: splits.length > 1,
-    quality: record.quality ?? null,
-    notes: record.notes ?? null,
+    quality: interval.quality,
+    notes: interval.notes,
   }
 }
 
-function buildNightEntry(nightDate: string, segments: NightSleepSegment[]): NightSleepEntry {
-  const sorted = [...segments].sort(
-    (a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime(),
-  )
+function buildNightEntry(nightDate: string, intervals: readonly SleepInterval[]): NightSleepEntry {
+  const merged = mergeSleepIntervals(intervals)
+  const sorted = merged.map((interval) => buildSegment(interval, nightDate))
   const anchor = nightAnchorMs(nightDate)
   const first = sorted[0]
   const last = sorted[sorted.length - 1]
@@ -368,30 +421,30 @@ export function buildNightSleepEntries(
   options: { nowMs?: number; startDate?: string; endDate?: string } = {},
 ): NightSleepEntry[] {
   const nowMs = options.nowMs ?? Date.now()
-  const grouped = new Map<string, NightSleepSegment[]>()
+  const grouped = new Map<string, SleepInterval[]>()
 
   records.forEach((record) => {
     if (!record.startTime) return
     const startMs = toMs(record.startTime)
     if (!Number.isFinite(startMs)) return
 
-    const endMsRaw = record.endTime == null ? nowMs : toMs(record.endTime)
+    const ongoing = record.endTime == null
+    const endMsRaw = ongoing ? nowMs : toMs(record.endTime as string | Date)
     if (!Number.isFinite(endMsRaw) || endMsRaw <= startMs) return
-    if (record.endTime == null && endMsRaw - startMs > MAX_ONGOING_MINUTES * MINUTE_MS) return
+    if (Math.round((endMsRaw - startMs) / MINUTE_MS) > MAX_SLEEP_MINUTES) return
 
     const classification = classifySleepInterval(new Date(startMs), new Date(endMsRaw))
     if (classification.kind !== 'night') return
 
-    const segment = buildSegment(record, classification.nightDate, endMsRaw)
-    if (segment.durationMinutes <= 0) return
-
+    const interval = toSleepInterval(record, endMsRaw, ongoing)
     const bucket = grouped.get(classification.nightDate) ?? []
-    bucket.push(segment)
+    bucket.push(interval)
     grouped.set(classification.nightDate, bucket)
   })
 
   return Array.from(grouped.entries())
-    .map(([nightDate, segments]) => buildNightEntry(nightDate, segments))
+    .map(([nightDate, intervals]) => buildNightEntry(nightDate, intervals))
+    .filter((entry) => entry.totalMinutes > 0)
     .filter((entry) => {
       if (options.startDate && entry.nextDate < options.startDate) return false
       if (options.endDate && entry.nightDate > options.endDate) return false
@@ -423,25 +476,35 @@ export function buildSleepDayParts(records: readonly SleepRecordLike[]): SleepDa
     return created
   }
 
+  const nightBuckets = new Map<string, SleepInterval[]>()
+  const daytimeBuckets = new Map<string, SleepInterval[]>()
+
   records.forEach((record) => {
     if (!record.startTime || !record.endTime) return
     const startMs = toMs(record.startTime)
     const endMs = toMs(record.endTime)
     if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return
+    if (Math.round((endMs - startMs) / MINUTE_MS) > MAX_SLEEP_MINUTES) return
 
     const classification = classifySleepInterval(new Date(startMs), new Date(endMs))
+    const bucket = classification.kind === 'night' ? nightBuckets : daytimeBuckets
+    const list = bucket.get(classification.nightDate) ?? []
+    list.push(toSleepInterval(record, endMs, false))
+    bucket.set(classification.nightDate, list)
+  })
 
-    splitSleepByDay(new Date(startMs), new Date(endMs)).forEach((split) => {
+  const applyInterval = (interval: SleepInterval, kind: SleepKind, nightDate: string) => {
+    splitSleepByDay(new Date(interval.startMs), new Date(interval.endMs)).forEach((split) => {
       const parts = ensure(split.date)
       parts.totalMinutes += split.minutes
       parts.segments += 1
 
-      if (classification.kind === 'daytime') {
+      if (kind === 'daytime') {
         parts.daytimeMinutes += split.minutes
         return
       }
 
-      if (split.date === classification.nightDate) {
+      if (split.date === nightDate) {
         parts.nightBeforeMidnightMinutes += split.minutes
       } else {
         // 次日 00:00 之后（极端情况下跨多天也统一计入「后一天」）
@@ -449,6 +512,14 @@ export function buildSleepDayParts(records: readonly SleepRecordLike[]): SleepDa
       }
       parts.nightMinutes = parts.nightBeforeMidnightMinutes + parts.nightAfterMidnightMinutes
     })
+  }
+
+  // 同一晚的重复/重叠记录先取并集，自然日合计才不会把同一段时间算两遍。
+  nightBuckets.forEach((intervals, nightDate) => {
+    mergeSleepIntervals(intervals).forEach((interval) => applyInterval(interval, 'night', nightDate))
+  })
+  daytimeBuckets.forEach((intervals, nightDate) => {
+    mergeSleepIntervals(intervals).forEach((interval) => applyInterval(interval, 'daytime', nightDate))
   })
 
   return Array.from(map.values()).sort((a, b) => a.date.localeCompare(b.date))
@@ -504,28 +575,32 @@ export function buildSleepCycleDays(
     return true
   }
 
-  // 1. 当天白天小睡
+  // 1. 当天白天小睡：同样按墙钟时间取并集，重复记录不会把时长算两遍
+  const daytimeByDate = new Map<string, SleepInterval[]>()
   records.forEach((record) => {
     if (!record.startTime) return
     const startMs = toMs(record.startTime)
     if (!Number.isFinite(startMs)) return
 
-    const endMsRaw = record.endTime == null ? nowMs : toMs(record.endTime)
+    const ongoing = record.endTime == null
+    const endMsRaw = ongoing ? nowMs : toMs(record.endTime as string | Date)
     if (!Number.isFinite(endMsRaw) || endMsRaw <= startMs) return
-    if (record.endTime == null && endMsRaw - startMs > MAX_ONGOING_MINUTES * MINUTE_MS) return
+    if (Math.round((endMsRaw - startMs) / MINUTE_MS) > MAX_SLEEP_MINUTES) return
 
     const classification = classifySleepInterval(new Date(startMs), new Date(endMsRaw))
     if (classification.kind !== 'daytime') return
+    if (!inRange(classification.nightDate)) return
 
-    const durationMinutes = Math.max(0, Math.round((endMsRaw - startMs) / MINUTE_MS))
-    if (durationMinutes <= 0) return
+    const bucket = daytimeByDate.get(classification.nightDate) ?? []
+    bucket.push(toSleepInterval(record, endMsRaw, ongoing))
+    daytimeByDate.set(classification.nightDate, bucket)
+  })
 
-    const date = classification.nightDate
-    if (!inRange(date)) return
-
+  daytimeByDate.forEach((intervals, date) => {
+    const merged = mergeSleepIntervals(intervals)
     const cycle = ensure(date)
-    cycle.daytimeMinutes += durationMinutes
-    cycle.daytimeCount += 1
+    cycle.daytimeCount = merged.length
+    cycle.daytimeMinutes = merged.reduce((sum, interval) => sum + intervalMinutes(interval), 0)
   })
 
   // 2. 当晚完整夜睡：复用 buildNightSleepEntries，确保与夜睡分布卡片完全同源
@@ -544,6 +619,11 @@ export function buildSleepCycleDays(
 
   const result = Array.from(map.values()).sort((a, b) => a.date.localeCompare(b.date))
   result.forEach((cycle) => {
+    // 一个作息日只有 24 小时：夜睡与白天小睡若仍互相覆盖（补录把白天也计进夜里），
+    // 裁掉超出的部分，避免柱子上出现「26 时」这样的数字。
+    cycle.nightMinutes = Math.min(cycle.nightMinutes, MAX_SLEEP_MINUTES)
+    const remainingDayMinutes = Math.max(0, MAX_SLEEP_MINUTES - cycle.nightMinutes)
+    cycle.daytimeMinutes = Math.min(cycle.daytimeMinutes, remainingDayMinutes)
     cycle.totalMinutes = cycle.daytimeMinutes + cycle.nightMinutes
     cycle.sleepCount = cycle.daytimeCount + cycle.nightSegmentCount
   })

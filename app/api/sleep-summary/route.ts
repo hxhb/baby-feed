@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { validateId, validateDateOnlyString } from '@/lib/validation'
 import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
-import { noStoreHeaders, getBeijingDayRange, getBeijingDateStr, splitDurationByBeijingDay } from '@/lib/api-helpers'
+import { noStoreHeaders, getBeijingDayRange, getBeijingDateStr } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
 import { requireBabyAccess } from '@/lib/baby-access'
 
@@ -79,7 +79,48 @@ export async function GET(request: NextRequest) {
     const dayStartMs = start.getTime()
     const dayEndMs = end.getTime()
 
-    // Build segments: for each record, extract only the portion within the requested day
+    // Build segments: for each record, extract only the portion within the requested day.
+    type DayInterval = {
+      startMs: number
+      endMs: number
+      recordStartMs: number
+      recordEndMs: number
+      record: (typeof records)[number]
+    }
+
+    const clipped: DayInterval[] = []
+
+    for (const record of records) {
+      if (!record.sleepStartTime || !record.sleepEndTime) continue
+
+      const recordStartMs = record.sleepStartTime.getTime()
+      const recordEndMs = record.sleepEndTime.getTime()
+      if (recordEndMs <= recordStartMs) continue
+
+      const startMs = Math.max(recordStartMs, dayStartMs)
+      const endMs = Math.min(recordEndMs, dayEndMs + 1) // +1 to include 23:59:59.999
+      if (endMs <= startMs) continue
+
+      clipped.push({ startMs, endMs, recordStartMs, recordEndMs, record })
+    }
+
+    // 同一段睡眠可能被记录两次，或忘记点结束后又补录了一条；先按墙钟时间取并集，
+    // 重叠的时间只计一次，否则一天的睡眠时长会翻倍。
+    clipped.sort((a, b) => a.startMs - b.startMs || b.endMs - a.endMs)
+
+    const merged: DayInterval[] = []
+    for (const interval of clipped) {
+      const last = merged[merged.length - 1]
+      if (last && interval.startMs <= last.endMs) {
+        last.startMs = Math.min(last.startMs, interval.startMs)
+        last.endMs = Math.max(last.endMs, interval.endMs)
+        last.recordStartMs = Math.min(last.recordStartMs, interval.recordStartMs)
+        last.recordEndMs = Math.max(last.recordEndMs, interval.recordEndMs)
+        continue
+      }
+      merged.push({ ...interval })
+    }
+
     const segments: Array<{
       id: string
       sleepStart: string | null
@@ -95,38 +136,25 @@ export async function GET(request: NextRequest) {
     let totalMinutes = 0
     let count = 0
 
-    for (const record of records) {
-      if (!record.sleepStartTime || !record.sleepEndTime) continue
+    for (const interval of merged) {
+      const minutes = Math.round((interval.endMs - interval.startMs) / 60000)
+      if (minutes <= 0) continue
 
-      const startMs = record.sleepStartTime.getTime()
-      const endMs = record.sleepEndTime.getTime()
-      if (endMs <= startMs) continue
-
-      // Use splitDurationByBeijingDay to walk each day segment,
-      // but only keep the segment matching the requested date
-      splitDurationByBeijingDay(startMs, endMs, (dayStr, minutes) => {
-        if (dayStr !== date) return
-
-        // Compute the actual segment boundaries within this day
-        const segStart = Math.max(startMs, dayStartMs)
-        const segEnd = Math.min(endMs, dayEndMs + 1) // +1 to include 23:59:59.999
-
-        segments.push({
-          id: record.id,
-          sleepStart: record.sleepStartTime!.toISOString(),
-          sleepEnd: record.sleepEndTime!.toISOString(),
-          segmentStart: new Date(segStart).toISOString(),
-          segmentEnd: new Date(segEnd).toISOString(),
-          segmentMinutes: minutes,
-          quality: record.sleepQuality,
-          note: record.notes?.trim() || null,
-          isFullRecord: getBeijingDateStr(record.sleepStartTime!) === date
-            && getBeijingDateStr(record.sleepEndTime!) === date,
-        })
-
-        totalMinutes += minutes
-        count += 1
+      segments.push({
+        id: interval.record.id,
+        sleepStart: new Date(interval.recordStartMs).toISOString(),
+        sleepEnd: new Date(interval.recordEndMs).toISOString(),
+        segmentStart: new Date(interval.startMs).toISOString(),
+        segmentEnd: new Date(interval.endMs).toISOString(),
+        segmentMinutes: minutes,
+        quality: interval.record.sleepQuality,
+        note: interval.record.notes?.trim() || null,
+        isFullRecord: getBeijingDateStr(new Date(interval.recordStartMs)) === date
+          && getBeijingDateStr(new Date(interval.recordEndMs)) === date,
       })
+
+      totalMinutes += minutes
+      count += 1
     }
 
     return NextResponse.json({

@@ -379,3 +379,95 @@ test('buildSleepTrend returns natural days, nights, and cycle days together', ()
   assert.equal(trend.cycles[0].totalMinutes, 720)
   assert.equal(trend.cycles[1].totalMinutes, 0)
 })
+
+test('a night recorded twice is only counted once', () => {
+  const cycles = buildSleepCycleDays(
+    [
+      record('night', '2026-04-10T21:00:00+08:00', '2026-04-11T07:00:00+08:00'),
+      record('night-duplicate', '2026-04-10T21:00:00+08:00', '2026-04-11T07:00:00+08:00'),
+      record('nap', '2026-04-11T13:00:00+08:00', '2026-04-11T14:00:00+08:00'),
+    ],
+    {
+      startDate: '2026-04-10',
+      endDate: '2026-04-11',
+      nowMs: new Date('2026-04-12T12:00:00+08:00').getTime(),
+    },
+  )
+
+  assert.equal(cycles[0].nightMinutes, 600)
+  assert.equal(cycles[0].nightSegmentCount, 1)
+  assert.equal(cycles[0].totalMinutes, 600)
+
+  const trend = buildSleepTrend(
+    [
+      record('night', '2026-04-10T21:00:00+08:00', '2026-04-11T07:00:00+08:00'),
+      record('night-duplicate', '2026-04-10T21:00:00+08:00', '2026-04-11T07:00:00+08:00'),
+    ],
+    {
+      startDate: '2026-04-10',
+      endDate: '2026-04-11',
+      nowMs: new Date('2026-04-12T12:00:00+08:00').getTime(),
+    },
+  )
+
+  // 自然日口径同样只算一次
+  assert.equal(trend.days.find((day) => day.date === '2026-04-10').totalMinutes, 180)
+  assert.equal(trend.days.find((day) => day.date === '2026-04-11').totalMinutes, 420)
+  assert.equal(trend.nights[0].totalMinutes, 600)
+})
+
+test('a forgotten end overlapping the real night does not double count the overlap', () => {
+  const cycles = buildSleepCycleDays(
+    [
+      record('forgotten', '2026-04-10T20:00:00+08:00', null),
+      record('real-night', '2026-04-10T21:00:00+08:00', '2026-04-11T07:30:00+08:00'),
+    ],
+    {
+      startDate: '2026-04-10',
+      endDate: '2026-04-11',
+      nowMs: new Date('2026-04-11T09:40:00+08:00').getTime(),
+    },
+  )
+
+  // 20:00 → 09:40 一共 13 小时 40 分，重叠部分只算一次
+  assert.equal(cycles[0].nightMinutes, 820)
+  assert.equal(cycles[0].nightSegmentCount, 1)
+  assert.equal(cycles[0].isNightOngoing, true)
+  assert.equal(cycles[0].isIncomplete, true)
+})
+
+test('a single record longer than 24 hours is treated as dirty data', () => {
+  const trend = buildSleepTrend(
+    [
+      record('missed-end', '2026-04-10T08:00:00+08:00', '2026-04-11T09:00:00+08:00'),
+      record('real-night', '2026-04-10T21:00:00+08:00', '2026-04-11T07:00:00+08:00'),
+    ],
+    {
+      startDate: '2026-04-10',
+      endDate: '2026-04-11',
+      nowMs: new Date('2026-04-12T12:00:00+08:00').getTime(),
+    },
+  )
+
+  assert.equal(trend.cycles[0].nightMinutes, 600)
+  assert.equal(trend.nights[0].totalMinutes, 600)
+  assert.equal(trend.cycles[0].totalMinutes, 600)
+})
+
+test('a cycle day never reports more than 24 hours of sleep', () => {
+  const cycles = buildSleepCycleDays(
+    [
+      record('long-night', '2026-04-10T20:00:00+08:00', '2026-04-11T19:00:00+08:00'),
+      record('nap', '2026-04-10T13:00:00+08:00', '2026-04-10T15:00:00+08:00'),
+    ],
+    {
+      startDate: '2026-04-10',
+      endDate: '2026-04-11',
+      nowMs: new Date('2026-04-12T12:00:00+08:00').getTime(),
+    },
+  )
+
+  assert.equal(cycles[0].nightMinutes, 1380)
+  assert.equal(cycles[0].daytimeMinutes, 60)
+  assert.equal(cycles[0].totalMinutes, 1440)
+})
