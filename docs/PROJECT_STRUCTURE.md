@@ -2,78 +2,102 @@
 
 ```
 baby-feed/
-├── app/                        # Next.js App Router
-│   ├── layout.tsx              # 根布局（PWA、字体、Service Worker 注册）
-│   ├── page.tsx                # 首页（仪表盘）
-│   ├── add/                    # 添加记录页面
-│   ├── login/                  # 登录页面
-│   ├── register/               # 注册页面
-│   ├── offline/                # 离线回退页面（PWA）
-│   ├── settings/               # 设置页面（账户管理 + 宝宝管理）
-│   ├── stats/                  # 统计页面
-│   ├── timeline/               # 时间轴页面
-│   ├── api/                    # API 路由
-│   │   ├── admin/              # 管理员接口（身份检查/站点设置/用户管理）
-│   │   ├── auth/               # 认证（NextAuth + 注册 + 会话）
-│   │   ├── babies/             # 宝宝管理 CRUD
-│   │   ├── feeding/            # 喂养记录 CRUD
-│   │   ├── health/             # 健康记录 CRUD
-│   │   ├── site/               # 站点公开接口（注册状态查询）
-│   │   ├── stats/              # 统计数据（总览 + 按日）
-│   │   ├── timeline-dates/     # 时间轴有效日期
-│   │   └── user/               # 用户管理（资料/密码/注销/API Key）
-│   └── generated/prisma/       # Prisma 自动生成的客户端代码
-├── components/                 # React 组件
-│   ├── AdminPanel.tsx           # 管理员面板
-│   ├── ApiKeyManager.tsx       # API Key 管理组件
-│   ├── Dashboard.tsx           # 首页仪表盘
-│   ├── FeedingForm.tsx         # 喂养记录表单
-│   ├── FeedingRecordFields.tsx # 喂养记录字段组件
-│   ├── HealthForm.tsx          # 健康记录表单
-│   ├── HealthRecordFields.tsx  # 健康记录字段组件
-│   ├── Navbar.tsx              # 响应式导航栏
-│   ├── Providers.tsx           # NextAuth SessionProvider 封装
-│   ├── RecordActionBar.tsx     # 记录操作栏组件
-│   ├── RecordMetaFields.tsx    # 记录元信息字段组件
-│   ├── Settings.tsx            # 设置组件（账户管理 + 宝宝管理）
-│   ├── Stats.tsx               # 统计图表组件
-│   ├── StatsUi.tsx             # 统计 UI 辅助组件
-│   ├── Timeline.tsx            # 时间轴组件
-│   └── TimelineEditRecordModal.tsx # 时间轴编辑记录弹窗
-├── lib/                        # 工具库
-│   ├── admin.ts                # 管理员权限验证
-│   ├── api-helpers.ts          # API 响应辅助函数
-│   ├── api-key.ts              # API Key 生成、验证
-│   ├── auth.ts                 # NextAuth 认证配置（支持 Cookie + API Key）
-│   ├── client-request-cache.ts # 客户端请求缓存
-│   ├── feeding-records.ts      # 喂养记录工具函数
-│   ├── health-records.ts       # 健康记录工具函数
-│   ├── prisma.ts               # Prisma 客户端实例
-│   ├── rate-limit.ts           # 速率限制
-│   ├── record-display.tsx      # 记录展示组件
-│   ├── server-auth.ts          # 服务端认证辅助
-│   ├── server-babies.ts        # 服务端宝宝数据
-│   ├── server-dashboard.ts     # 服务端仪表盘数据
-│   ├── server-stats.ts         # 服务端统计数据
-│   ├── server-timeline.ts      # 服务端时间轴数据
-│   ├── site-settings.ts        # 站点设置管理
-│   ├── time.ts                 # 时间处理工具
-│   └── validation.ts           # 输入验证
-├── prisma/                     # 数据库配置
-│   ├── schema.prisma           # 数据库模型定义
-│   └── migrations/             # 数据库迁移文件
+├── app/                          # Next.js App Router
+│   ├── layout.tsx                # 根布局（PWA、字体、主题色、Service Worker 注册）
+│   ├── page.tsx                  # 首页（今日概览与快捷记录）
+│   ├── add/                      # 添加记录页
+│   ├── admin/                    # 管理员面板
+│   ├── login/ · register/        # 登录与注册
+│   ├── offline/                  # PWA 离线回退页
+│   ├── settings/                 # 设置页（账号、API Key、快捷记录、提醒、RSS、Webhook、家庭共享）
+│   ├── stats/                    # 统计页
+│   ├── timeline/                 # 时间轴页
+│   ├── fonts/                    # 本地 Geist 字体
+│   ├── generated/prisma/         # Prisma 生成的客户端（构建产物，勿手改）
+│   └── api/                      # API 路由
+│       ├── admin/                # 管理员（身份检查、站点设置、用户管理、邀请码）
+│       ├── auth/                 # NextAuth、注册、会话、微信小程序登录
+│       ├── babies/               # 宝宝 CRUD、成员与邀请码
+│       ├── baby-invites/         # 接受家庭邀请
+│       ├── feeding/ health/      # 喂养、健康记录 CRUD
+│       ├── memo/                 # 备忘 CRUD
+│       ├── reminders/            # 提醒规则、偏好配置、执行日志
+│       ├── stats/                # 多日统计 + 单日统计
+│       ├── sleep-summary/        # 单日睡眠摘要（自然日拆分）
+│       ├── timeline-dates/       # 时间轴有效日期
+│       ├── rss/ rss-subscriptions/ # 宝宝日报 RSS 与订阅管理
+│       ├── webhooks/             # Webhook 端点与投递记录
+│       ├── cron/                 # 外部 Webhook runner 触发
+│       ├── site/                 # 公开站点信息（注册状态）
+│       ├── system/               # 版本与更新检查
+│       └── user/                 # 资料、密码、注销、API Key、快捷记录偏好
+├── components/                   # React 组件
+│   ├── Dashboard.tsx             # 首页今日概览
+│   ├── Timeline.tsx              # 时间轴与当日概览
+│   ├── Stats.tsx                 # 统计页图表与洞察
+│   ├── StatsUi.tsx               # 统计页通用 UI（面板、范围选择、分段标签）
+│   ├── NightSleepTrendCard.tsx   # 夜睡分布卡片（0 点前后拆分、每晚指标）
+│   ├── ToothGrowthStats.tsx · ToothChart.tsx · ToothEruptionFields.tsx  # 长牙统计与牙位图
+│   ├── MemoSection.tsx · MemoForm.tsx · MemoFormModal.tsx               # 备忘列表与表单
+│   ├── ReminderManager.tsx       # 提醒规则管理
+│   ├── WebhookManager.tsx        # Webhook 端点与投递状态
+│   ├── RssSubscriptionManager.tsx# 宝宝日报 RSS 订阅
+│   ├── ApiKeyManager.tsx         # API Key 管理
+│   ├── Settings.tsx              # 设置页容器
+│   ├── BabySharing.tsx           # 家庭共享（成员与邀请码）
+│   ├── QuickRecordSettings.tsx   # 快捷记录偏好
+│   ├── RecordComposerProvider.tsx# 记录面板状态与实时计时
+│   ├── record-composer/          # 记录面板编辑器与各类型字段
+│   ├── Navbar.tsx · RecordTabBar.tsx · RecordActionBar.tsx              # 导航与记录入口
+│   ├── AdminPanel.tsx            # 管理员面板
+│   └── AdaptiveDialog.tsx · ConfirmDialog.tsx · CopyToast.tsx          # 通用交互组件
+├── lib/                          # 纯逻辑与数据访问
+│   ├── sleep-trend.ts            # 夜睡/自然日/醒来日聚合（纯函数，含单元测试）
+│   ├── server-stats.ts           # 统计页首屏预取
+│   ├── server-dashboard.ts       # 首页首屏预取
+│   ├── server-timeline.ts        # 时间轴首屏预取
+│   ├── server-babies.ts          # 宝宝上下文预取
+│   ├── auth.ts · server-auth.ts · api-key.ts · baby-access.ts · invite.ts   # 认证与权限
+│   ├── miniprogram-token.ts      # 小程序 Access/Refresh Token
+│   ├── reminder-*.ts · reminder-evaluators/                                # 提醒调度与判定
+│   ├── webhook-*.ts              # Webhook 事件、签名与投递
+│   ├── rss-*.ts                  # RSS 日报、订阅与渲染
+│   ├── retention.ts · retention-config.ts · activity-logger.ts · cron-parser.ts # 清理与审计
+│   ├── chart-axis.ts · sleep-chart-labels.ts · breast-trend.ts             # 图表辅助
+│   ├── time.ts · api-helpers.ts · validation.ts · logger.ts                # 时间、响应、校验、日志
+│   ├── rate-limit.ts · rate-limit-config.ts · request-origin.ts           # 限流与来源校验
+│   ├── prisma.ts                 # Prisma 客户端（better-sqlite3 adapter）
+│   ├── version-utils.ts · update-check.ts                                 # 版本与更新检查
+│   └── who-growth-standards.ts · tooth-eruptions.ts · quick-records.ts    # 业务常量
+├── prisma/                       # 数据库
+│   ├── schema.prisma             # 数据模型
+│   └── migrations/               # 顺序迁移（scripts/migrate.mjs 执行）
 ├── scripts/
-│   ├── migrate.mjs             # 轻量级迁移脚本（无需 Prisma CLI）
-│   └── set-admin.mjs           # 设置管理员脚本
-├── public/                     # 静态资源
-│   ├── manifest.json           # PWA 配置
-│   ├── sw.js                   # Service Worker
-│   └── *.svg                   # 应用图标
-├── types/                      # TypeScript 类型定义
-│   └── next-auth.d.ts          # NextAuth 类型扩展
-├── middleware.ts                # NextAuth 路由保护中间件
-├── Dockerfile                  # 多阶段 Docker 构建
-├── docker-compose.yml          # Docker Compose 编排
-├── start.sh                    # 容器启动脚本（迁移 + 启动）
-└── README.md                   # 项目文档
+│   ├── migrate.mjs               # 启动时轻量迁移（无需 Prisma CLI）
+│   ├── backup.mjs                # VACUUM INTO 一致性备份（含 WAL 与完整性校验）
+│   ├── set-admin.mjs             # 设置管理员
+│   ├── generate-icons.mjs · generate-dark-bridge.mjs                      # 图标与暗色桥接样式生成
+│   ├── verify-rss.mjs · verify-rss-browser.mjs                            # RSS 验证
+│   └── webhook-receiver/         # 示例 Webhook 接收端（Python + 配置样例）
+├── tests/                        # node:test 单元/契约测试（npm test）
+├── docs/                         # 设计、API、Webhook、RSS 与结构文档
+├── public/                       # 静态资源（manifest、Service Worker、图标）
+├── types/                        # TypeScript 类型扩展（NextAuth）
+├── middleware.ts                 # 路由保护（页面跳登录，API 返回 401）
+├── instrumentation.ts            # 启动提醒调度器
+├── Dockerfile                    # 多阶段构建（standalone + 原生 better-sqlite3）
+├── docker-compose.yml            # 部署编排
+├── start.sh                      # 容器入口（迁移 + 降权启动）
+└── README.md                     # 用户与部署文档
 ```
+
+## 相关文档
+
+| 文档 | 内容 |
+|---|---|
+| [HTTP API](HTTP_REQUESTS.md) | 全部端点、字段与示例 |
+| [Webhook](WEBHOOKS.md) · [部署指南](WEBHOOK_SETUP.md) | 事件、签名、接收端 |
+| [RSS](RSS.md) | 宝宝日报订阅与统计口径 |
+| [技术栈与数据模型](TECH_STACK.md) | 选型、模型关系、认证 |
+| [设计说明](DESIGN.md) | 视觉与交互规范 |
+| [添加记录交互](add-record-interaction-design.md) | 记录面板细节 |

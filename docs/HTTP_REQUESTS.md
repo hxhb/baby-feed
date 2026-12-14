@@ -57,6 +57,7 @@
   - [11.4 获取用户列表](#114-获取用户列表)
   - [11.5 删除用户](#115-删除用户)
   - [11.6 修改用户角色](#116-修改用户角色)
+  - [11.7 注册邀请码](#117-注册邀请码)
 - [12. 提醒系统](#12-提醒系统)
   - [12.1 获取提醒规则列表](#121-获取提醒规则列表)
   - [12.2 创建提醒规则](#122-创建提醒规则)
@@ -64,6 +65,19 @@
   - [12.4 删除提醒规则](#124-删除提醒规则)
   - [12.5 获取执行日志](#125-获取执行日志)
   - [12.6 清理执行日志](#126-清理执行日志)
+- [13. 家庭共享（成员与邀请）](#13-家庭共享成员与邀请)
+  - [13.1 获取成员与邀请码](#131-获取成员与邀请码)
+  - [13.2 修改成员角色或称谓](#132-修改成员角色或称谓)
+  - [13.3 移除成员或退出共享](#133-移除成员或退出共享)
+  - [13.4 生成邀请码](#134-生成邀请码)
+  - [13.5 撤销邀请码](#135-撤销邀请码)
+  - [13.6 使用邀请码加入宝宝](#136-使用邀请码加入宝宝)
+- [14. 其他接口](#14-其他接口)
+  - [14.1 快捷记录偏好](#141-快捷记录偏好)
+  - [14.2 版本与更新检查](#142-版本与更新检查)
+  - [14.3 提醒偏好](#143-提醒偏好)
+  - [14.4 小程序登录](#144-小程序登录)
+  - [14.5 相关文档](#145-相关文档)
 - [枚举值参考](#枚举值参考)
 
 ---
@@ -1072,7 +1086,11 @@ GET /api/memo?babyId=cxxx&date=2024-02-01&rangeDays=14
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `babyId` | string | 是 | 婴儿 ID（CUID 格式） |
-| `days` | number | 否 | 统计天数，1-365，默认 `7` |
+| `days` | number | 否 | 统计天数，1-365，默认 `7`，从今天向前回溯 |
+| `startDate` | string | 否 | 自定义范围开始日期 `YYYY-MM-DD`（北京时间），必须与 `endDate` 同时提供 |
+| `endDate` | string | 否 | 自定义范围结束日期 `YYYY-MM-DD`，不能晚于今天 |
+
+`startDate`/`endDate` 同时提供时优先于 `days`；只给其中一个、格式不对、开始晚于结束或范围超过 365 天都会返回 `400`。
 
 **成功响应** (`200`):
 
@@ -1112,8 +1130,8 @@ GET /api/memo?babyId=cxxx&date=2024-02-01&rangeDays=14
     "temperature": 36.5
   },
   "lastDays": [
-    { "date": "2024-01-01", "breastFeedingCount": 0, "..." : "..." },
-    { "date": "2024-01-02", "..." : "..." }
+    { "date": "2024-01-01", "breastFeedingCount": 0, "...": "..." },
+    { "date": "2024-01-02", "...": "..." }
   ],
   "totalStats": {
     "totalFeedings": 42,
@@ -1122,22 +1140,31 @@ GET /api/memo?babyId=cxxx&date=2024-02-01&rangeDays=14
     "totalBreastMilkAmount": 840
   },
   "weightTrend": [
-    { "date": "2024-01-01", "recordedAt": "2024-01-01T02:00:00.000Z", "weight": 3.5 },
-    { "date": "2024-01-07", "recordedAt": "2024-01-07T02:00:00.000Z", "weight": 5.5 }
+    { "date": "2024-01-01", "recordedAt": "2024-01-01T02:00:00.000Z", "weight": 3.5 }
   ],
   "heightTrend": [
-    { "date": "2024-01-01", "recordedAt": "2024-01-01T02:00:00.000Z", "height": 50 },
-    { "date": "2024-01-07", "recordedAt": "2024-01-07T02:00:00.000Z", "height": 55 }
+    { "date": "2024-01-01", "recordedAt": "2024-01-01T02:00:00.000Z", "height": 50 }
   ],
   "vaccineRecords": [
     {
       "id": "cxxxxxxxxxxxxxxxxxxxxxxxx",
       "vaccineName": "乙肝疫苗",
+      "vaccineManufacturer": null,
       "date": "2024-01-05",
       "recordedAt": "2024-01-05T02:00:00.000Z",
       "notes": null,
       "vaccineDoseNumber": 1,
       "vaccineTotalDoses": 3
+    }
+  ],
+  "toothEruptionRecords": [
+    {
+      "id": "cxxxxxxxxxxxxxxxxxxxxxxxx",
+      "date": "2024-01-06",
+      "recordedAt": "2024-01-06T02:00:00.000Z",
+      "createdAt": "2024-01-06T02:00:00.000Z",
+      "notes": null,
+      "toothEruptions": ["LOWER_CENTRAL_LEFT"]
     }
   ],
   "medicationRecords": [
@@ -1148,6 +1175,16 @@ GET /api/memo?babyId=cxxx&date=2024-02-01&rangeDays=14
       "date": "2024-01-06",
       "recordedAt": "2024-01-06T02:00:00.000Z",
       "notes": null
+    }
+  ],
+  "memoRecords": [
+    {
+      "id": "cxxxxxxxxxxxxxxxxxxxxxxxx",
+      "title": "体检",
+      "content": null,
+      "scheduledAt": "2024-01-10T01:00:00.000Z",
+      "completed": false,
+      "completedAt": null
     }
   ],
   "feedingIntervals": [120, 150, 180, 90],
@@ -1189,7 +1226,25 @@ GET /api/memo?babyId=cxxx&date=2024-02-01&rangeDays=14
       ]
     }
   ],
-  "babyBirthDate": "2024-01-01"
+  "sleepCycleTrend": [
+    {
+      "date": "2024-01-07",
+      "nightDate": "2024-01-06",
+      "daytimeMinutes": 120,
+      "daytimeCount": 2,
+      "nightMinutes": 615,
+      "nightSegmentCount": 2,
+      "totalMinutes": 735,
+      "sleepCount": 4,
+      "nightBedtime": "2024-01-06T12:30:00.000Z",
+      "nightWakeTime": "2024-01-06T22:45:00.000Z",
+      "nightCrossesMidnight": true,
+      "isNightOngoing": false,
+      "isIncomplete": false
+    }
+  ],
+  "babyBirthDate": "2024-01-01",
+  "babyGender": "MALE"
 }
 ```
 
@@ -1197,29 +1252,50 @@ GET /api/memo?babyId=cxxx&date=2024-02-01&rangeDays=14
 
 | 字段 | 说明 |
 |---|---|
-| `todayStats` | 今日（北京时间）的统计数据 |
-| `lastDays` | 最近 N 天的每日统计数据数组（按日期升序） |
+| `todayStats` | 今天（北京时间）那一行；当自定义范围不含今天时退回范围最后一天的行（字段名为历史兼容） |
+| `lastDays` | 范围内每天的统计数据，按日期升序；即使当天没有任何记录也会返回一行零值 |
 | `totalStats` | 整个查询范围内的汇总统计 |
-| `weightTrend` | 所有历史体重记录（不限于查询范围） |
-| `heightTrend` | 所有历史身高记录（不限于查询范围） |
-| `vaccineRecords` | 所有历史疫苗记录（不限于查询范围） |
+| `weightTrend` | 所有历史体重记录（不限于查询范围），按时间升序 |
+| `heightTrend` | 所有历史身高记录（不限于查询范围），按时间升序 |
+| `vaccineRecords` | 所有历史疫苗记录（不限于查询范围），按时间降序 |
+| `toothEruptionRecords` | 所有历史长牙记录，按萌出时间升序 |
 | `medicationRecords` | 查询范围内的用药记录 |
-| `feedingIntervals` | 连续喂养之间的间隔分钟数（排除 > 720 分钟的间隔） |
-| `feedingHeatmap` | 按日期和小时（0-23, 北京时间）聚合的喂养次数 |
-| `babyBirthDate` | 婴儿出生日期（北京时间格式 `YYYY-MM-DD`） |
+| `memoRecords` | 该宝宝的全部备忘，按计划时间降序 |
+| `feedingIntervals` | 连续喂养之间的间隔分钟数（按喂养时间升序计算，排除 > 720 分钟的间隔） |
+| `feedingHeatmap` | 按日期和小时（0-23，北京时间）聚合的喂养次数 |
+| `babyBirthDate` / `babyGender` | 出生日期（`YYYY-MM-DD`）与性别（`MALE` / `FEMALE` / `null`） |
 | `lastDays[].daytimeSleepMinutes` | 该自然日的白天小睡分钟数 |
 | `lastDays[].nightSleepMinutes` | 该自然日的夜间睡眠分钟数（= 24:00 前 + 00:00 后） |
 | `lastDays[].nightSleepBeforeMidnightMinutes` | 夜间睡眠中落在当天 24:00 前的分钟数 |
 | `lastDays[].nightSleepAfterMidnightMinutes` | 夜间睡眠中承接前夜、落在当天 00:00 后的分钟数 |
 | `nightSleepTrend` | 按入睡夜晚聚合的完整夜睡列表（含跨日拆解与分段明细） |
+| `sleepCycleTrend` | 按醒来日聚合的睡眠，与统计页「每日睡眠趋势」同源，见下方说明 |
 
-`nightSleepTrend` 的 `nightDate` 是入睡当晚，`nextDate` 是次日；`bedtimeOffsetMinutes` / `wakeOffsetMinutes` 是相对 `nightDate` 18:00 的分钟偏移，用于画跨午夜时间轴和求平均入睡/醒来时刻。跨午夜记录会在 `daySplits` 中分别给出两天的分钟数，`wakeGapMinutes` 是同一晚分段之间的清醒间隙，`isOngoing` 表示仍在睡眠中（不计入平均值）。自然日口径保持兼容：`daytimeSleepMinutes + nightSleepMinutes = sleepDurationMinutes`。
+`nightSleepTrend` 的 `nightDate` 是入睡当晚，`nextDate` 是次日；`bedtimeOffsetMinutes` / `wakeOffsetMinutes` 是相对 `nightDate` 18:00 的分钟偏移，用于画跨午夜时间轴和求平均入睡/醒来时刻。跨午夜记录会在 `daySplits` 中分别给出两天的分钟数，`wakeGapMinutes` 是同一晚分段之间的清醒间隙，`isOngoing` 表示仍在睡眠中（不计入平均值）。
+
+`sleepCycleTrend` 按**醒来日**聚合：每一行 = 前一晚的整段夜睡（跨午夜不拆开）+ 当天白天小睡，所以早上醒来后当天立刻有完整数字，不会出现「今天空着、明天多出一截」。
+
+| 字段 | 说明 |
+|---|---|
+| `date` | 醒来日（`YYYY-MM-DD`） |
+| `nightDate` | 这一行对应夜晚的入睡日；当天没有夜睡时为 `null` |
+| `nightMinutes` / `nightSegmentCount` | 昨夜整段时长与分段数（夜醒会分成多段） |
+| `nightBedtime` / `nightWakeTime` | 昨夜入睡与最后醒来的时间（ISO，没有记录时为 `null`） |
+| `nightCrossesMidnight` | 夜睡是否跨过 00:00 |
+| `daytimeMinutes` / `daytimeCount` | 当天白天小睡时长与次数 |
+| `totalMinutes` / `sleepCount` | 合计时长与段数（夜睡分段 + 小睡） |
+| `isNightOngoing` | 当晚仍在睡；这一晚要等醒来才归属到下一个醒来日 |
+| `isIncomplete` | 今天仍在累计（或夜睡未结束），界面按半透明处理，且不计入日均 |
+
+清晨 06:00–07:00 之间开始、距当晚最后醒来不超过 90 分钟的续睡（回笼觉）仍计入同一晚夜睡，不会被拆成白天小睡。
+
+两套口径并不矛盾：`lastDays` 是自然日口径（`daytimeSleepMinutes + nightSleepMinutes = sleepDurationMinutes`），用于逐日对账；`sleepCycleTrend` 用于回答「昨晚睡得怎么样」。同一个 24 小时里，自然日会把跨午夜的睡眠在 00:00 切开，醒来日则把它整段归到醒来的那天。
 
 ---
 
 ### 8.2 获取单日统计数据
 
-获取指定婴儿某一天的统计数据。
+获取指定婴儿某一天的喂养、营养补充、大小便、睡眠和测量值汇总。
 
 - **URL**: `GET /api/stats/day`
 - **认证**: 需要
@@ -1243,17 +1319,40 @@ GET /api/memo?babyId=cxxx&date=2024-02-01&rangeDays=14
   "totalBreastMilkAmount": 120,
   "formulaCount": 2,
   "totalFormulaAmount": 180,
+  "solidFoodCount": 1,
   "adGiven": true,
+  "vitaminDGiven": false,
+  "peeCount": 5,
+  "poopCount": 2,
+  "sleepDurationMinutes": 480,
+  "sleepCount": 3,
   "weight": 5.5,
+  "height": 55,
   "temperature": 36.5
 }
 ```
+
+**字段说明**:
+
+| 字段 | 说明 |
+|---|---|
+| `totalBreastDuration` | 当天亲喂总分钟数（左侧 + 右侧） |
+| `solidFoodCount` | 当天辅食记录条数（不返回食物名称和分量，明细请查 `/api/feeding`） |
+| `adGiven` / `vitaminDGiven` | 当天是否有对应的补充记录 |
+| `peeCount` / `poopCount` | 当天尿布次数；`BOTH` 会同时计入两者 |
+| `sleepDurationMinutes` | 当天自然日（00:00）累计睡眠分钟数，跨午夜记录按 00:00 拆分 |
+| `sleepCount` | 当天计入的睡眠段数（重叠或重复记录先合并再计数） |
+| `weight` / `height` / `temperature` | 当天最后一条对应测量值；没有记录时为 `null` 或缺省 |
+
+只统计已完成的睡眠。未结束的睡眠不会计入 `sleepDurationMinutes`，可用 `GET /api/health?babyId=ID&type=SLEEP&date=TODAY` 找到并补上醒来时间。需要逐段明细时用 [8.3 单日睡眠摘要](#83-获取单日睡眠摘要)。
 
 ---
 
 ### 8.3 获取单日睡眠摘要
 
-获取指定婴儿某一天的睡眠摘要。跨天的睡眠记录会按北京时间自然日边界（00:00）拆分，只返回属于该天的片段及聚合时长。
+获取指定婴儿某一天的睡眠摘要。跨天的睡眠记录会按北京时间自然日边界（00:00）拆分，只返回属于该天的片段及聚合时长；重叠、重复或首尾相接的记录先合并再计时。
+
+只统计同时有入睡和醒来时间的已完成记录。未结束的睡眠不会出现在 `segments` 中，也不贡献时长。
 
 - **URL**: `GET /api/sleep-summary`
 - **认证**: 需要
@@ -1306,9 +1405,9 @@ GET /api/memo?babyId=cxxx&date=2024-02-01&rangeDays=14
 |---|---|
 | `date` | 查询的日期 |
 | `totalMinutes` | 当天所有睡眠片段的总时长（分钟） |
-| `count` | 在当天**入睡**的次数（跨天记录只在入睡那天计数，与统计页逻辑一致） |
-| `segments[].sleepStart` | 原始记录的完整入睡时间（UTC） |
-| `segments[].sleepEnd` | 原始记录的完整醒来时间（UTC） |
+| `count` | 合并后（含首尾相接）的睡眠段数；跨天记录在 00:00 两侧各计一段 |
+| `segments[].sleepStart` | 合并后这段睡眠的完整入睡时间（UTC） |
+| `segments[].sleepEnd` | 合并后这段睡眠的完整醒来时间（UTC） |
 | `segments[].segmentStart` | 属于当天的片段起始时间（UTC） |
 | `segments[].segmentEnd` | 属于当天的片段结束时间（UTC） |
 | `segments[].segmentMinutes` | 片段时长（分钟） |
@@ -1500,6 +1599,20 @@ GET /api/memo?babyId=cxxx&date=2024-02-01&rangeDays=14
   "role": "ADMIN"
 }
 ```
+
+---
+
+### 11.7 注册邀请码
+
+站点关闭公开注册时，管理员可以生成一次性注册邀请码，把注册链接发给家人。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/admin/invite` | 列出全部注册邀请码（含 `code`、`createdBy`、`createdAt`、`usedBy`、`usedAt`） |
+| POST | `/api/admin/invite` | 生成新邀请码，返回 `201` 与 `code`、完整注册链接 `url`（`/register?code=...`） |
+| DELETE | `/api/admin/invite/:code` | 删除邀请码 |
+
+以上接口都需要管理员身份并通过 Origin 校验；注册时提交 `code` 即可在关闭注册的情况下建号。
 
 ---
 
@@ -1739,6 +1852,91 @@ GET /api/memo?babyId=cxxx&date=2024-02-01&rangeDays=14
 ```json
 { "success": true, "deleted": 5 }
 ```
+
+---
+
+## 13. 家庭共享（成员与邀请）
+
+一个宝宝可以共享给多位家庭成员。角色分三级：`OWNER`（所有者，可管理成员与邀请码、删除宝宝）、`EDITOR`（可记录）、`VIEWER`（只读）。权限在服务端校验，界面隐藏按钮不构成权限。
+
+### 13.1 获取成员与邀请码
+
+- **URL**: `GET /api/babies/:id/members`
+- **认证**: 需要
+
+返回 `babyId`、当前用户的 `role`、`canManage`（仅所有者可管理邀请码）、`members[]`（`userId`、`name`、`email`、`role`、`relationLabel`、`createdAt`、`isMe`）；所有者还会拿到 `invites[]`（`code`、`role`、`expiresAt`、`maxUses`、`usedCount`）。
+
+### 13.2 修改成员角色或称谓
+
+- **URL**: `PATCH /api/babies/:id/members/:userId`
+- **认证**: 需要（`OWNER`）
+- **请求体**: `{ "role": "EDITOR", "relationLabel": "外婆" }`，两个字段都可选
+
+把最后一位所有者降级会返回 `409`（`至少需要保留一位所有者`）。
+
+### 13.3 移除成员或退出共享
+
+- **URL**: `DELETE /api/babies/:id/members/:userId`
+- **认证**: 需要（移除他人需 `OWNER`；`userId` 为自己表示退出共享）
+
+成员不存在返回 `404`；会删掉最后一位成员或最后一位所有者返回 `409`。
+
+### 13.4 生成邀请码
+
+- **URL**: `POST /api/babies/:id/invites`
+- **认证**: 需要（`OWNER`）
+- **请求体**: `{ "role": "EDITOR", "expiresInDays": 7 }`；默认 `EDITOR` / 7 天，最长 30 天
+
+返回 `201` 与 `id`、`code`（12 位十六进制）、`role`、`expiresAt`、`maxUses`（`0` 表示不限次数）、`usedCount`。
+
+### 13.5 撤销邀请码
+
+- **URL**: `DELETE /api/babies/:id/invites/:inviteId`
+- **认证**: 需要（`OWNER`）
+
+### 13.6 使用邀请码加入宝宝
+
+- **URL**: `POST /api/baby-invites/accept`
+- **认证**: 需要（未注册的家人可先用邀请码在注册页建号）
+- **请求体**: `{ "code": "a1b2c3d4e5f6" }`
+
+成功返回 `babyId`、`name`、`role`（已经是成员时为 `null`）和 `alreadyMember`。邀请码失效返回 `404`，超过使用上限返回 `409`。
+
+---
+
+## 14. 其他接口
+
+### 14.1 快捷记录偏好
+
+- **URL**: `GET /api/user/quick-records` / `PUT /api/user/quick-records`
+- **认证**: 需要
+
+`GET` 返回 `{ "keys": ["BREAST_MILK", "FORMULA", "GROUP_HEALTH", "GROUP_MEMO"] }`；`PUT` 用同样的 `keys` 覆盖。可选值是分组 `GROUP_FEEDING` / `GROUP_HEALTH` / `GROUP_MEMO`，以及任意喂养类型（`BREAST_MILK`、`BREAST_MILK_BOTTLE`、`FORMULA`、`SOLID_FOOD`）和健康类型（见[枚举值参考](#健康记录类型-healthtype)）。空数组会回退到默认值。
+
+### 14.2 版本与更新检查
+
+- **URL**: `GET /api/system/version`
+- **认证**: 需要
+
+返回 `currentVersion`、`latestVersion`、`updateAvailable`、`releaseName`、`releaseUrl`、`publishedAt`、`checkedAt`。查询 GitHub Release 失败时返回 `502`，仍带 `currentVersion` 与 `error`。
+
+### 14.3 提醒偏好
+
+- **URL**: `GET /api/reminders/config` / `PUT /api/reminders/config`
+- **认证**: 需要
+
+配置结构：`autoVaccineReminder`（布尔）、`vaccineReminderDefaults.windowDays`（1-7）、`repeatHours`（1-24）、`scheduleStart` / `scheduleEnd`（`HH:mm`）。`PUT` 会与默认值合并，并把数值夹紧到合法范围。
+
+提醒规则本身（`/api/reminders`）见第 12 节。
+
+### 14.4 小程序登录
+
+微信小程序的登录、注册、绑定、刷新与登出接口在 `/api/auth/wechat/*`，用 `wx.login()` 的 `code` 换取 Access/Refresh Token。完整流程与安全说明见 [README 的「微信小程序接入」](../README.md#微信小程序接入)。
+
+### 14.5 相关文档
+
+- Webhook 端点、事件与投递记录：见 [Webhook 文档](WEBHOOKS.md)。
+- 宝宝日报 RSS 与订阅管理 API：见 [RSS 文档](RSS.md)。
 
 ---
 

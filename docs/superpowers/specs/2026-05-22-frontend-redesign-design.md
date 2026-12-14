@@ -1,5 +1,7 @@
 # Frontend Redesign Design Spec
 
+> 历史设计/实施记录（2026-05），已被当前的 [设计说明](../DESIGN.md) 取代，仅用于追溯当时的决策。
+
 **Date:** 2026-05-22
 **Status:** Approved
 **Scope:** UI/UX redesign only — no database, API, or middleware changes

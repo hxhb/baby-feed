@@ -1,5 +1,7 @@
 # Reminder System - Generic Scheduled Task Engine
 
+> 历史设计/实施记录（2026-05），已被当前的 [设计说明](../DESIGN.md) 取代，仅用于追溯当时的决策。
+
 ## Overview
 
 A flexible, extensible reminder/scheduled task system for the baby-feed app. Supports multiple trigger patterns (interval-based, cron-based, event-window-based) through a single generic data model. New reminder types can be added by implementing a new evaluator function without modifying the database schema.

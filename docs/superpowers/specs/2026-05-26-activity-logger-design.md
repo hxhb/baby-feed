@@ -1,5 +1,7 @@
 # Activity Logger - In-Memory Generic Log System
 
+> 历史设计/实施记录（2026-05），已被当前的 [设计说明](../DESIGN.md) 取代，仅用于追溯当时的决策。
+
 ## Overview
 
 Create a generic in-memory activity logger component (`lib/activity-logger.ts`) that supports multiple log sources with source isolation. Migrate both **API Key request logs** (new feature) and **Webhook delivery logs** (currently in DB) to use this unified system.

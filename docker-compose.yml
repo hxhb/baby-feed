@@ -25,8 +25,12 @@ services:
       # 如果仅本机访问：http://localhost:3000
       - NEXTAUTH_URL=${NEXTAUTH_URL:-http://localhost:3000}
       - TRUSTED_ORIGINS=${TRUSTED_ORIGINS:-}
+      # 允许跨域读取的站点源（可选），留空表示不下发 CORS 响应头
+      - CORS_ALLOWED_ORIGIN=${CORS_ALLOWED_ORIGIN:-}
       # 如果使用反向代理（nginx/traefik），设为 true 以信任 X-Forwarded-For 头
       - TRUST_PROXY=${TRUST_PROXY:-true}
+      # 外部 cron 触发 Webhook 投递队列的口令；留空则 /api/cron/webhook-runner 关闭
+      - CRON_SECRET=${CRON_SECRET:-}
       - REMINDER_ENABLED=${REMINDER_ENABLED:-true}
       # 停机恢复后只补发最近多少分钟内到期的提醒，0 表示不限制
       - REMINDER_CATCHUP_WINDOW_MINUTES=${REMINDER_CATCHUP_WINDOW_MINUTES:-60}

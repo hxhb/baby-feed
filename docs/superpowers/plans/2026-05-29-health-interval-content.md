@@ -1,5 +1,7 @@
 # 健康定期提醒：自定义提醒内容 — 实施计划
 
+> 历史设计/实施记录（2026-05），已被当前的 [设计说明](../DESIGN.md) 取代，仅用于追溯当时的决策。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 在 ReminderManager 的"健康定期提醒"表单中加入可选的"提醒内容"输入框，并优化默认通知文案使其同时适配测量类与观察类指标。
