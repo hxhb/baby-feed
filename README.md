@@ -337,6 +337,7 @@ README 只保留普通用户需要了解的内容，部署和开发细节见：
 | [Webhook 部署指南](docs/WEBHOOK_SETUP.md) | Webhook 运行、验证与排错 |
 | [技术栈与数据模型](docs/TECH_STACK.md) | 技术选型、数据模型和认证设计 |
 | [项目结构](docs/PROJECT_STRUCTURE.md) | 目录与主要模块说明 |
+| [开发规范与架构约束](docs/DEVELOPMENT_STANDARDS.md) | 单一真源、统计口径、API/迁移安全与 Skill 同步规范 |
 | [设计说明](docs/DESIGN.md) | 页面与视觉规范 |
 | [添加记录交互设计](docs/add-record-interaction-design.md) | 记录面板的交互细节 |
 | [Agent Skill](.agents/skills/baby-feed-assistant) | AI Agent 调用规则、脚本与参考资料 |

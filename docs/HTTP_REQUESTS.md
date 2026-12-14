@@ -1089,6 +1089,7 @@ GET /api/memo?babyId=cxxx&date=2024-02-01&rangeDays=14
 | `days` | number | 否 | 统计天数，1-365，默认 `7`，从今天向前回溯 |
 | `startDate` | string | 否 | 自定义范围开始日期 `YYYY-MM-DD`（北京时间），必须与 `endDate` 同时提供 |
 | `endDate` | string | 否 | 自定义范围结束日期 `YYYY-MM-DD`，不能晚于今天 |
+| `includeHistory` | string | 否 | `true`（默认）或 `false`。设为 `false` 时跳过并省略全量历史字段（`weightTrend`、`heightTrend`、`vaccineRecords`、`toothEruptionRecords`、`memoRecords`），大幅减少单日/区间统计的响应体积 |
 
 `startDate`/`endDate` 同时提供时优先于 `days`；只给其中一个、格式不对、开始晚于结束或范围超过 365 天都会返回 `400`。
 
@@ -1115,7 +1116,9 @@ GET /api/memo?babyId=cxxx&date=2024-02-01&rangeDays=14
     "totalBreastMilkAmount": 120,
     "formulaCount": 2,
     "totalFormulaAmount": 180,
+    "solidFoodCount": 1,
     "adGiven": true,
+    "vitaminDGiven": false,
     "peeCount": 5,
     "poopCount": 2,
     "nightFeedingCount": 1,
@@ -1307,6 +1310,7 @@ GET /api/memo?babyId=cxxx&date=2024-02-01&rangeDays=14
 |---|---|---|---|
 | `babyId` | string | 是 | 婴儿 ID（CUID 格式） |
 | `date` | string | 是 | 日期，格式 `YYYY-MM-DD`（北京时间） |
+| `include` | string | 否 | 可选逗号分隔的按需投影字段，支持：`feeding`（当天喂养明细）、`health`（当天健康记录，含 `toothEruptions` 与跨午夜进行中睡眠）、`sleepSegments`（与 `/api/sleep-summary` 一致的自然日合并睡眠分段，过滤超过 24 小时的异常记录）、`sleepCycle`（与首页/统计页同口径的醒来日 `{ cycle, night, activeOngoingSleep }`）、`growth`（最新一条体重与身高 `{ latestWeight, latestHeight }`）、`memo`（该日期前后 1 天内未完成备忘）。不传时仅返回基础汇总字段 |
 
 **成功响应** (`200`):
 
@@ -1364,6 +1368,7 @@ GET /api/memo?babyId=cxxx&date=2024-02-01&rangeDays=14
 |---|---|---|---|
 | `babyId` | string | 是 | 婴儿 ID（CUID 格式） |
 | `date` | string | 是 | 日期，格式 `YYYY-MM-DD`（北京时间） |
+| `include` | string | 否 | 可选逗号分隔的按需投影字段，支持：`feeding`（当天喂养明细）、`health`（当天健康记录，含 `toothEruptions` 与跨午夜进行中睡眠）、`sleepSegments`（与 `/api/sleep-summary` 一致的自然日合并睡眠分段，过滤超过 24 小时的异常记录）、`sleepCycle`（与首页/统计页同口径的醒来日 `{ cycle, night, activeOngoingSleep }`）、`growth`（最新一条体重与身高 `{ latestWeight, latestHeight }`）、`memo`（该日期前后 1 天内未完成备忘）。不传时仅返回基础汇总字段 |
 
 **成功响应** (`200`):
 

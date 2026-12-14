@@ -52,8 +52,12 @@ baby-feed/
 │   ├── AdminPanel.tsx            # 管理员面板
 │   └── AdaptiveDialog.tsx · ConfirmDialog.tsx · CopyToast.tsx          # 通用交互组件
 ├── lib/                          # 纯逻辑与数据访问
-│   ├── sleep-trend.ts            # 夜睡/自然日/醒来日聚合（纯函数，含单元测试）
-│   ├── server-stats.ts           # 统计页首屏预取
+│   ├── beijing-date.ts           # 北京时间（UTC+8）唯一基础日期/区间原语
+│   ├── daily-metrics.ts          # 统一领域聚合层（单日/多日指标、夜奶判定，纯函数）
+│   ├── sleep-trend.ts            # 夜睡/自然日/醒来日聚合与异常过滤（纯函数，含单元测试）
+│   ├── stats-service.ts          # 多日统计统一查询与组装服务（API 与 SSR 共用）
+│   ├── stats-query.ts            # 统计查询参数校验与睡眠分段合并（纯函数）
+│   ├── server-stats.ts           # 统计页首屏预取（复用 stats-service）
 │   ├── server-dashboard.ts       # 首页首屏预取
 │   ├── server-timeline.ts        # 时间轴首屏预取
 │   ├── server-babies.ts          # 宝宝上下文预取
@@ -95,6 +99,7 @@ baby-feed/
 
 | 文档 | 内容 |
 |---|---|
+| [开发规范与架构约束](DEVELOPMENT_STANDARDS.md) | 单一真源、统计口径、API/迁移安全与 Skill 同步规范 |
 | [HTTP API](HTTP_REQUESTS.md) | 全部端点、字段与示例 |
 | [Webhook](WEBHOOKS.md) · [部署指南](WEBHOOK_SETUP.md) | 事件、签名、接收端 |
 | [RSS](RSS.md) | 宝宝日报订阅与统计口径 |
