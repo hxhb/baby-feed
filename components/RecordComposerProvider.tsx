@@ -15,6 +15,7 @@ import { useSession } from 'next-auth/react'
 import {
   ArrowLeft,
   Check,
+  ChevronDown,
   ChevronRight,
   Loader2,
   Moon,
@@ -73,6 +74,8 @@ export function useRecordComposer() {
   return context
 }
 
+const TIMER_BAR_COLLAPSED_KEY = 'baby-feed:timer-bar-collapsed'
+
 function formatTimer(totalSeconds: number) {
   const seconds = Math.max(0, totalSeconds)
   const hours = Math.floor(seconds / 3600)
@@ -121,6 +124,7 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
   const [ownedActiveTimer, setOwnedActiveTimer] = useState<{ userId: string; timer: ActiveRecordTimer } | null>(null)
   const [timerNow, setTimerNow] = useState(() => Date.now())
   const [sleepTimerBusy, setSleepTimerBusy] = useState(false)
+  const [timerBarCollapsed, setTimerBarCollapsed] = useState(false)
   const [sleepTimerError, setSleepTimerError] = useState('')
   const panelRef = useRef<HTMLDivElement>(null)
   const discardDialogRef = useRef<HTMLDivElement>(null)
@@ -203,6 +207,30 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
     const interval = window.setInterval(() => setTimerNow(Date.now()), 1000)
     return () => window.clearInterval(interval)
   }, [activeTimer])
+
+  useEffect(() => {
+    document.body.dataset.activeTimer = activeTimer ? 'true' : 'false'
+    return () => {
+      delete document.body.dataset.activeTimer
+    }
+  }, [activeTimer])
+
+  useEffect(() => {
+    try {
+      if (window.sessionStorage.getItem(TIMER_BAR_COLLAPSED_KEY) === '1') setTimerBarCollapsed(true)
+    } catch (error) {
+      console.error('恢复计时条状态失败:', error)
+    }
+  }, [])
+
+  const updateTimerBarCollapsed = useCallback((collapsed: boolean) => {
+    setTimerBarCollapsed(collapsed)
+    try {
+      window.sessionStorage.setItem(TIMER_BAR_COLLAPSED_KEY, collapsed ? '1' : '0')
+    } catch (error) {
+      console.error('保存计时条状态失败:', error)
+    }
+  }, [])
 
   const loadBabies = useCallback(async () => {
     if (babiesRequestInFlightRef.current) return
@@ -663,6 +691,24 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
       ? '健康记录'
       : '添加记录'
 
+  const timerTitle = activeTimer?.kind === 'breast'
+    ? '亲喂 · ' + (activeTimer.side === 'left' ? '左侧' : '右侧')
+    : '宝宝正在睡'
+  const timerElapsedSeconds = activeTimer
+    ? Math.max(0, Math.floor((timerNow - activeTimer.startedAt) / 1000))
+    : 0
+  const timerAccent = activeTimer?.kind === 'breast'
+    ? {
+        icon: 'bg-pink-50 text-pink-600',
+        border: 'border-pink-200/70',
+        primary: 'bg-brand-500 hover:bg-brand-600 focus-visible:ring-brand-400',
+      }
+    : {
+        icon: 'bg-plum-50 text-plum-600',
+        border: 'border-plum-200/70',
+        primary: 'bg-plum-600 hover:bg-plum-700 focus-visible:ring-plum-400',
+      }
+
   const contextValue = useMemo(
     () => ({ isOpen, openComposer, openFinishSleep, closeComposer }),
     [closeComposer, isOpen, openComposer, openFinishSleep],
@@ -673,19 +719,65 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
       {children}
 
       {activeTimer ? (
-        <div className="fixed inset-x-3 bottom-[calc(7rem+env(safe-area-inset-bottom,0px))] z-[70] mx-auto max-w-lg rounded-xl border border-border-strong bg-white p-2.5 shadow-[0_12px_36px_rgba(15,23,42,0.18)] md:bottom-5" role="status" aria-live="polite">
-          <div className="flex items-center gap-3">
-            <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${activeTimer.kind === 'breast' ? 'bg-pink-50 text-pink-600' : 'bg-plum-50 text-plum-600'}`}>
-              {activeTimer.kind === 'breast' ? <RotateCcw size={19} /> : <Moon size={19} />}
-            </div>
-            <button type="button" onClick={() => openComposer(activeTimer.kind === 'breast' ? 'BREAST_MILK' : 'SLEEP')} className="min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
-              <p className="truncate text-sm font-semibold text-foreground">{activeTimer.kind === 'breast' ? `亲喂 · ${activeTimer.side === 'left' ? '左侧' : '右侧'}` : '宝宝正在睡'}</p>
-              <p className="font-mono text-sm tabular-nums text-foreground-soft">{formatTimer(Math.max(0, Math.floor((timerNow - activeTimer.startedAt) / 1000)))}</p>
-            </button>
-            {activeTimer.kind === 'breast' ? (
-              <button type="button" onClick={switchBreastSide} className="min-h-10 rounded-lg border border-border-strong px-3 text-sm font-medium text-foreground-soft hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">换侧</button>
-            ) : null}
-            <button type="button" onClick={finishTimer} className="min-h-10 rounded-lg bg-slate-900 px-3 text-sm font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400">{activeTimer.kind === 'breast' ? '完成' : '醒了'}</button>
+        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(6.5rem+env(safe-area-inset-bottom,0px))] z-[60] flex justify-end px-3 md:bottom-5 md:px-6">
+          <div
+            data-active-timer-bar=""
+            className={'pointer-events-auto flex max-w-full items-center gap-1 rounded-full border bg-[color:var(--surface-glass)] p-1 shadow-card backdrop-blur-md ' + timerAccent.border}
+          >
+            <span aria-hidden="true" className={'flex h-10 w-10 shrink-0 items-center justify-center rounded-full ' + timerAccent.icon}>
+              {activeTimer.kind === 'breast' ? <RotateCcw size={18} /> : <Moon size={18} />}
+            </span>
+            {timerBarCollapsed ? (
+              <button
+                type="button"
+                onClick={() => updateTimerBarCollapsed(false)}
+                aria-expanded={false}
+                aria-label={timerTitle + '，已 ' + formatTimer(timerElapsedSeconds) + '，展开计时条'}
+                title="展开计时条"
+                className="min-h-10 rounded-full px-1.5 font-mono text-xs tabular-nums text-foreground-soft hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+              >
+                {formatTimer(timerElapsedSeconds)}
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => openComposer(activeTimer.kind === 'breast' ? 'BREAST_MILK' : 'SLEEP')}
+                  aria-label={timerTitle + '，已 ' + formatTimer(timerElapsedSeconds) + '，打开记录面板'}
+                  className="min-h-10 max-w-[9.5rem] min-w-0 rounded-full px-1.5 py-0.5 text-left hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                >
+                  <span className="block truncate text-[10px] leading-tight text-foreground-muted">{timerTitle}</span>
+                  <span className="block font-mono text-xs leading-tight tabular-nums text-foreground">{formatTimer(timerElapsedSeconds)}</span>
+                </button>
+                {activeTimer.kind === 'breast' ? (
+                  <button
+                    type="button"
+                    onClick={switchBreastSide}
+                    title="换到另一侧"
+                    className="min-h-10 shrink-0 rounded-full px-2 text-[11px] font-medium text-foreground-soft hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                  >
+                    换侧
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={finishTimer}
+                  className={'min-h-10 shrink-0 rounded-full px-3 text-xs font-semibold text-white focus-visible:outline-none focus-visible:ring-2 ' + timerAccent.primary}
+                >
+                  {activeTimer.kind === 'breast' ? '完成' : '醒了'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updateTimerBarCollapsed(true)}
+                  aria-expanded
+                  aria-label="收起计时条"
+                  title="收起计时条"
+                  className="flex h-10 w-7 shrink-0 items-center justify-center rounded-full text-foreground-subtle hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                >
+                  <ChevronDown size={15} />
+                </button>
+              </>
+            )}
           </div>
         </div>
       ) : null}

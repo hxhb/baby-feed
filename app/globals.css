@@ -218,6 +218,13 @@ textarea {
   padding-bottom: calc(5.75rem + env(safe-area-inset-bottom, 0px));
 }
 
+/* 计时条悬浮在底部导航之上时，给内容多留一段可滚动余量，避免遮住最后几条记录 */
+@media (max-width: 767px) {
+  body[data-active-timer='true'] .pb-safe-tabbar {
+    padding-bottom: calc(9.5rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
 .mobile-scroll-row {
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-x: contain;
@@ -227,6 +234,31 @@ textarea {
 
 .mobile-scroll-row::-webkit-scrollbar {
   display: none;
+}
+
+.thin-scroll-region {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--border-strong) var(--surface-sunken);
+  scrollbar-width: thin;
+}
+
+.thin-scroll-region::-webkit-scrollbar {
+  width: 6px;
+}
+
+.thin-scroll-region::-webkit-scrollbar-track {
+  background: var(--surface-sunken);
+  border-radius: 9999px;
+}
+
+.thin-scroll-region::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+}
+
+.thin-scroll-region::-webkit-scrollbar-thumb:hover {
+  background: var(--foreground-subtle);
 }
 
 .stats-heatmap-scroll {

@@ -887,7 +887,7 @@ export default function StatsComponent({
   const feedingStructureAxisTicks = pickAxisTicks(feedingStructureData.map(day => day.date))
   const breastSideAxisTicks = pickAxisTicks(breastSideData.map(day => day.date))
 
-  // Sleep summary stats（日均仅统计已完成整晚的作息日，避免尚未入夜的今天拉低均值）
+  // Sleep summary stats（日均只统计已完整结束的醒来日，避免今天还在累计的小睡拉低均值）
   const sleepCycleSummary = summarizeSleepCycleDays(sleepCycleDays)
   const sleepActiveDays = sleepCycleSummary.activeDays
   const sleepCompletedDays = sleepCycleSummary.completedDays

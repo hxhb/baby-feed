@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Moon } from 'lucide-react'
 import { formatBeijingTime } from '@/lib/time'
 import {
@@ -16,7 +16,8 @@ import {
   type NightSleepEntry,
 } from '@/lib/sleep-trend'
 
-const NIGHT_VISIBLE_ROWS = 10
+const NIGHT_VISIBLE_ROWS = 7
+const NIGHT_ROW_GAP_PX = 2
 
 /** 0 点前 / 0 点后 与主题色一一对应，深色模式随 --night-sleep-* 一起切换。 */
 const PHASE_BAR_COLOR: Record<NightSleepBarPhase, string> = {
@@ -139,6 +140,8 @@ export default function NightSleepTrendCard({
   hasDaytimeSleep = false,
 }: NightSleepTrendCardProps) {
   const [expandedNight, setExpandedNight] = useState<string | null>(null)
+  const listRef = useRef<HTMLDivElement | null>(null)
+  const [listMaxHeight, setListMaxHeight] = useState<number | null>(null)
   const timeline = useMemo(() => computeNightSleepWindow(entries), [entries])
   const summary = useMemo(() => summarizeNightSleep(entries), [entries])
   const windowSpan = timeline.endOffsetMinutes - timeline.startOffsetMinutes
@@ -149,7 +152,27 @@ export default function NightSleepTrendCard({
     [entries],
   )
 
+  useEffect(() => {
+    const node = listRef.current
+    if (!node || sortedEntries.length <= NIGHT_VISIBLE_ROWS) {
+      setListMaxHeight(null)
+      return
+    }
+    const measure = () => {
+      const rows = Array.from(node.querySelectorAll<HTMLElement>('button')).slice(0, NIGHT_VISIBLE_ROWS)
+      if (rows.length === 0) return
+      const total = rows.reduce((sum, row) => sum + row.getBoundingClientRect().height, 0)
+        + NIGHT_ROW_GAP_PX * (rows.length - 1)
+      setListMaxHeight(Math.round(total))
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [sortedEntries])
+
   const ongoingCount = entries.filter((entry) => entry.isOngoing).length
+  // 7 晚以内整块展示，不出现滚动条；超出时按实测行高截到 7 行，行高随字号/换行自适应。
+  const scrollable = sortedEntries.length > NIGHT_VISIBLE_ROWS
   const bedtimeLabel = summary.averageBedtime
     ? summary.averageWakeTime
       ? summary.averageBedtime + '→' + summary.averageWakeTime
@@ -243,12 +266,14 @@ export default function NightSleepTrendCard({
           </div>
 
           <div
-            className="max-h-[248px] space-y-0.5 overflow-y-auto pr-0.5 sm:max-h-[304px]"
-            tabIndex={sortedEntries.length > NIGHT_VISIBLE_ROWS ? 0 : undefined}
-            role={sortedEntries.length > NIGHT_VISIBLE_ROWS ? 'region' : undefined}
+            ref={listRef}
+            className={'space-y-0.5 pr-0.5 ' + (scrollable ? 'thin-scroll-region overflow-y-auto' : '')}
+            style={listMaxHeight ? { maxHeight: listMaxHeight } : undefined}
+            tabIndex={scrollable ? 0 : undefined}
+            role={scrollable ? 'region' : undefined}
             aria-label={
-              sortedEntries.length > NIGHT_VISIBLE_ROWS
-                ? '夜睡分布，共 ' + sortedEntries.length + ' 晚，当前显示最多 ' + NIGHT_VISIBLE_ROWS + ' 晚'
+              scrollable
+                ? '夜睡分布，共 ' + sortedEntries.length + ' 晚，可滚动查看，首屏显示 ' + NIGHT_VISIBLE_ROWS + ' 晚'
                 : undefined
             }
           >

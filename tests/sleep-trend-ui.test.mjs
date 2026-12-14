@@ -76,18 +76,38 @@ test('the KPI strip shows per-night quality metrics instead of week totals', () 
 
 test('night sleep card exposes per-segment details accessibly', () => {
   assert.match(cardSource, /aria-expanded=\{isExpanded\}/)
-  assert.match(cardSource, /role=\{sortedEntries\.length > NIGHT_VISIBLE_ROWS \? 'region' : undefined\}/)
+  assert.match(cardSource, /role=\{scrollable \? 'region' : undefined\}/)
   assert.match(cardSource, /点击查看分段明细/)
   assert.match(cardSource, /仅有白天小睡/)
 })
 
 test('night rows stay compact: one header line plus a thin split track', () => {
   assert.match(cardSource, /px-1\.5 py-1 text-left/)
-  assert.match(cardSource, /max-h-\[248px\] space-y-0\.5 overflow-y-auto/)
   assert.match(cardSource, /h-2\.5 overflow-hidden rounded-full sm:h-3/)
   assert.doesNotMatch(cardSource, /sm:grid-cols-/)
   assert.doesNotMatch(cardSource, /NightSplitCaption/)
   assert.doesNotMatch(cardSource, /TRACK_LABEL_MIN_PERCENT/)
+})
+
+test('night list shows up to seven nights without a scrollbar and caps itself above that', () => {
+  assert.match(cardSource, /const NIGHT_VISIBLE_ROWS = 7/)
+  assert.match(cardSource, /const scrollable = sortedEntries\.length > NIGHT_VISIBLE_ROWS/)
+  assert.match(cardSource, /scrollable \? 'thin-scroll-region overflow-y-auto' : ''/)
+  assert.match(cardSource, /querySelectorAll<HTMLElement>\('button'\)\)\.slice\(0, NIGHT_VISIBLE_ROWS\)/)
+  assert.match(cardSource, /style=\{listMaxHeight \? \{ maxHeight: listMaxHeight \} : undefined\}/)
+  assert.doesNotMatch(cardSource, /max-h-\[248px\]/)
+  assert.doesNotMatch(cardSource, /sm:max-h-\[304px\]/)
+})
+
+test('the active timer bar is a compact collapsible pill, not a full-width card', () => {
+  assert.match(composerProviderSource, /data-active-timer-bar=""/)
+  assert.match(composerProviderSource, /pointer-events-none fixed inset-x-0 bottom-\[calc\(6\.5rem\+env\(safe-area-inset-bottom,0px\)\)\]/)
+  assert.match(composerProviderSource, /pointer-events-auto flex max-w-full items-center gap-1 rounded-full/)
+  assert.match(composerProviderSource, /updateTimerBarCollapsed\(true\)/)
+  assert.match(composerProviderSource, /updateTimerBarCollapsed\(false\)/)
+  assert.match(composerProviderSource, /bg-\[color:var\(--surface-glass\)\] p-1 shadow-card backdrop-blur-md/)
+  assert.doesNotMatch(composerProviderSource, /inset-x-3 bottom-\[calc\(7rem/)
+  assert.doesNotMatch(composerProviderSource, /shadow-\[0_12px_36px_rgba\(15,23,42,0\.18\)\]/)
 })
 
 test('every night row shows its own duration and the 0 点前 / 0 点后 split', () => {
