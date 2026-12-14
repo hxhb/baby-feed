@@ -3,14 +3,20 @@
  * 确保所有时间显示和处理都基于 UTC+8，不依赖系统时区
  */
 
-const BEIJING_OFFSET = 8 * 60 * 60 * 1000 // UTC+8 毫秒偏移
+import {
+  getBeijingDateStr,
+  getBeijingHour as getBeijingHourCore,
+  getBeijingTimeStr,
+  getBeijingTodayStr,
+  toBeijingShiftedDate,
+} from './beijing-date.ts'
 
 /**
  * 将任意 Date 对象转换为北京时间的 Date（通过加偏移）
  * 注意：返回的 Date 的 getUTCXxx() 方法返回的是北京时间的值
  */
 function toBeijingDate(date: Date): Date {
-  return new Date(date.getTime() + BEIJING_OFFSET)
+  return toBeijingShiftedDate(date)
 }
 
 /**
@@ -19,10 +25,7 @@ function toBeijingDate(date: Date): Date {
  * @returns 北京时间的 "HH:mm"（如 "03:54"）
  */
 export function formatBeijingTime(isoString: string): string {
-  const bj = toBeijingDate(new Date(isoString))
-  const h = String(bj.getUTCHours()).padStart(2, '0')
-  const m = String(bj.getUTCMinutes()).padStart(2, '0')
-  return `${h}:${m}`
+  return getBeijingTimeStr(isoString)
 }
 
 /**
@@ -58,11 +61,7 @@ export function formatBeijingDateTimeLabel(isoString: string): string {
  * 获取当前北京时间的 yyyy-MM-dd 字符串
  */
 export function getBeijingToday(): string {
-  const bj = toBeijingDate(new Date())
-  const y = bj.getUTCFullYear()
-  const m = String(bj.getUTCMonth() + 1).padStart(2, '0')
-  const d = String(bj.getUTCDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
+  return getBeijingTodayStr()
 }
 
 /**
@@ -106,11 +105,7 @@ export function extractDateStr(dateValue: string): string {
   }
   const parsed = new Date(dateValue)
   if (!Number.isNaN(parsed.getTime())) {
-    const bj = toBeijingDate(parsed)
-    const y = bj.getUTCFullYear()
-    const m = String(bj.getUTCMonth() + 1).padStart(2, '0')
-    const d = String(bj.getUTCDate()).padStart(2, '0')
-    return `${y}-${m}-${d}`
+    return getBeijingDateStr(parsed)
   }
   return dateValue.includes('T') ? dateValue.split('T')[0] : dateValue
 }
@@ -173,8 +168,7 @@ export function parseDateAsBeijing(dateValue: string): Date {
  * @returns 北京时间小时数
  */
 export function getBeijingHour(isoString: string): number {
-  const bj = toBeijingDate(new Date(isoString))
-  return bj.getUTCHours()
+  return getBeijingHourCore(isoString)
 }
 
 /**

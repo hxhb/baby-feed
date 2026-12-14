@@ -1,4 +1,5 @@
 import { beijingDate, beijingTime, shiftDate, DAY_MS } from './rss-dates.ts'
+import { MAX_SLEEP_MINUTES } from './sleep-trend.ts'
 import { formatToothNames } from './tooth-eruptions.ts'
 
 export interface RssHealthRecord {
@@ -73,6 +74,7 @@ export function summarizeHealthDays(records: RssHealthRecord[], rangeStart: Date
         day.unfinishedSleeps.push(`${beijingDate(new Date(start))} ${beijingTime(new Date(start))} 入睡，尚无有效结束时间`)
         continue
       }
+      if (Math.round((end - start) / 60_000) > MAX_SLEEP_MINUTES) continue
       let cursor = Math.max(start, lower)
       const clippedEnd = Math.min(end, upper)
       while (cursor < clippedEnd) {
@@ -132,7 +134,7 @@ export function summarizeHealthDays(records: RssHealthRecord[], rangeStart: Date
       else merged.push([start, end])
     }
     const day = days.get(date)!
-    day.sleepMinutes = merged.reduce((sum, [start, end]) => sum + (end - start) / 60_000, 0)
+    day.sleepMinutes = merged.reduce((sum, [start, end]) => sum + Math.round((end - start) / 60_000), 0)
     day.sleepCount = merged.length
   }
   for (const day of days.values()) {

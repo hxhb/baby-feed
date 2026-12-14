@@ -6,6 +6,7 @@ const statsSource = readFileSync(new URL('../components/Stats.tsx', import.meta.
 const cardSource = readFileSync(new URL('../components/NightSleepTrendCard.tsx', import.meta.url), 'utf8')
 const dashboardSource = readFileSync(new URL('../components/Dashboard.tsx', import.meta.url), 'utf8')
 const timelineSource = readFileSync(new URL('../components/Timeline.tsx', import.meta.url), 'utf8')
+const dailyMetricsSource = readFileSync(new URL('../lib/daily-metrics.ts', import.meta.url), 'utf8')
 const composerProviderSource = readFileSync(new URL('../components/RecordComposerProvider.tsx', import.meta.url), 'utf8')
 const composerEditorSource = readFileSync(new URL('../components/record-composer/RecordComposerEditor.tsx', import.meta.url), 'utf8')
 
@@ -167,11 +168,13 @@ test('daily trend charts reserve right margin for the last axis label', () => {
 })
 
 test('dashboard and timeline merge daily sleep intervals and dashboard exposes one-tap wake up', () => {
-  assert.match(dashboardSource, /buildSleepCycleDays\(sleepRecords\)\.find\(day => day\.date === todayStr\)/)
-  assert.match(dashboardSource, /findActiveOngoingSleep\(sleepRecords\)/)
+  assert.match(dashboardSource, /summarizeDayMetrics\(feedingData, healthData, todayStr\)/)
+  assert.match(dashboardSource, /ongoingSleep: summary\.activeOngoingSleep/)
   assert.match(dashboardSource, /openFinishSleep\(\{/)
   assert.match(dashboardSource, /getDashboardSleepDisplayTime/)
-  assert.match(timelineSource, /buildSleepCycleDays\(/)
+  assert.match(timelineSource, /summarizeDayMetrics\(feedingRecords, healthRecords, currentDateStr\)/)
+  assert.match(dailyMetricsSource, /buildSleepTrend\(sleepRecords/)
+  assert.match(dailyMetricsSource, /findActiveOngoingSleep\(sleepRecords/)
 })
 
 test('live sleep timer persists to DB, syncs across devices, and closes via PUT', () => {

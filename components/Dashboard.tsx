@@ -8,7 +8,8 @@ import {
   calculateBeijingAge,
   formatDurationChinese,
 } from '@/lib/time'
-import { buildSleepCycleDays, findActiveOngoingSleep, type ActiveOngoingSleep } from '@/lib/sleep-trend'
+import { type ActiveOngoingSleep } from '@/lib/sleep-trend'
+import { summarizeDayMetrics } from '@/lib/daily-metrics'
 import type { PrimaryToothCode } from '@/lib/tooth-eruptions'
 import { invalidateRequestCache } from '@/lib/client-request-cache'
 import Link from 'next/link'
@@ -137,59 +138,31 @@ const quickRecordToneClasses: Record<RecordTypeMeta['tone'], { button: string; i
 }
 
 function buildDailyStats(feedingData: FeedingRecord[], healthData: HealthRecord[]): DailyStats {
-  const latestWeightRecord = healthData.find(r => r.type === 'WEIGHT' && typeof r.weight === 'number')
-  const latestHeightRecord = healthData.find(r => r.type === 'HEIGHT' && typeof r.height === 'number')
-  const latestTemperatureRecord = healthData.find(r => r.type === 'TEMPERATURE' && typeof r.temperature === 'number')
   const todayStr = getBeijingToday()
-
-  const sleepRecords = healthData
-    .filter((record): record is HealthRecord & { sleepStartTime: string } => record.type === 'SLEEP' && Boolean(record.sleepStartTime))
-    .map((record) => ({
-      id: record.id,
-      startTime: record.sleepStartTime,
-      endTime: record.sleepEndTime ?? null,
-      quality: record.sleepQuality ?? null,
-      notes: record.notes ?? null,
-    }))
-  // 与统计页同口径：昨夜整段夜睡 + 今天白天小睡（醒来日）
-  const todayCycle = buildSleepCycleDays(sleepRecords).find(day => day.date === todayStr) ?? null
-  const sleepDurationMinutes = todayCycle?.totalMinutes ?? 0
-  const sleepCount = todayCycle?.sleepCount ?? 0
-  const nightSleepMinutes = todayCycle?.nightMinutes ?? 0
-  const daytimeSleepMinutes = todayCycle?.daytimeMinutes ?? 0
-  const ongoingSleep = findActiveOngoingSleep(sleepRecords)
-
-  const sortedMilkFeedings = feedingData
-    .filter(r => r.type === 'BREAST_MILK' || r.type === 'BREAST_MILK_BOTTLE' || r.type === 'FORMULA')
-    .sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime())
+  const summary = summarizeDayMetrics(feedingData, healthData, todayStr)
 
   return {
-    breastFeedingCount: feedingData.filter(r => r.type === 'BREAST_MILK').length,
-    totalBreastDuration: feedingData
-      .filter(r => r.type === 'BREAST_MILK')
-      .reduce((sum, r) => sum + (r.leftBreastDuration || 0) + (r.rightBreastDuration || 0), 0),
-    breastBottleCount: feedingData.filter(r => r.type === 'BREAST_MILK_BOTTLE').length,
-    totalBreastMilkAmount: feedingData
-      .filter(r => r.type === 'BREAST_MILK_BOTTLE')
-      .reduce((sum, r) => sum + (r.breastMilkAmount || 0), 0),
-    formulaCount: feedingData.filter(r => r.type === 'FORMULA').length,
-    totalFormulaAmount: feedingData
-      .filter(r => r.type === 'FORMULA')
-      .reduce((sum, r) => sum + (r.formulaAmount || 0), 0),
-    solidFoodCount: feedingData.filter(r => r.type === 'SOLID_FOOD').length,
-    adGiven: healthData.some(r => r.type === 'AD_VITAMIN' && r.adGiven),
-    vitaminDGiven: healthData.some(r => r.type === 'AD_VITAMIN' && r.vitaminDGiven),
-    weight: latestWeightRecord?.weight ?? undefined,
-    height: latestHeightRecord?.height ?? undefined,
-    temperature: latestTemperatureRecord?.temperature ?? undefined,
-    peeCount: healthData.filter(r => r.type === 'DIAPER' && (r.diaperType === 'PEE' || r.diaperType === 'BOTH')).length,
-    poopCount: healthData.filter(r => r.type === 'DIAPER' && (r.diaperType === 'POOP' || r.diaperType === 'BOTH')).length,
-    sleepDurationMinutes,
-    sleepCount,
-    nightSleepMinutes,
-    daytimeSleepMinutes,
-    ongoingSleep,
-    lastFeedingTime: sortedMilkFeedings[0]?.startTime ?? null,
+    breastFeedingCount: summary.breastFeedingCount,
+    totalBreastDuration: summary.totalBreastDuration,
+    breastBottleCount: summary.breastBottleCount,
+    totalBreastMilkAmount: summary.totalBreastMilkAmount,
+    formulaCount: summary.formulaCount,
+    totalFormulaAmount: summary.totalFormulaAmount,
+    solidFoodCount: summary.solidFoodCount,
+    adGiven: summary.adGiven,
+    vitaminDGiven: summary.vitaminDGiven,
+    weight: summary.weight,
+    height: summary.height,
+    temperature: summary.temperature,
+    peeCount: summary.peeCount,
+    poopCount: summary.poopCount,
+    // 与统计页同口径：昨夜整段夜睡 + 今天白天小睡（醒来日）
+    sleepDurationMinutes: summary.sleepCycle?.totalMinutes ?? 0,
+    sleepCount: summary.sleepCycle?.sleepCount ?? 0,
+    nightSleepMinutes: summary.sleepCycle?.nightMinutes ?? 0,
+    daytimeSleepMinutes: summary.sleepCycle?.daytimeMinutes ?? 0,
+    ongoingSleep: summary.activeOngoingSleep,
+    lastFeedingTime: summary.lastMilkFeedingTime,
   }
 }
 

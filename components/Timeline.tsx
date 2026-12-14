@@ -5,7 +5,7 @@ import TimelineEditRecordModal from '@/components/TimelineEditRecordModal'
 import RecordActionMenu from '@/components/RecordActionMenu'
 import { formatBeijingTime, getBeijingHour, formatDurationChinese } from '@/lib/time'
 import { getBeijingDateStr } from '@/lib/api-helpers'
-import { buildSleepCycleDays } from '@/lib/sleep-trend'
+import { summarizeDayMetrics } from '@/lib/daily-metrics'
 import { dedupeRequest, invalidateRequestCache } from '@/lib/client-request-cache'
 import type { PreloadedTimelineRecord } from '@/lib/server-timeline'
 import type { PrimaryToothCode } from '@/lib/tooth-eruptions'
@@ -756,99 +756,25 @@ export default function TimelineComponent({
   }, [filteredRecords, currentDateStr])
 
   const timelineSummary = useMemo(() => {
-    let breastFeedingCount = 0
-    let breastBottleCount = 0
-    let totalBreastMilkBottleAmount = 0
-    let formulaCount = 0
-    let totalFormulaAmount = 0
-    let solidFoodCount = 0
-    let peeCount = 0
-    let poopCount = 0
-    let adGiven = false
-    let vitaminDGiven = false
-    let sleepTotalMinutes = 0
-    let sleepNightMinutes = 0
-    let sleepDaytimeMinutes = 0
-    let sleepCount = 0
-
-    records.forEach((record) => {
-      if (record.type === 'BREAST_MILK') {
-        breastFeedingCount += 1
-        return
-      }
-
-      if (record.type === 'BREAST_MILK_BOTTLE') {
-        breastBottleCount += 1
-        totalBreastMilkBottleAmount += (record as FeedingRecord).breastMilkAmount || 0
-        return
-      }
-
-      if (record.type === 'FORMULA') {
-        formulaCount += 1
-        totalFormulaAmount += (record as FeedingRecord).formulaAmount || 0
-        return
-      }
-
-      if (record.type === 'SOLID_FOOD') {
-        solidFoodCount += 1
-        return
-      }
-
-      if (record.type === 'DIAPER') {
-        const diaperType = (record as HealthRecord).diaperType || ''
-        if (diaperType === 'PEE' || diaperType === 'BOTH') {
-          peeCount += 1
-        }
-        if (diaperType === 'POOP' || diaperType === 'BOTH') {
-          poopCount += 1
-        }
-        return
-      }
-
-      if (record.type === 'AD_VITAMIN') {
-        const healthRecord = record as HealthRecord
-        if (healthRecord.adGiven) {
-          adGiven = true
-        }
-        if (healthRecord.vitaminDGiven) {
-          vitaminDGiven = true
-        }
-      }
-
-    })
-
-    // 与统计页同口径（醒来日）：昨夜整段夜睡 + 当天白天小睡
-    const sleepCycleDay = buildSleepCycleDays(
-      records
-        .filter((record): record is HealthRecord & { sleepStartTime: string } => record.recordType === 'health' && record.type === 'SLEEP' && Boolean((record as HealthRecord).sleepStartTime))
-        .map((record) => ({
-          id: record.id,
-          startTime: record.sleepStartTime,
-          endTime: record.sleepEndTime ?? null,
-          quality: record.sleepQuality ?? null,
-          notes: record.notes ?? null,
-        })),
-    ).find(day => day.date === currentDateStr) ?? null
-    sleepTotalMinutes = sleepCycleDay?.totalMinutes ?? 0
-    sleepNightMinutes = sleepCycleDay?.nightMinutes ?? 0
-    sleepDaytimeMinutes = sleepCycleDay?.daytimeMinutes ?? 0
-    sleepCount = sleepCycleDay?.sleepCount ?? 0
+    const feedingRecords = records.filter((record): record is FeedingRecord => record.recordType === 'feeding')
+    const healthRecords = records.filter((record): record is HealthRecord => record.recordType === 'health')
+    const summary = summarizeDayMetrics(feedingRecords, healthRecords, currentDateStr)
 
     return {
-      breastFeedingCount,
-      breastBottleCount,
-      totalBreastMilkBottleAmount,
-      formulaCount,
-      totalFormulaAmount,
-      solidFoodCount,
-      peeCount,
-      poopCount,
-      adGiven,
-      vitaminDGiven,
-      sleepTotalMinutes,
-      sleepNightMinutes,
-      sleepDaytimeMinutes,
-      sleepCount,
+      breastFeedingCount: summary.breastFeedingCount,
+      breastBottleCount: summary.breastBottleCount,
+      totalBreastMilkBottleAmount: summary.totalBreastMilkAmount,
+      formulaCount: summary.formulaCount,
+      totalFormulaAmount: summary.totalFormulaAmount,
+      solidFoodCount: summary.solidFoodCount,
+      peeCount: summary.peeCount,
+      poopCount: summary.poopCount,
+      adGiven: summary.adGiven,
+      vitaminDGiven: summary.vitaminDGiven,
+      sleepTotalMinutes: summary.sleepCycle?.totalMinutes ?? 0,
+      sleepNightMinutes: summary.sleepCycle?.nightMinutes ?? 0,
+      sleepDaytimeMinutes: summary.sleepCycle?.daytimeMinutes ?? 0,
+      sleepCount: summary.sleepCycle?.sleepCount ?? 0,
     }
   }, [records, currentDateStr])
 

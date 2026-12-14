@@ -1,4 +1,10 @@
 import { formatDurationChinese } from './time.ts'
+import {
+  getBeijingDateStartMs,
+  getBeijingDateStr,
+  getBeijingMinuteOfDay,
+  shiftBeijingDate,
+} from './beijing-date.ts'
 
 /**
  * 夜睡趋势的纯数据整理层。
@@ -9,7 +15,6 @@ import { formatDurationChinese } from './time.ts'
  */
 
 const MINUTE_MS = 60 * 1000
-const BEIJING_OFFSET_MS = 8 * 60 * 60 * 1000
 const DAY_MINUTES = 24 * 60
 
 /** 夜晚锚点：归属日 18:00。夜睡偏移量都相对这个时刻计算，避免跨午夜求均值落到 12:00。 */
@@ -31,7 +36,7 @@ const WINDOW_MIN_OFFSET = -6 * 60
 const WINDOW_MAX_OFFSET = 18 * 60
 const WINDOW_TICK_STEP = 3 * 60
 /** 一条睡眠最长 24 小时：无论是未结束还是漏点结束，超过都不可能是真实睡眠。 */
-const MAX_SLEEP_MINUTES = 24 * 60
+export const MAX_SLEEP_MINUTES = 24 * 60
 /** 补录已完成睡眠时，向前匹配同一觉未结束记录的起睡容差（60 分钟）。 */
 const OPEN_SLEEP_RECONCILE_TOLERANCE_MS = 60 * 60 * 1000
 /** 重复点击「开始睡眠」时的幂等去重窗口（30 分钟）。 */
@@ -178,24 +183,15 @@ function toMs(value: string | Date): number {
 }
 
 function getBeijingDate(ms: number): string {
-  const bj = new Date(ms + BEIJING_OFFSET_MS)
-  const y = bj.getUTCFullYear()
-  const m = String(bj.getUTCMonth() + 1).padStart(2, '0')
-  const d = String(bj.getUTCDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
-}
-
-function getBeijingMinuteOfDay(ms: number): number {
-  const bj = new Date(ms + BEIJING_OFFSET_MS)
-  return bj.getUTCHours() * 60 + bj.getUTCMinutes()
+  return getBeijingDateStr(ms)
 }
 
 function dateStartMs(date: string): number {
-  return new Date(`${date}T00:00:00+08:00`).getTime()
+  return getBeijingDateStartMs(date)
 }
 
 export function shiftDate(date: string, days: number): string {
-  return getBeijingDate(dateStartMs(date) + days * DAY_MINUTES * MINUTE_MS)
+  return shiftBeijingDate(date, days)
 }
 
 function clamp(value: number, min: number, max: number): number {

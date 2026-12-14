@@ -1,6 +1,7 @@
 import type { RssConfig } from './rss-config.ts'
 
 import { beijingDate, shiftDate, BEIJING_OFFSET } from './rss-dates.ts'
+import { isNightMilkFeeding } from './daily-metrics.ts'
 import { escapeXml, formatNumber } from './rss-html.ts'
 import { summarizeHealthDays, type HealthDay, type RssHealthRecord } from './rss-health.ts'
 import { comparisonRows, renderCareOverview, renderCompactRssDay, renderReportHistory } from './rss-daily-summary.ts'
@@ -74,9 +75,8 @@ export function summarizeFeedingDays(records: RssFeedingRecord[]): Map<string, F
       day.solidCount++
       if (record.solidFoodName) day.solidFoods.push(`${record.solidFoodName}${record.solidFoodAmount ? ` ${record.solidFoodAmount}` : ''}`)
     }
-    // Night feeds count milk feedings, matching the daily report's stated meaning.
-    const hour = new Date(time.getTime() + BEIJING_OFFSET).getUTCHours()
-    if (record.type !== 'SOLID_FOOD' && (hour >= 22 || hour < 6)) day.nightCount++
+    // Night feeds count milk feedings, reusing the shared domain rule (22:00-06:00, excluding solid food).
+    if (isNightMilkFeeding({ type: record.type, startTime: time })) day.nightCount++
     day.milkMl = day.breastMilkMl + day.formulaMl
     days.set(date, day)
   }

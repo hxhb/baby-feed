@@ -224,6 +224,7 @@ model HealthRecord {
   @@unique([id, babyId])
   @@index([babyId, recordedAt])
   @@index([babyId, type, recordedAt])
+  @@index([babyId, type, sleepStartTime])
   @@index([createdBy, recordedAt])
 }
 
