@@ -219,8 +219,8 @@ export async function emitWebhookEvent(
         where: { babyId },
         select: { userId: true },
       })
-      const recipients = [...new Set([userId, ...members.map(member => member.userId)])]
-      if (recipients.length > 1) {
+      const recipients = members.map(member => member.userId)
+      if (recipients.length !== 1 || recipients[0] !== userId) {
         const results = await Promise.all(recipients.map(recipient =>
           emitWebhookEvent(recipient, eventType, payload, {
             eventId: options?.eventId
@@ -235,7 +235,7 @@ export async function emitWebhookEvent(
           }),
         ))
         return {
-          eventId: results[0]?.eventId ?? '',
+          eventId: results[Math.max(0, recipients.indexOf(userId))]?.eventId ?? '',
           queuedDeliveries: results.reduce((total, result) => total + result.queuedDeliveries, 0),
         }
       }

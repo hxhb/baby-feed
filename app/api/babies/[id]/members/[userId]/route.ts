@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
-import { prisma } from '@/lib/prisma'
 import { noStoreHeaders } from '@/lib/api-helpers'
 import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
 import { safeParseBody, validateId, validateSameOrigin, validateString } from '@/lib/validation'
-import { BABY_ROLES, requireBabyAccess } from '@/lib/baby-access'
+import { BABY_ROLES, requireBabyAccess, withBabyWrite } from '@/lib/baby-access'
 import { logError } from '@/lib/logger'
+import { checkUserTextContent } from '@/lib/wechat-security'
 
 // PATCH /api/babies/[id]/members/[userId] - change role or relation label
 export async function PATCH(
@@ -75,7 +75,14 @@ export async function PATCH(
       return NextResponse.json({ error: '没有需要更新的字段' }, { status: 400, headers: noStoreHeaders })
     }
 
-    const member = await prisma.$transaction(async tx => {
+    if (updateData.relationLabel) {
+      const moderation = await checkUserTextContent(session.user.id, [updateData.relationLabel], 1)
+      if (!moderation.ok) {
+        return NextResponse.json({ error: moderation.reason }, { status: 400, headers: noStoreHeaders })
+      }
+    }
+
+    const member = await withBabyWrite(access.access, 'OWNER', async tx => {
       const target = await tx.babyMember.findUnique({
         where: { babyId_userId: { babyId: id, userId } },
         select: { role: true },
@@ -85,6 +92,10 @@ export async function PATCH(
       if (target.role === 'OWNER' && updateData.role && updateData.role !== 'OWNER') {
         const owners = await tx.babyMember.count({ where: { babyId: id, role: 'OWNER' } })
         if (owners <= 1) throw new Error('LAST_OWNER')
+        await tx.babyInvite.updateMany({
+          where: { babyId: id, createdBy: userId, revokedAt: null },
+          data: { revokedAt: new Date() },
+        })
       }
 
       return tx.babyMember.update({
@@ -94,6 +105,7 @@ export async function PATCH(
       })
     })
 
+    if (!member) return NextResponse.json({ error: '成员权限已变更' }, { status: 403, headers: noStoreHeaders })
     return NextResponse.json(member, { headers: noStoreHeaders })
   } catch (error) {
     if (error instanceof Error && error.message === 'MEMBER_NOT_FOUND') {
@@ -145,7 +157,7 @@ export async function DELETE(
       return NextResponse.json({ error: access.error }, { status: access.status, headers: noStoreHeaders })
     }
 
-    await prisma.$transaction(async tx => {
+    const removed = await withBabyWrite(access.access, isSelf ? 'VIEWER' : 'OWNER', async tx => {
       const target = await tx.babyMember.findUnique({
         where: { babyId_userId: { babyId: id, userId } },
         select: { role: true },
@@ -161,6 +173,11 @@ export async function DELETE(
       }
 
       await tx.babyMember.delete({ where: { babyId_userId: { babyId: id, userId } } })
+      await tx.babyInvite.updateMany({
+        where: { babyId: id, createdBy: userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      })
+      await tx.rssSubscription.updateMany({ where: { babyId: id, userId }, data: { active: false } })
       await tx.user.updateMany({ where: { id: userId, activeBabyId: id }, data: { activeBabyId: null } })
 
       const baby = await tx.baby.findUnique({ where: { id }, select: { createdBy: true } })
@@ -176,6 +193,7 @@ export async function DELETE(
       }
     })
 
+    if (removed === null) return NextResponse.json({ error: '成员权限已变更' }, { status: 403, headers: noStoreHeaders })
     return NextResponse.json({ success: true }, { headers: noStoreHeaders })
   } catch (error) {
     if (error instanceof Error && error.message === 'MEMBER_NOT_FOUND') {

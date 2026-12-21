@@ -1,5 +1,6 @@
 import type { Prisma } from '@/app/generated/prisma/client'
 import { prisma } from '@/lib/prisma'
+import { findActiveOngoingSleep, isValidCompletedSleep, MAX_SLEEP_MINUTES } from './sleep-trend'
 import {
   computeIntervalTiming,
   parseIntervalConfig,
@@ -39,6 +40,7 @@ function whereForTypes(config: IntervalTriggerConfig): { in: string[] } | undefi
 export async function getIntervalSourceSnapshot(
   rule: IntervalRuleSnapshot,
   db: ReminderDb = prisma,
+  now = new Date(),
 ): Promise<IntervalSourceSnapshot> {
   const config = parseIntervalConfig(rule.triggerConfig)
   if (!config) {
@@ -64,28 +66,49 @@ export async function getIntervalSourceSnapshot(
   const isSleepOnly = config.filterCondition?.type?.length === 1 && config.filterCondition.type[0] === 'SLEEP'
   if (isSleepOnly) {
     const ongoing = await db.healthRecord.findFirst({
-      where: { babyId: rule.babyId, type: 'SLEEP', sleepEndTime: null },
+      where: {
+        babyId: rule.babyId, type: 'SLEEP', sleepEndTime: null,
+        sleepStartTime: { lt: now, gte: new Date(now.getTime() - (MAX_SLEEP_MINUTES + 1) * 60_000) },
+      },
       orderBy: [{ sleepStartTime: 'desc' }, { id: 'desc' }],
-      select: { id: true, type: true, sleepStartTime: true, recordedAt: true },
+      select: { id: true, sleepStartTime: true },
     })
-    if (ongoing) {
+    let completed: { id: string; startTime: Date; endTime: Date } | undefined
+    let cursor: string | undefined
+    const pageSize = 16
+    while (!completed) {
+      const candidates = await db.healthRecord.findMany({
+        where: { babyId: rule.babyId, type: 'SLEEP', sleepStartTime: { lte: now }, sleepEndTime: { not: null } },
+        orderBy: [{ sleepEndTime: 'desc' }, { id: 'desc' }],
+        select: { id: true, sleepStartTime: true, sleepEndTime: true },
+        take: pageSize,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      })
+      for (const { id, sleepStartTime, sleepEndTime } of candidates) {
+        if (sleepStartTime && sleepEndTime && isValidCompletedSleep(sleepStartTime.getTime(), sleepEndTime.getTime())) {
+          completed = { id, startTime: sleepStartTime, endTime: sleepEndTime }
+          break
+        }
+      }
+      if (candidates.length < pageSize) break
+      cursor = candidates[pageSize - 1].id
+    }
+    if (ongoing?.sleepStartTime && findActiveOngoingSleep([
+      { id: ongoing.id, startTime: ongoing.sleepStartTime, endTime: null },
+      ...(completed ? [completed] : []),
+    ], now.getTime())) {
       return {
         sourceRecordId: ongoing.id,
-        sourceRecordTime: ongoing.sleepStartTime ?? ongoing.recordedAt,
-        sourceRecordType: ongoing.type,
+        sourceRecordTime: ongoing.sleepStartTime,
+        sourceRecordType: 'SLEEP',
         ongoing: true,
       }
     }
 
-    const completed = await db.healthRecord.findFirst({
-      where: { babyId: rule.babyId, type: 'SLEEP', sleepEndTime: { not: null } },
-      orderBy: [{ sleepEndTime: 'desc' }, { id: 'desc' }],
-      select: { id: true, type: true, sleepEndTime: true },
-    })
     return {
       sourceRecordId: completed?.id ?? null,
-      sourceRecordTime: completed?.sleepEndTime ?? null,
-      sourceRecordType: completed?.type ?? null,
+      sourceRecordTime: completed?.endTime ?? null,
+      sourceRecordType: completed ? 'SLEEP' : null,
       ongoing: false,
     }
   }
@@ -131,7 +154,7 @@ export async function rescheduleIntervalRulesForRecordChange(params: {
     const newMatches = params.newRecord ? recordTypeMatches(config, params.newRecord.type) : false
     if (!oldMatches && !newMatches) continue
 
-    const snapshot = await getIntervalSourceSnapshot(rule, db)
+    const snapshot = await getIntervalSourceSnapshot(rule, db, now)
     let nextCheckAt: Date | null = null
     if (snapshot.ongoing) {
       nextCheckAt = new Date(now.getTime() + 60_000)

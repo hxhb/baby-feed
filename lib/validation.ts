@@ -388,6 +388,9 @@ function validateHealthBusinessRules(body: Record<string, unknown>): ValidationR
 
 // 验证婴儿信息输入
 export function validateBabyInput(body: Record<string, unknown>) {
+  if (body.name !== undefined && (typeof body.name !== 'string' || !body.name.trim())) {
+    return { valid: false, error: '姓名不能为空' }
+  }
   return validateAll(
     validateString(body.name, '姓名', 50),
     validateDateString(body.birthDate, '出生日期'),

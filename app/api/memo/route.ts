@@ -7,8 +7,8 @@ import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
 import { noStoreHeaders } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
-import { requireBabyAccess } from '@/lib/baby-access'
-import { checkTextContent } from '@/lib/wechat-security'
+import { requireBabyAccess, withBabyWrite } from '@/lib/baby-access'
+import { checkUserTextContent } from '@/lib/wechat-security'
 import { emitMemoCreated } from '@/lib/webhook-service'
 
 export async function GET(request: NextRequest) {
@@ -180,14 +180,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: '婴儿不存在' }, { status: 404, headers: noStoreHeaders })
     }
 
-    const moderation = await checkTextContent(
-      [typeof title === 'string' ? title : '', typeof content === 'string' ? content : ''].join('\n'),
+    const moderation = await checkUserTextContent(
+      session.user.id,
+      [typeof title === 'string' ? title : undefined, typeof content === 'string' ? content : undefined],
+      2,
     )
     if (!moderation.ok) {
       return NextResponse.json({ error: moderation.reason }, { status: 400, headers: noStoreHeaders })
     }
 
-    const record = await prisma.memo.create({
+    const record = await withBabyWrite(access.access, 'EDITOR', tx => tx.memo.create({
       data: {
         babyId,
         title: (title as string).trim(),
@@ -197,8 +199,8 @@ export async function POST(request: NextRequest) {
         createdBy: session.user.id,
       },
       include: { baby: true },
-    })
-
+    }))
+    if (!record) return NextResponse.json({ error: '成员权限已变更' }, { status: 403, headers: noStoreHeaders })
     await emitMemoCreated(session.user.id, record, record.baby).catch(error => {
       logError('Failed to emit memo created webhook', error)
     })

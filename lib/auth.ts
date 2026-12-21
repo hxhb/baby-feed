@@ -20,6 +20,7 @@ interface SessionUser {
 declare module 'next-auth' {
   interface Session {
     user: SessionUser
+    viaApiKey?: boolean
   }
 }
 
@@ -175,7 +176,7 @@ async function authByMiniProgramToken(request: NextRequest): Promise<Session | n
   const authHeader = request.headers.get('authorization')
   if (!authHeader) return null
 
-  const match = authHeader.match(/^Bearer\s+([A-Za-z0-9_.-]+)$/)
+  const match = authHeader.match(/^Bearer\s+([A-Za-z0-9_.-]+)$/i)
   if (!match || match[1].startsWith('bfk_')) return null
 
   const payload = verifyAccessToken(match[1])
@@ -186,7 +187,7 @@ async function authByMiniProgramToken(request: NextRequest): Promise<Session | n
     select: { id: true, email: true, name: true, role: true, passwordVersion: true },
   })
   if (!user) return null
-  if (payload.pv < user.passwordVersion) return null
+  if (payload.pv !== user.passwordVersion) return null
 
   return {
     user: {
@@ -220,7 +221,13 @@ export function invalidateUserCache(_userId: string) {
 
 export async function auth(request: NextRequest): Promise<Session | null> {
   try {
-    // 1. 优先尝试 Cookie/Session 认证
+    if (/^Bearer\b/i.test(request.headers.get('authorization') ?? '')) {
+      const miniProgramSession = await authByMiniProgramToken(request)
+      if (miniProgramSession) return miniProgramSession
+      const apiSession = await authByApiKey(request)
+      return apiSession ? { ...apiSession, viaApiKey: true } : null
+    }
+
     const token = await getToken({
       req: request,
       secret: process.env.NEXTAUTH_SECRET,
@@ -259,12 +266,7 @@ export async function auth(request: NextRequest): Promise<Session | null> {
       }
     }
 
-    // 2. 小程序 Bearer Access Token
-    const miniProgramSession = await authByMiniProgramToken(request)
-    if (miniProgramSession) return miniProgramSession
-
-    // 3. Cookie 无效时，尝试 API Key 认证（从 Authorization: Bearer bfk_xxx 头）
-    return await authByApiKey(request)
+    return null
   } catch (error) {
     logError('Auth error', error)
     return null

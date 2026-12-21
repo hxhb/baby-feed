@@ -1,7 +1,29 @@
-import { getWechatAccessToken, isWechatConfigured } from './wechat'
-import { logError } from './logger'
+import { getWechatAccessToken, getWechatConfig, isWechatConfigured } from './wechat.ts'
+import { logError } from './logger.ts'
+import type { HealthType } from './health-records.ts'
+
+const healthTextFields: Partial<Record<HealthType, string[]>> = {
+  MEDICATION: ['medicationName', 'medicationDose'],
+  VACCINE: ['vaccineName', 'vaccineManufacturer'],
+  DIAPER: ['diaperStatus'],
+  CUSTOM: ['customName'],
+  SLEEP: ['sleepQuality'],
+}
+
+export function checkHealthTextContent(userId: string, type: HealthType, body: Record<string, unknown>) {
+  const keys = [...(healthTextFields[type] ?? []), 'notes']
+  return checkUserTextContent(userId, keys.map(key => body[key]).filter(value => typeof value === 'string'), 2)
+}
 
 export type SecurityCheckResult = { ok: true } | { ok: false; reason: string }
+export type WechatSecurityScene = 1 | 2 | 3 | 4
+
+export interface CheckTextOptions {
+  openId?: string | null
+  scene?: WechatSecurityScene
+  fetchImpl?: typeof fetch
+  accessToken?: string
+}
 
 /**
  * Enables WeChat text moderation. Off by default so self-hosted deployments and
@@ -11,21 +33,29 @@ export function isContentSecurityEnabled(): boolean {
   return process.env.WECHAT_CONTENT_SECURITY === 'true' && isWechatConfigured()
 }
 
-export async function checkTextContent(content: string, openId?: string): Promise<SecurityCheckResult> {
+export async function checkTextContent(
+  content: string,
+  openIdOrOptions?: string | CheckTextOptions,
+): Promise<SecurityCheckResult> {
   if (!isContentSecurityEnabled()) return { ok: true }
 
   const text = typeof content === 'string' ? content.trim() : ''
-  if (!text) return { ok: true }
+  const options = typeof openIdOrOptions === 'string'
+    ? { openId: openIdOrOptions }
+    : openIdOrOptions ?? {}
+  const openId = options.openId?.trim()
+  if (!text || !openId) return { ok: true }
 
   try {
-    const accessToken = await getWechatAccessToken()
-    const response = await fetch(`https://api.weixin.qq.com/wxa/msg_sec_check?access_token=${accessToken}`, {
+    const accessToken = options.accessToken ?? await getWechatAccessToken()
+    const fetchImpl = options.fetchImpl ?? fetch
+    const response = await fetchImpl(`https://api.weixin.qq.com/wxa/msg_sec_check?access_token=${encodeURIComponent(accessToken)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         content: text.slice(0, 2500),
         version: 2,
-        scene: 1,
+        scene: options.scene ?? 1,
         openid: openId,
       }),
       signal: AbortSignal.timeout(5000),
@@ -49,5 +79,27 @@ export async function checkTextContent(content: string, openId?: string): Promis
     logError('微信内容安全校验失败', error)
     return { ok: true }
   }
+}
+
+export async function checkUserTextContent(
+  userId: string,
+  parts: Array<string | null | undefined>,
+  scene: WechatSecurityScene = 1,
+): Promise<SecurityCheckResult> {
+  if (!isContentSecurityEnabled()) return { ok: true }
+
+  const text = parts.map(part => part?.trim()).filter(Boolean).join('\n')
+  if (!text) return { ok: true }
+
+  const appId = getWechatConfig()?.appId
+  if (!appId) return { ok: true }
+
+  const { prisma } = await import('./prisma.ts')
+  const identity = await prisma.authIdentity.findFirst({
+    where: { userId, provider: 'wechat-miniprogram', appId },
+    select: { openId: true },
+  })
+
+  return checkTextContent(text, { openId: identity?.openId, scene })
 }
 

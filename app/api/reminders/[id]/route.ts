@@ -7,7 +7,7 @@ import { validateId, safeParseBody, validateSameOrigin, validateString } from '@
 import { validateActiveSchedule, validateTriggerConfig } from '@/lib/reminder-validation'
 import { noStoreHeaders } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
-import { requireBabyAccess } from '@/lib/baby-access'
+import { requireBabyAccess, withBabyWrite } from '@/lib/baby-access'
 
 const VALID_TRIGGER_TYPES = ['interval', 'cron', 'event_window'] as const
 
@@ -103,17 +103,23 @@ export async function PUT(
 
       updateData.babyId = babyId
       if (babyId !== existing.babyId) {
+        if (existing.userId !== session.user.id || existing.sourceKey) {
+          return NextResponse.json({ error: '只能移动自己创建的手动提醒' }, { status: 403, headers: noStoreHeaders })
+        }
         shouldResetNextCheckAt = true
       }
     }
 
     // name
     if (name !== undefined) {
+      if (typeof name !== 'string' || !name.trim()) {
+        return NextResponse.json({ error: '规则名称不能为空' }, { status: 400, headers: noStoreHeaders })
+      }
       const nameCheck = validateString(name, '规则名称', 100)
       if (!nameCheck.valid) {
         return NextResponse.json({ error: nameCheck.error }, { status: 400, headers: noStoreHeaders })
       }
-      updateData.name = (name as string).trim()
+      updateData.name = name.trim()
     }
 
     // enabled
@@ -190,12 +196,15 @@ export async function PUT(
 
     // notifyTitle
     if (notifyTitle !== undefined) {
+      if (typeof notifyTitle !== 'string' || !notifyTitle.trim()) {
+        return NextResponse.json({ error: '通知标题不能为空' }, { status: 400, headers: noStoreHeaders })
+      }
       const titleCheck = validateString(notifyTitle, '通知标题', 200)
       if (!titleCheck.valid) {
         return NextResponse.json({ error: titleCheck.error }, { status: 400, headers: noStoreHeaders })
       }
       shouldResetNextCheckAt = true
-      updateData.notifyTitle = (notifyTitle as string).trim()
+      updateData.notifyTitle = notifyTitle.trim()
     }
 
     // notifyBody
@@ -251,18 +260,22 @@ export async function PUT(
       updateData.nextCheckAt = null
     }
 
-    const claimed = await prisma.reminderRule.updateMany({
-      where: { id, updatedAt: existing.updatedAt },
-      data: updateData,
+    const updated = await withBabyWrite(existingAccess.access, 'EDITOR', async tx => {
+      if (typeof babyId === 'string' && babyId !== existing.babyId) {
+        const target = await tx.babyMember.findFirst({
+          where: { babyId, userId: session.user.id, role: { in: ['OWNER', 'EDITOR'] } },
+        })
+        if (!target) return null
+        if (await tx.reminderExecution.count({ where: { ruleId: id } })) throw new Error('RULE_HAS_HISTORY')
+      }
+      const claimed = await tx.reminderRule.updateMany({
+        where: { id, updatedAt: existing.updatedAt },
+        data: updateData,
+      })
+      if (claimed.count !== 1) throw new Error('REMINDER_UPDATE_CONFLICT')
+      return tx.reminderRule.findUniqueOrThrow({ where: { id }, include: { baby: { select: { name: true } } } })
     })
-    if (claimed.count !== 1) throw new Error('REMINDER_UPDATE_CONFLICT')
-    const updated = await prisma.reminderRule.findFirst({
-      where: { id },
-      include: {
-        baby: { select: { name: true } },
-      },
-    })
-    if (!updated) throw new Error('REMINDER_UPDATE_CONFLICT')
+    if (!updated) return NextResponse.json({ error: '成员权限已变更' }, { status: 403, headers: noStoreHeaders })
 
     const response = {
       ...updated,
@@ -274,6 +287,9 @@ export async function PUT(
 
     return NextResponse.json(response, { headers: noStoreHeaders })
   } catch (error) {
+    if (error instanceof Error && error.message === 'RULE_HAS_HISTORY') {
+      return NextResponse.json({ error: '已有执行记录的提醒不能更换宝宝，请新建提醒' }, { status: 409, headers: noStoreHeaders })
+    }
     if (error instanceof Error && error.message === 'REMINDER_UPDATE_CONFLICT') {
       return NextResponse.json({ error: '提醒规则已被其他请求修改，请刷新后重试' }, { status: 409, headers: noStoreHeaders })
     }
@@ -334,9 +350,10 @@ export async function DELETE(
       return NextResponse.json({ error: '提醒规则不存在' }, { status: 404, headers: noStoreHeaders })
     }
 
-    const deleted = await prisma.reminderRule.deleteMany({
+    const deleted = await withBabyWrite(existingAccess.access, 'EDITOR', tx => tx.reminderRule.deleteMany({
       where: { id, updatedAt: existing.updatedAt },
-    })
+    }))
+    if (!deleted) return NextResponse.json({ error: '成员权限已变更' }, { status: 403, headers: noStoreHeaders })
     if (deleted.count !== 1) throw new Error('REMINDER_UPDATE_CONFLICT')
 
     return NextResponse.json({ success: true }, { headers: noStoreHeaders })

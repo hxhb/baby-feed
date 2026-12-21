@@ -5,6 +5,62 @@ import type { Prisma } from '@/app/generated/prisma/client'
 type InviteDb = Pick<Prisma.TransactionClient, 'siteSettings'>
 
 const INVITE_PREFIX = 'invite:'
+export const FAMILY_INVITE_CODE = /^[a-f0-9]{12}$/
+
+export function isInviteRole(role: unknown): role is 'EDITOR' | 'VIEWER' {
+  return role === 'EDITOR' || role === 'VIEWER'
+}
+
+export async function joinBabyByInvite(tx: Prisma.TransactionClient, code: string, userId: string) {
+  const invite = await tx.babyInvite.findUnique({
+    where: { code },
+    include: { baby: { select: { id: true, name: true } } },
+  })
+  const now = new Date()
+  if (!invite || invite.revokedAt || (invite.expiresAt && invite.expiresAt <= now) || !isInviteRole(invite.role)) {
+    throw new Error('INVITE_INVALID')
+  }
+  const { babyId, createdBy, role, maxUses } = invite
+  const issuer = await tx.babyMember.findUnique({
+    where: { babyId_userId: { babyId, userId: createdBy } },
+    select: { role: true },
+  })
+  if (issuer?.role !== 'OWNER') throw new Error('INVITE_INVALID')
+  const existing = await tx.babyMember.findUnique({
+    where: { babyId_userId: { babyId, userId } },
+    select: { id: true },
+  })
+  if (!existing) {
+    const claimed = await tx.babyInvite.updateMany({
+      where: {
+        id: invite.id, revokedAt: null,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+        ...(maxUses === 0 ? {} : { usedCount: { lt: maxUses } }),
+      },
+      data: { usedCount: { increment: 1 } },
+    })
+    if (claimed.count !== 1) throw new Error('INVITE_CONFLICT')
+    await tx.babyMember.create({ data: { babyId, userId, role, invitedBy: createdBy } })
+  }
+  return { babyId, name: invite.baby.name, role: existing ? null : role, alreadyMember: Boolean(existing) }
+}
+
+export async function applyRegistrationInvite(tx: Prisma.TransactionClient, code: string | null, userId: string) {
+  if (!code) {
+    const setting = await tx.siteSettings.findUnique({ where: { key: 'allowRegistration' } })
+    if (setting?.value === 'false') throw new Error('REGISTRATION_CLOSED')
+    return null
+  }
+  if (FAMILY_INVITE_CODE.test(code)) {
+    const { babyId } = await joinBabyByInvite(tx, code, userId)
+    await tx.user.update({ where: { id: userId }, data: { activeBabyId: babyId } })
+    return babyId
+  }
+  if (!/^[a-f0-9]{32}$/.test(code) || !await consumeInviteCode(code, userId, tx)) {
+    throw new Error('INVITE_CONFLICT')
+  }
+  return null
+}
 
 interface InviteData {
   createdBy: string
@@ -32,18 +88,6 @@ export async function createInviteCode(createdBy: string): Promise<string> {
     },
   })
   return code
-}
-
-export async function validateInviteCode(code: string): Promise<boolean> {
-  if (!code || typeof code !== 'string' || !/^[a-f0-9]{32}$/.test(code)) {
-    return false
-  }
-  const record = await prisma.siteSettings.findUnique({
-    where: { key: `${INVITE_PREFIX}${code}` },
-  })
-  if (!record) return false
-  const data: InviteData = JSON.parse(record.value)
-  return data.usedBy === null
 }
 
 export async function consumeInviteCode(

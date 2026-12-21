@@ -1,0 +1,51 @@
+.login-page {
+  padding-top: 64px;
+}
+
+.login-tabs {
+  display: flex;
+  padding: 8px;
+  gap: 8px;
+  background: var(--surface-muted);
+  border-radius: 20px;
+  margin-top: 32px;
+}
+
+.login-tab {
+  flex: 1;
+  margin: 0;
+  padding: 16px 8px;
+  font-size: 24px;
+  line-height: 1.5;
+  border-radius: 14px;
+  color: var(--foreground-muted);
+  background: transparent;
+
+  &::after {
+    border: 0;
+  }
+
+  &.selected {
+    background: var(--surface);
+    color: var(--foreground);
+    font-weight: 600;
+  }
+}
+
+.field-label {
+  display: block;
+  color: var(--foreground-muted);
+  margin: 24px 0 8px;
+}
+
+.field {
+  box-sizing: border-box;
+  width: 100%;
+  height: 84px;
+  padding: 0 24px;
+  border: 1px solid var(--border-soft);
+  border-radius: 16px;
+  background: var(--surface-muted);
+  color: var(--foreground);
+  font-size: 28px;
+}

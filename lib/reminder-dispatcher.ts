@@ -9,6 +9,7 @@ import { prisma } from './prisma'
 import { activityLogger } from './activity-logger'
 import { emitWebhookEvent } from './webhook-service'
 import { logError } from './logger'
+import { getBeijingDateStr, getBeijingTimeStr } from './beijing-date'
 
 interface FireReminderParams {
   rule: {
@@ -49,12 +50,7 @@ function formatElapsed(minutes: number | null): string {
  * Format a Date as Beijing time string
  */
 function formatBeijingNow(date: Date): string {
-  const beijing = new Date(date.getTime() + 8 * 60 * 60 * 1000)
-  const month = String(beijing.getUTCMonth() + 1).padStart(2, '0')
-  const day = String(beijing.getUTCDate()).padStart(2, '0')
-  const hour = String(beijing.getUTCHours()).padStart(2, '0')
-  const minute = String(beijing.getUTCMinutes()).padStart(2, '0')
-  return `${month}-${day} ${hour}:${minute}`
+  return `${getBeijingDateStr(date).slice(5)} ${getBeijingTimeStr(date)}`
 }
 
 /**

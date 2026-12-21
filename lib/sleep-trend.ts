@@ -312,6 +312,11 @@ function intervalMinutes(interval: SleepInterval): number {
 /**
  * 收集所有合法的「已完成」睡眠区间，用于判定某条未结束记录是否已被后续真实记录覆盖。
  */
+export function isValidCompletedSleep(startMs: number, endMs: number): boolean {
+  return Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs
+    && Math.round((endMs - startMs) / MINUTE_MS) <= MAX_SLEEP_MINUTES
+}
+
 function collectCompletedSleepBounds(
   records: readonly SleepRecordLike[],
 ): Array<{ startMs: number; endMs: number }> {
@@ -320,8 +325,7 @@ function collectCompletedSleepBounds(
     if (!record.startTime || record.endTime == null) return
     const startMs = toMs(record.startTime)
     const endMs = toMs(record.endTime)
-    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return
-    if (Math.round((endMs - startMs) / MINUTE_MS) > MAX_SLEEP_MINUTES) return
+    if (!isValidCompletedSleep(startMs, endMs)) return
     completed.push({ startMs, endMs })
   })
   return completed

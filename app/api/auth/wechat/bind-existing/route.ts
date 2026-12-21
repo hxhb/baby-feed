@@ -44,38 +44,44 @@ export async function POST(request: NextRequest) {
 
     const user = await prisma.user.findUnique({
       where: { email },
-      select: { id: true, name: true, password: true, passwordVersion: true },
+      select: { id: true, password: true, passwordVersion: true },
     })
     if (!user || !user.password || !(await bcrypt.compare(password, user.password))) {
       return NextResponse.json({ error: '邮箱或密码不正确' }, { status: 401, headers: noStoreHeaders })
     }
 
-    const conflicting = await prisma.authIdentity.findUnique({
-      where: { provider_appId_openId: { provider: PROVIDER, appId: ticket.appId, openId: ticket.openId } },
-      select: { userId: true },
+    const result = await prisma.$transaction(async tx => {
+      const current = await tx.user.findFirst({
+        where: { id: user.id, email, passwordVersion: user.passwordVersion },
+        select: { id: true, name: true, email: true, activeBabyId: true },
+      })
+      if (!current) throw new Error('ACCOUNT_CHANGED')
+      const identity = await tx.authIdentity.findUnique({
+        where: { provider_appId_openId: { provider: PROVIDER, appId: ticket.appId, openId: ticket.openId } },
+        select: { userId: true },
+      })
+      if (identity && identity.userId !== current.id) throw new Error('IDENTITY_CONFLICT')
+      if (!identity) {
+        await tx.authIdentity.create({
+          data: {
+            userId: current.id,
+            provider: PROVIDER,
+            appId: ticket.appId,
+            openId: ticket.openId,
+            unionId: ticket.unionId,
+          },
+        })
+      }
+      return { user: current, ...await issueTokens(current.id, user.passwordVersion, tx) }
     })
-    if (conflicting && conflicting.userId !== user.id) {
+    return NextResponse.json({ status: 'bound', ...result }, { headers: noStoreHeaders })
+  } catch (error) {
+    if (error instanceof Error && error.message === 'ACCOUNT_CHANGED') {
+      return NextResponse.json({ error: '账号信息已变更，请重新登录' }, { status: 409, headers: noStoreHeaders })
+    }
+    if (error instanceof Error && error.message === 'IDENTITY_CONFLICT') {
       return NextResponse.json({ error: '该微信已绑定其他账号' }, { status: 409, headers: noStoreHeaders })
     }
-    if (!conflicting) {
-      await prisma.authIdentity.create({
-        data: {
-          userId: user.id,
-          provider: PROVIDER,
-          appId: ticket.appId,
-          openId: ticket.openId,
-          unionId: ticket.unionId,
-        },
-      })
-    }
-
-    const tokens = await issueTokens(user.id, user.passwordVersion)
-    return NextResponse.json({
-      status: 'bound',
-      user: { id: user.id, name: user.name, email },
-      ...tokens,
-    }, { headers: noStoreHeaders })
-  } catch (error) {
     logError('绑定已有账号失败', error)
     return NextResponse.json({ error: '绑定失败' }, { status: 500, headers: noStoreHeaders })
   }

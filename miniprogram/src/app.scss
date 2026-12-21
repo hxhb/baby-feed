@@ -1,0 +1,80 @@
+page {
+  --background: #fffbf5;
+  --surface: #ffffff;
+  --surface-muted: #fdf6ee;
+  --border-soft: #f0e0d2;
+  --foreground: #33261e;
+  --foreground-muted: #7a6659;
+  --brand: #f27457;
+  --accent-breast: #e0705f;
+  --accent-bottle: #c08552;
+  --accent-sleep: #8f6f9d;
+  --accent-diaper: #f59e0b;
+  --accent-health: #10b981;
+
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 28px;
+  line-height: 1.5;
+}
+
+.page {
+  padding: 32px;
+}
+
+.card {
+  padding: 32px;
+  margin-bottom: 24px;
+  border: 1px solid var(--border-soft);
+  border-radius: 32px;
+  background: var(--surface);
+}
+
+.heading {
+  display: block;
+  font-size: 36px;
+  font-weight: 600;
+  margin-bottom: 16px;
+}
+
+.muted {
+  display: block;
+  color: var(--foreground-muted);
+}
+
+.detail {
+  display: block;
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+
+.action {
+  margin: 24px 0 0;
+  padding: 16px 24px;
+  border: 0;
+  border-radius: 18px;
+  font-size: 28px;
+  line-height: 1.5;
+  background: var(--brand);
+  color: #33261e;
+
+  &::after {
+    border: 0;
+  }
+
+  &[disabled] {
+    opacity: 0.55;
+  }
+}
+
+.action-secondary {
+  color: var(--foreground);
+  background: var(--surface-muted);
+}
+
+.error {
+  display: block;
+  margin-top: 16px;
+  color: #a33a29;
+  overflow-wrap: anywhere;
+}

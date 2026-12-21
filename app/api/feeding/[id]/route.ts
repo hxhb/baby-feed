@@ -9,7 +9,8 @@ import { noStoreHeaders } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
 import { emitFeedingUpdated, emitFeedingDeleted } from '@/lib/webhook-service'
 import { rescheduleIntervalRulesForRecordChange } from '@/lib/reminder-rescheduler'
-import { requireBabyAccess } from '@/lib/baby-access'
+import { requireBabyAccess, withBabyWrite } from '@/lib/baby-access'
+import { checkUserTextContent } from '@/lib/wechat-security'
 
 export async function PUT(
   request: NextRequest,
@@ -158,7 +159,20 @@ export async function PUT(
       normalizedData.solidFoodAmount = normalizedBody.solidFoodAmount === undefined ? null : normalizedBody.solidFoodAmount as string | null
     }
 
-    const record = await prisma.$transaction(async tx => {
+    const moderation = await checkUserTextContent(
+      session.user.id,
+      [
+        body.solidFoodName === undefined ? null : normalizedData.solidFoodName,
+        body.solidFoodAmount === undefined ? null : normalizedData.solidFoodAmount,
+        body.notes === undefined ? null : normalizedData.notes,
+      ],
+      2,
+    )
+    if (!moderation.ok) {
+      return NextResponse.json({ error: moderation.reason }, { status: 400, headers: noStoreHeaders })
+    }
+
+    const record = await withBabyWrite(access.access, 'EDITOR', async tx => {
       const claimed = await tx.feedingRecord.updateMany({
         where: { id, babyId, updatedAt: existingRecord.updatedAt },
         data: normalizedData,
@@ -180,6 +194,7 @@ export async function PUT(
       return updated
     })
 
+    if (!record) return NextResponse.json({ error: '成员权限已变更' }, { status: 403, headers: noStoreHeaders })
     await emitFeedingUpdated(session.user.id, existingRecord, record, record.baby).catch(error => {
       logError('Failed to emit feeding updated webhook', error)
     })
@@ -255,7 +270,7 @@ export async function DELETE(
       return NextResponse.json({ error: '记录不存在' }, { status: 404, headers: noStoreHeaders })
     }
 
-    await prisma.$transaction(async tx => {
+    const removed = await withBabyWrite(access.access, 'EDITOR', async tx => {
       const deleted = await tx.feedingRecord.deleteMany({
         where: { id, babyId, updatedAt: existingRecord.updatedAt },
       })
@@ -269,6 +284,7 @@ export async function DELETE(
       })
     })
 
+    if (removed === null) return NextResponse.json({ error: '成员权限已变更' }, { status: 403, headers: noStoreHeaders })
     await emitFeedingDeleted(session.user.id, existingRecord).catch(error => {
       logError('Failed to emit feeding deleted webhook', error)
     })

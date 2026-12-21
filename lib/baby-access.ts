@@ -7,6 +7,7 @@
  */
 
 import { prisma } from '@/lib/prisma'
+import type { Prisma } from '@/app/generated/prisma/client'
 
 export const BABY_ROLES = ['OWNER', 'EDITOR', 'VIEWER'] as const
 export type BabyRole = (typeof BABY_ROLES)[number]
@@ -37,6 +38,22 @@ export function roleAtLeast(role: BabyRole, minimum: BabyRole): boolean {
   return ROLE_RANK[role] >= ROLE_RANK[minimum]
 }
 
+export async function withBabyWrite<T>(
+  access: BabyAccess,
+  minimum: BabyRole,
+  write: (tx: Prisma.TransactionClient) => Promise<T>,
+): Promise<T | null> {
+  return prisma.$transaction(async tx => {
+    const { babyId, userId } = access
+    const current = await tx.babyMember.findUnique({
+      where: { babyId_userId: { babyId, userId } },
+      select: { role: true },
+    })
+    if (!current || !roleAtLeast(normalizeBabyRole(current.role), minimum)) return null
+    return write(tx)
+  })
+}
+
 /**
  * Resolve the caller's membership for a baby.
  *
@@ -54,19 +71,19 @@ export async function getBabyAccess(userId: string, babyId: string): Promise<Bab
     return { babyId, userId, role: normalizeBabyRole(membership.role), relationLabel: membership.relationLabel }
   }
 
-  const baby = await prisma.baby.findFirst({
-    where: { id: babyId, createdBy: userId },
-    select: { id: true },
+  return prisma.$transaction(async tx => {
+    const baby = await tx.baby.findFirst({
+      where: { id: babyId, createdBy: userId },
+      select: { id: true },
+    })
+    if (!baby) return null
+    const restored = await tx.babyMember.upsert({
+      where: { babyId_userId: { babyId, userId } },
+      create: { babyId, userId, role: 'OWNER' },
+      update: {},
+    })
+    return { babyId, userId, role: normalizeBabyRole(restored.role), relationLabel: restored.relationLabel }
   })
-  if (!baby) return null
-
-  await prisma.babyMember.upsert({
-    where: { babyId_userId: { babyId, userId } },
-    create: { babyId, userId, role: 'OWNER' },
-    update: {},
-  })
-
-  return { babyId, userId, role: 'OWNER', relationLabel: null }
 }
 
 export async function requireBabyAccess(
@@ -121,14 +138,13 @@ export async function getBabiesForUser(userId: string): Promise<AccessibleBaby[]
 
   const unhealed = babies.filter(baby => baby.members.length === 0)
   for (const baby of unhealed) {
-    await prisma.babyMember.upsert({
-      where: { babyId_userId: { babyId: baby.id, userId } },
-      create: { babyId: baby.id, userId, role: 'OWNER' },
-      update: {},
-    })
+    const restored = await getBabyAccess(userId, baby.id)
+    if (!restored) continue
+    baby.members.push(restored)
+    baby._count.members++
   }
 
-  return babies.map(baby => {
+  return babies.filter(baby => baby.members.length > 0).map(baby => {
     const membership = baby.members[0]
     return {
       id: baby.id,
@@ -138,16 +154,16 @@ export async function getBabiesForUser(userId: string): Promise<AccessibleBaby[]
       createdAt: baby.createdAt,
       updatedAt: baby.updatedAt,
       createdBy: baby.createdBy,
-      role: normalizeBabyRole(membership?.role ?? 'OWNER'),
-      relationLabel: membership?.relationLabel ?? null,
-      memberCount: baby._count.members + (membership ? 0 : 1),
+      role: normalizeBabyRole(membership.role),
+      relationLabel: membership.relationLabel,
+      memberCount: baby._count.members,
     }
   })
 }
 
-export async function getAccessibleBabyIds(userId: string): Promise<string[]> {
+export async function getAccessibleBabyIds(userId: string, minimum: BabyRole = 'VIEWER'): Promise<string[]> {
   const babies = await getBabiesForUser(userId)
-  return babies.map(baby => baby.id)
+  return babies.filter(baby => roleAtLeast(baby.role, minimum)).map(baby => baby.id)
 }
 
 export async function getBabyMemberUserIds(babyId: string): Promise<string[]> {

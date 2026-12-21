@@ -84,12 +84,13 @@
 
 ## 认证方式
 
-所有接口（除特别标注为"公开"的接口外）都需要认证。支持两种认证方式：
+除公开接口外，请使用以下凭证之一。显式发送 Bearer 时只验证该凭证，验证失败返回 `401`，不会回退到同一请求携带的 Cookie。Cookie 写请求还需通过同源校验。
 
 | 方式 | 说明 |
 |---|---|
 | **Cookie/Session** | 通过 NextAuth JWT Session Token 认证（浏览器自动携带） |
 | **API Key** | 请求头 `Authorization: Bearer bfk_<64位十六进制字符>` |
+| **微信小程序** | 请求头 `Authorization: Bearer <accessToken>`，见第 14.4 节 |
 
 ## 通用错误响应
 
@@ -114,7 +115,7 @@
 
 ### 1.1 用户注册
 
-注册新用户账户。
+注册新用户账户。可用 `?code=` 携带管理员邀请码或家庭邀请码。关闭注册且未传邀请码时返回 `403`。显式提供无效、已撤销、过期或用尽的码会返回 `409`，不会创建账号。
 
 - **URL**: `POST /api/auth/register`
 - **认证**: 不需要（公开接口）
@@ -209,15 +210,25 @@
   "id": "cxxxxxxxxxxxxxxxxxxxxxxxx",
   "email": "user@example.com",
   "name": "用户名",
-  "createdAt": "2024-01-01T00:00:00.000Z"
+  "activeBabyId": "cxxxxxxxxxxxxxxxxxxxxxxxx",
+  "createdAt": "2024-01-01T00:00:00.000Z",
+  "hasPassword": true,
+  "wechatBound": false
 }
 ```
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `email` | string / null | 账号邮箱，纯微信账号可能尚未设置邮箱 |
+| `activeBabyId` | string / null | 当前选中的宝宝 ID，未选择时为 `null` |
+| `hasPassword` | boolean | 是否已经设置登录密码 |
+| `wechatBound` | boolean | 是否已绑定当前部署配置的小程序，未配置时为 `false` |
 
 ---
 
 ### 2.2 修改用户名
 
-修改当前登录用户的用户名。
+修改当前登录用户的用户名或当前宝宝，至少提供一个字段。
 
 - **URL**: `PUT /api/user/profile`
 - **认证**: 需要
@@ -228,7 +239,8 @@
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `name` | string | 是 | 新用户名，1-50 个字符 |
+| `name` | string | 否 | 新用户名，去除首尾空白后 1-50 个字符 |
+| `activeBabyId` | string / null | 否 | 当前用户有权查看的宝宝 CUID，传 `null` 取消选择，空字符串返回 `400` |
 
 **成功响应** (`200`):
 
@@ -236,7 +248,8 @@
 {
   "id": "cxxxxxxxxxxxxxxxxxxxxxxxx",
   "email": "user@example.com",
-  "name": "新用户名"
+  "name": "新用户名",
+  "activeBabyId": null
 }
 ```
 
@@ -255,14 +268,16 @@
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `currentPassword` | string | 是 | 当前密码 |
-| `newPassword` | string | 是 | 新密码，8-32 位，需包含大小写字母、数字和特殊字符，不能与当前密码相同 |
+| `currentPassword` | string | 有密码时 | 当前密码 |
+| `newPassword` | string | 是 | 至少 8 位，包含字母和数字，不能与当前密码相同 |
+| `confirm` | boolean | 无密码时 | 通过微信登录并传 `true`，API Key 不能替代该登录 |
+| `email` | string | 否 | 未设置邮箱时可补充未占用的邮箱，供网页登录 |
 
 **成功响应** (`200`):
 
 ```json
 {
-  "message": "密码修改成功"
+  "message": "密码修改成功，请重新登录"
 }
 ```
 
@@ -270,7 +285,7 @@
 
 ### 2.4 注销账户
 
-永久删除当前用户账户及所有关联数据（婴儿、喂养记录、健康记录、API Key）。
+永久删除账号和仅本人使用的宝宝。其他家庭成员共享的历史记录保留。若本人是共享宝宝的唯一所有者，须先转让所有权，否则返回 `409`。
 
 - **URL**: `DELETE /api/user/delete`
 - **认证**: 需要
@@ -281,7 +296,8 @@
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `password` | string | 是 | 当前密码（用于确认） |
+| `password` | string | 有密码时 | 当前密码（用于确认） |
+| `confirm` | boolean | 无密码时 | 通过微信登录并传 `true`，API Key 不能替代该登录 |
 
 **成功响应** (`200`):
 
@@ -1733,7 +1749,7 @@ GET /api/memo?babyId=cxxx&date=2024-02-01&rangeDays=14
 
 ### 12.3 更新提醒规则
 
-更新提醒规则（支持部分更新）。
+更新提醒规则（支持部分更新）。规则名称和通知标题不能为空。只有创建者可将手动规则移至其他宝宝，两边均需 `EDITOR` 或更高权限。有执行历史时返回 `409`，避免把原家庭的日志带到新家庭。
 
 - **URL**: `PUT /api/reminders/:id`
 - **认证**: 需要
@@ -1789,7 +1805,7 @@ GET /api/memo?babyId=cxxx&date=2024-02-01&rangeDays=14
 
 ### 12.5 获取执行日志
 
-获取提醒系统的执行日志（仅保留 72 小时，存储在内存中）。
+从数据库读取当前有权查看的宝宝的执行日志。退出共享后，即使曾经创建规则也无法读取其日志。
 
 - **URL**: `GET /api/reminders/logs`
 - **认证**: 需要
@@ -1839,7 +1855,7 @@ GET /api/memo?babyId=cxxx&date=2024-02-01&rangeDays=14
 
 ### 12.6 清理执行日志
 
-手动清理提醒执行日志。
+手动归档提醒执行日志，需要相应宝宝的 `EDITOR` 或更高权限。
 
 - **URL**: `DELETE /api/reminders/logs`
 - **认证**: 需要
@@ -1850,7 +1866,7 @@ GET /api/memo?babyId=cxxx&date=2024-02-01&rangeDays=14
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `ruleId` | string | 否 | 仅清理指定规则的日志，不传则清理全部 |
+| `ruleId` | string | 否 | 指定规则时清理其全部日志，不传时只清理本人创建的可编辑规则的日志 |
 
 **成功响应** (`200`):
 
@@ -1877,20 +1893,20 @@ GET /api/memo?babyId=cxxx&date=2024-02-01&rangeDays=14
 - **认证**: 需要（`OWNER`）
 - **请求体**: `{ "role": "EDITOR", "relationLabel": "外婆" }`，两个字段都可选
 
-把最后一位所有者降级会返回 `409`（`至少需要保留一位所有者`）。
+把最后一位所有者降级会返回 `409`（`至少需要保留一位所有者`）。所有者降级时撤销其为该宝宝签发的邀请。
 
 ### 13.3 移除成员或退出共享
 
 - **URL**: `DELETE /api/babies/:id/members/:userId`
 - **认证**: 需要（移除他人需 `OWNER`；`userId` 为自己表示退出共享）
 
-成员不存在返回 `404`；会删掉最后一位成员或最后一位所有者返回 `409`。
+成员不存在返回 `404`。移除最后一位成员或最后一位所有者返回 `409`。退出或移除后撤销该成员签发的邀请、停用其对应的 RSS 订阅，Webhook 投递和重试时复核成员资格。
 
 ### 13.4 生成邀请码
 
 - **URL**: `POST /api/babies/:id/invites`
 - **认证**: 需要（`OWNER`）
-- **请求体**: `{ "role": "EDITOR", "expiresInDays": 7 }`；默认 `EDITOR` / 7 天，最长 30 天
+- **请求体**: `{ "role": "EDITOR", "expiresInDays": 7 }`。传 `{}` 使用默认值。`role` 只允许 `EDITOR`、`VIEWER`，`expiresInDays` 只允许 1–30 的整数，无效参数返回 `400`。
 
 返回 `201` 与 `id`、`code`（12 位十六进制）、`role`、`expiresAt`、`maxUses`（`0` 表示不限次数）、`usedCount`。
 
@@ -1905,7 +1921,7 @@ GET /api/memo?babyId=cxxx&date=2024-02-01&rangeDays=14
 - **认证**: 需要（未注册的家人可先用邀请码在注册页建号）
 - **请求体**: `{ "code": "a1b2c3d4e5f6" }`
 
-成功返回 `babyId`、`name`、`role`（已经是成员时为 `null`）和 `alreadyMember`。邀请码失效返回 `404`，超过使用上限返回 `409`。
+成功返回 `babyId`、`name`、`role`（已经是成员时为 `null`）和 `alreadyMember`。邀请码失效返回 `404`，新成员遇到已用尽的邀请码返回 `409`。已有成员重复接受不会消耗次数或变更权限。
 
 ---
 
@@ -1937,6 +1953,22 @@ GET /api/memo?babyId=cxxx&date=2024-02-01&rangeDays=14
 ### 14.4 小程序登录
 
 微信小程序的登录、注册、绑定、刷新与登出接口在 `/api/auth/wechat/*`，用 `wx.login()` 的 `code` 换取 Access/Refresh Token。完整流程与安全说明见 [README 的「微信小程序接入」](../README.md#微信小程序接入)。
+
+| 接口 | JSON 请求体 | 成功响应 |
+|---|---|---|
+| `POST /api/auth/wechat/login` | `{ "code": "..." }` | `200`，已绑定时返回 `status: "logged-in"`、`user` 和 Token 对；未绑定时返回 `status: "bind-required"`、`bindTicket` |
+| `POST /api/auth/wechat/register` | `{ "bindTicket": "...", "name": "...", "inviteCode": "..." }`，`name`、`inviteCode` 可按注册配置省略 | `201`，返回 `status: "registered"`、`user` 和 Token 对 |
+| `POST /api/auth/wechat/bind-existing` | `{ "bindTicket": "...", "email": "...", "password": "..." }` | `200`，返回 `status: "bound"`、`user` 和 Token 对 |
+| `POST /api/auth/wechat/refresh` | `{ "refreshToken": "..." }` | `200`，返回轮换后的 Token 对 |
+| `POST /api/auth/wechat/logout` | `{ "refreshToken": "..." }` | `200`，返回 `{ "success": true }` |
+
+登录成功、注册和绑定返回的 `user` 对象均包含 `id`、`name`、`email`（可为 `null`）和 `activeBabyId`（可为 `null`）。账号密码设置和微信绑定状态可通过 `GET /api/user/profile` 查询。
+
+Token 对包含 `accessToken`、`refreshToken` 和 `expiresIn`（Access Token 有效期，单位为秒）。使用 `Authorization: Bearer <accessToken>` 访问业务接口。旧刷新凭证的作废与新凭证的签发在同一事务中完成，客户端应保存新的 Token 对。登出吊销 Refresh Token，已签发的 Access Token 最长仍有效 15 分钟。改密后两种凭证均失效。
+
+微信注册与网页注册共用邀请码规则。关闭注册且未传码返回 `403`，无效码返回 `409`。家庭邀请码注册成功后，返回的 `user.activeBabyId` 即加入的宝宝。
+
+开启 `WECHAT_CONTENT_SECURITY=true` 后，使用当前小程序已绑定用户的 openid 对提交的宝宝名称、账号昵称、家庭成员称谓、备忘内容、喂养及健康记录文本进行微信内容安全校验。微信注册时使用绑定凭证中的 openid。校验判定违规时返回 `400` 和 `error` 字段，未绑定当前小程序的用户以及微信平台异常时允许正常提交。
 
 ### 14.5 相关文档
 

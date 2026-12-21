@@ -12,7 +12,8 @@ import { findReconcilableOpenSleep } from '@/lib/sleep-trend'
 import { rescheduleIntervalRulesForRecordChange } from '@/lib/reminder-rescheduler'
 import { syncAutoVaccineReminders } from '@/lib/reminder-auto-vaccine'
 import { formatToothNames, groupToothEruptionsByRecord, type PrimaryToothCode } from '@/lib/tooth-eruptions'
-import { requireBabyAccess } from '@/lib/baby-access'
+import { requireBabyAccess, withBabyWrite } from '@/lib/baby-access'
+import { checkHealthTextContent } from '@/lib/wechat-security'
 
 export async function GET(request: NextRequest) {
   try {
@@ -240,7 +241,12 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const result = await prisma.$transaction(async tx => {
+    const moderation = await checkHealthTextContent(session.user.id, typedType, body)
+    if (!moderation.ok) {
+      return NextResponse.json({ error: moderation.reason }, { status: 400, headers: noStoreHeaders })
+    }
+
+    const result = await withBabyWrite(access.access, 'EDITOR', async tx => {
       if (typedType === 'SLEEP' && typedSleepStartTime) {
         const incomingStart = new Date(typedSleepStartTime)
         const incomingEnd = typedSleepEndTime ? new Date(typedSleepEndTime) : null
@@ -360,6 +366,7 @@ export async function POST(request: NextRequest) {
       return { record: completed, previousRecord: null, mode: 'created' as const }
     })
 
+    if (!result) return NextResponse.json({ error: '成员权限已变更' }, { status: 403, headers: noStoreHeaders })
     const { record, previousRecord, mode } = result
 
     if (mode === 'closed' && previousRecord) {

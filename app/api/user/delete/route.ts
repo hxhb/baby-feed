@@ -62,6 +62,8 @@ export async function DELETE(request: NextRequest) {
       if (!isPasswordValid) {
         return NextResponse.json({ error: '密码不正确' }, { status: 400, headers: noStoreHeaders })
       }
+    } else if (session.viaApiKey) {
+      return NextResponse.json({ error: '注销无密码账号请使用微信登录' }, { status: 403, headers: noStoreHeaders })
     } else if (body.confirm !== true) {
       // 纯微信账号没有密码，小程序端需要显式二次确认
       return NextResponse.json({ error: '请确认注销操作' }, { status: 400, headers: noStoreHeaders })

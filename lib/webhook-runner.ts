@@ -5,6 +5,7 @@ import { buildReminderConfigFingerprint, calculateRetryDelayMs } from './reminde
 import { getIntervalSourceSnapshot } from './reminder-rescheduler'
 import crypto from 'crypto'
 import { validateUrl } from './validation'
+import { requireBabyAccess } from './baby-access'
 
 interface DeliveryResult {
   success: boolean
@@ -77,12 +78,13 @@ export async function sendWebhookDelivery(
   }
 }
 
-async function reminderEventIsCurrent(payloadText: string, userId: string): Promise<boolean> {
+async function eventIsCurrent(payloadText: string, userId: string, eventType: string): Promise<boolean> {
   try {
     const payload = JSON.parse(payloadText) as {
       userId?: string
       type?: string
       data?: {
+        babyId?: string
         ruleId?: string
         triggerType?: string
         context?: {
@@ -93,7 +95,10 @@ async function reminderEventIsCurrent(payloadText: string, userId: string): Prom
         }
       }
     }
-    if (payload.userId !== userId) return false
+    if (payload.userId !== userId || payload.type !== eventType) return false
+    if (eventType === 'user.deleted') return true
+    const babyId = payload.data?.babyId
+    if (!babyId || !(await requireBabyAccess(userId, babyId)).ok) return false
     if (payload.type !== 'reminder.fired') return true
 
     const data = payload.data
@@ -103,7 +108,7 @@ async function reminderEventIsCurrent(payloadText: string, userId: string): Prom
     if (!ruleId) return false
 
     const rule = await prisma.reminderRule.findFirst({
-      where: { id: ruleId, userId },
+      where: { id: ruleId, babyId },
       select: {
         id: true,
         userId: true,
@@ -131,7 +136,7 @@ async function reminderEventIsCurrent(payloadText: string, userId: string): Prom
     return snapshot.sourceRecordId === context.sourceRecordId
       && (snapshot.sourceRecordTime?.toISOString() ?? null) === (context.lastRecordTime ?? null)
   } catch (error) {
-    logError('Failed to revalidate reminder webhook; keeping delivery pending', error)
+    logError('Failed to revalidate webhook; keeping delivery pending', error)
     throw error
   }
 }
@@ -208,7 +213,7 @@ export async function attemptWebhookDelivery(deliveryId: string): Promise<'proce
     if (
       ownershipMismatch
       || !delivery.endpoint.active
-      || !(await reminderEventIsCurrent(delivery.event.payload, delivery.userId))
+      || !(await eventIsCurrent(delivery.event.payload, delivery.userId, delivery.event.type))
     ) {
       const cancelled = await prisma.webhookDelivery.updateMany({
         where: { id: delivery.id, userId: delivery.userId, status: 'PROCESSING', leaseToken },

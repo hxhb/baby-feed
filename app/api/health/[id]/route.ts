@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { validateHealthInput, validateId, safeParseBody, validateSameOrigin } from '@/lib/validation'
+import { validateHealthInput, validateId, safeParseBody, validateSameOrigin, type HealthType } from '@/lib/validation'
 import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
 import { noStoreHeaders } from '@/lib/api-helpers'
@@ -11,7 +11,8 @@ import { emitHealthUpdated, emitHealthDeleted } from '@/lib/webhook-service'
 import { rescheduleIntervalRulesForRecordChange } from '@/lib/reminder-rescheduler'
 import { syncAutoVaccineReminders } from '@/lib/reminder-auto-vaccine'
 import { formatToothNames, type PrimaryToothCode } from '@/lib/tooth-eruptions'
-import { requireBabyAccess } from '@/lib/baby-access'
+import { requireBabyAccess, withBabyWrite } from '@/lib/baby-access'
+import { checkHealthTextContent } from '@/lib/wechat-security'
 
 export async function PUT(
   request: NextRequest,
@@ -230,7 +231,12 @@ export async function PUT(
       normalizedData.customName = typeof normalizedBody.customName === 'string' ? normalizedBody.customName.trim() || null : null
     }
 
-    const record = await prisma.$transaction(async tx => {
+    const moderation = await checkHealthTextContent(session.user.id, nextType as HealthType, body)
+    if (!moderation.ok) {
+      return NextResponse.json({ error: moderation.reason }, { status: 400, headers: noStoreHeaders })
+    }
+
+    const record = await withBabyWrite(access.access, 'EDITOR', async tx => {
       const claimed = await tx.healthRecord.updateMany({
         where: { id, babyId, updatedAt: existingRecord.updatedAt },
         data: normalizedData,
@@ -270,6 +276,7 @@ export async function PUT(
       return updated
     })
 
+    if (!record) return NextResponse.json({ error: '成员权限已变更' }, { status: 403, headers: noStoreHeaders })
     await emitHealthUpdated(session.user.id, existingRecord, record, record.baby).catch(error => {
       logError('Failed to emit health updated webhook', error)
     })
@@ -352,7 +359,7 @@ export async function DELETE(
       return NextResponse.json({ error: '记录不存在' }, { status: 404, headers: noStoreHeaders })
     }
 
-    await prisma.$transaction(async tx => {
+    const removed = await withBabyWrite(access.access, 'EDITOR', async tx => {
       const deleted = await tx.healthRecord.deleteMany({
         where: { id, babyId, updatedAt: existingRecord.updatedAt },
       })
@@ -374,6 +381,7 @@ export async function DELETE(
       }
     })
 
+    if (removed === null) return NextResponse.json({ error: '成员权限已变更' }, { status: 403, headers: noStoreHeaders })
     await emitHealthDeleted(session.user.id, existingRecord).catch(error => {
       logError('Failed to emit health deleted webhook', error)
     })

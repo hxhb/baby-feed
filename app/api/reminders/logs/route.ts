@@ -67,10 +67,7 @@ export async function GET(request: NextRequest) {
       const babyIds = await getAccessibleBabyIds(session.user.id)
       where = {
         archivedAt: null,
-        OR: [
-          { userId: session.user.id },
-          ...(babyIds.length > 0 ? [{ rule: { babyId: { in: babyIds } } }] : []),
-        ],
+        rule: { babyId: { in: babyIds } },
       }
     }
     const [rows, total] = await Promise.all([
@@ -170,7 +167,8 @@ export async function DELETE(request: NextRequest) {
       }
       deleteWhere = { ruleId, archivedAt: null }
     } else {
-      deleteWhere = { userId: session.user.id, archivedAt: null }
+      const babyIds = await getAccessibleBabyIds(session.user.id, 'EDITOR')
+      deleteWhere = { userId: session.user.id, archivedAt: null, rule: { babyId: { in: babyIds } } }
     }
 
     const result = await prisma.reminderExecution.updateMany({

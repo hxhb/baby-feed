@@ -80,6 +80,8 @@ export async function PUT(request: NextRequest) {
       if (!isCurrentPasswordValid) {
         return NextResponse.json({ error: '当前密码不正确' }, { status: 400, headers: noStoreHeaders })
       }
+    } else if (session.viaApiKey) {
+      return NextResponse.json({ error: '首次设置密码请使用微信登录' }, { status: 403, headers: noStoreHeaders })
     } else if (body.confirm !== true) {
       // 纯微信账号首次设置密码，需要显式确认
       return NextResponse.json({ error: '请确认设置密码' }, { status: 400, headers: noStoreHeaders })

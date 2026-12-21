@@ -9,7 +9,7 @@ export const intervalEvaluator: RuleEvaluator = {
       return { shouldFire: false }
     }
 
-    const snapshot = await getIntervalSourceSnapshot(rule)
+    const snapshot = await getIntervalSourceSnapshot(rule, undefined, now)
     if (snapshot.ongoing) {
       return {
         shouldFire: false,

@@ -9,7 +9,8 @@ import { noStoreHeaders, getBeijingDayRange } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
 import { emitFeedingCreated } from '@/lib/webhook-service'
 import { rescheduleIntervalRulesForRecordChange } from '@/lib/reminder-rescheduler'
-import { requireBabyAccess } from '@/lib/baby-access'
+import { requireBabyAccess, withBabyWrite } from '@/lib/baby-access'
+import { checkUserTextContent } from '@/lib/wechat-security'
 
 export async function GET(request: NextRequest) {
   try {
@@ -159,7 +160,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: access.error }, { status: access.status, headers: noStoreHeaders })
     }
 
-    const record = await prisma.$transaction(async tx => {
+    const text = typedType === 'SOLID_FOOD' ? [typedSolidFoodName, typedSolidFoodAmount, typedNotes] : [typedNotes]
+    const moderation = await checkUserTextContent(session.user.id, text, 2)
+    if (!moderation.ok) {
+      return NextResponse.json({ error: moderation.reason }, { status: 400, headers: noStoreHeaders })
+    }
+
+    const record = await withBabyWrite(access.access, 'EDITOR', async tx => {
       const created = await tx.feedingRecord.create({
         data: {
           babyId,
@@ -188,6 +195,7 @@ export async function POST(request: NextRequest) {
       return created
     })
 
+    if (!record) return NextResponse.json({ error: '成员权限已变更' }, { status: 403, headers: noStoreHeaders })
     await emitFeedingCreated(session.user.id, record, record.baby).catch(error => {
       logError('Failed to emit feeding created webhook', error)
     })
