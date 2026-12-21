@@ -217,7 +217,7 @@ textarea {
 
 /* Design system gradient utilities */
 .gradient-primary {
-  background: linear-gradient(135deg, #f58665, #f06277);
+  background: var(--primary-gradient);
 }
 
 .gradient-icon {
@@ -388,14 +388,6 @@ textarea {
 
 .auth-card-animate {
   animation: auth-fade-in 0.4s ease both;
-}
-
-.dashboard-hero {
-  background: linear-gradient(135deg, var(--surface) 0%, var(--surface-muted) 55%, var(--surface-sunken) 100%);
-}
-
-.baby-avatar {
-  background: linear-gradient(135deg, var(--brand-100) 0%, var(--rose-100) 55%, var(--amber-100) 100%);
 }
 
 /* ------------------------------------------------------------------

@@ -22,6 +22,9 @@ export default defineConfig<'vite'>((merge, { mode }) => {
     },
     transform(source, id) {
       if (id.endsWith('/lib/ui/theme.css')) return source.replace(/:root/g, 'page')
+      if (id.endsWith('/lib/ui/shared.css')) {
+        return source.replace(/(\d*\.?\d+)rem\b/g, (_, value) => `${Number(value) * 32}px`)
+      }
     },
     enforce: 'pre',
     generateBundle(_, bundle) {
@@ -47,7 +50,10 @@ export default defineConfig<'vite'>((merge, { mode }) => {
     designWidth: 750,
     sourceRoot: 'src',
     outputRoot: 'dist',
-    copy: { patterns: [{ from: 'src/assets/brand.png', to: 'dist/assets/brand.png' }] },
+    copy: { patterns: [
+      { from: 'src/assets/brand.png', to: 'dist/assets/brand.png' },
+      { from: 'src/assets/ui', to: 'dist/assets/ui' },
+    ] },
     framework: 'react',
     compiler: { type: 'vite', vitePlugins: [buildInfo] },
     alias: {

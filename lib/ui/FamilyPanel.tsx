@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Action, Box, Choice, Feedback, Field, Label, confirmAction } from '@platform/ui'
+import { Action, Box, Choice, Feedback, Field, Icon, Label, confirmAction } from '@platform/ui'
 import { BABY_ROLES, inviteAvailable, roleLabels, type Family, type Invite, type InviteRole, type Member } from '../family'
 import type { FamilyClient } from '../family-client'
 import { getBeijingDateStr, getBeijingTimeStr } from '../beijing-date'
@@ -61,17 +61,22 @@ export function MemberRow({ member, canManage, actions }: {
   })
 
   return (
-    <Box className="bf-item">
+    <Box className="bf-member">
       <Box className="bf-row">
-        <Label className="bf-avatar">{Array.from(member.name)[0]}</Label>
         <Box className="bf-grow">
-          <Label className="bf-strong">{member.name}{member.isMe ? '（我）' : ''}</Label>
+          <Label className="bf-strong">{member.name}{member.isMe && <Label className="bf-self"> (我)</Label>}</Label>
           <Label className="bf-muted">{member.relationLabel ? `${member.relationLabel} · ` : ''}{roleLabels[member.role]}</Label>
         </Box>
+        {canManage && !editing && <Action className="bf-icon-button" label="修改称谓" disabled={busy} onClick={() => {
+          setLabel(member.relationLabel ?? '')
+          setEditing(true)
+        }}><Icon name="Pencil" size={13} /></Action>}
         {canManage && <Choice label={`修改${member.name}的权限`} options={roles.map(role => roleLabels[role])}
           index={roles.indexOf(member.role)} onChange={changeRole} disabled={busy} />}
+        {(canManage || member.isMe) && <Action className="bf-icon-button bf-remove" label={removeLabel}
+          disabled={busy} onClick={remove}><Icon name="Trash2" size={13} /></Action>}
       </Box>
-      {editing && canManage ? (
+      {editing && canManage && (
         <Box>
           <Field label="家庭称谓" value={label} onChange={setLabel} maxLength={20} disabled={busy}
             placeholder="如爸爸、外婆，留空清除" onSubmit={save} />
@@ -79,14 +84,6 @@ export function MemberRow({ member, canManage, actions }: {
             <Action disabled={busy} onClick={() => setEditing(false)}>取消</Action>
             <Action disabled={busy} onClick={save}>保存称谓</Action>
           </Box>
-        </Box>
-      ) : (canManage || member.isMe) && (
-        <Box className="bf-row bf-end">
-          {canManage && <Action className="bf-link" disabled={busy} onClick={() => {
-            setLabel(member.relationLabel ?? '')
-            setEditing(true)
-          }}>修改称谓</Action>}
-          <Action className="bf-link bf-danger" disabled={busy} onClick={remove}>{removeLabel}</Action>
         </Box>
       )}
     </Box>
@@ -99,46 +96,39 @@ export function InvitationList({ invites, actions }: { invites: Invite[]; action
   const [days, setDays] = useState(7)
   const now = Date.now()
   return (
-    <Box className="bf-card">
-      <Label className="bf-heading">邀请家人</Label>
-      <Box className="bf-row bf-actions">
+    <Box className="bf-card bf-invitations">
+      <Box className="bf-row bf-wrap bf-invite-controls">
+        <Action className="bf-create" disabled={busy} onClick={() => run(async active => {
+          await client.createInvite(baby.id, role, days)
+          if (active()) reload()
+          return `邀请码已生成，有效期 ${days} 天`
+        })}><Icon name="UserPlus" size={13} />生成邀请码</Action>
         {inviteRoles.map(value => (
           <Action key={value} className={role === value ? 'bf-chosen' : ''} selected={role === value}
             disabled={busy} onClick={() => setRole(value)}>{roleLabels[value]}</Action>
         ))}
-      </Box>
-      <Label className="bf-muted">{role === 'VIEWER' ? '能查看宝宝的记录，不能修改。' : '能查看、新增、修改和删除宝宝的记录。'}</Label>
-      <Box className="bf-row bf-item">
-        <Label className="bf-grow">有效期</Label>
         <Choice label="邀请码有效期" disabled={busy} options={periods.map(period => `${period} 天`)}
           index={periods.indexOf(days)} onChange={index => setDays(periods[index])} />
       </Box>
-      <Action className="bf-primary" disabled={busy} onClick={() => run(async active => {
-        await client.createInvite(baby.id, role, days)
-        if (active()) reload()
-        return '已生成邀请码'
-      })}>生成邀请码</Action>
-      <Label className="bf-muted">有效期内可多人使用，请只发给信任的家人。</Label>
+      {role === 'EDITOR' && <Label className="bf-muted">可记录的成员能新增、修改和删除记录，请只邀请信任的家人。</Label>}
       {invites.filter(invite => inviteAvailable(invite, now)).map(invite => (
-        <Box key={invite.id} className="bf-item">
-          <Box className="bf-row">
-            <Label className="bf-strong bf-grow">{invite.code}</Label>
-            <Label className="bf-muted">{roleLabels[invite.role]} · 已用 {invite.usedCount} 次</Label>
+        <Box key={invite.id} className="bf-row bf-invite">
+          <Box className="bf-grow">
+            <Label className="bf-invite-code">{invite.code}</Label>
+            <Label className="bf-muted">{roleLabels[invite.role]} · 已用 {invite.usedCount} 次
+              {invite.expiresAt && ` · ${getBeijingDateStr(invite.expiresAt).slice(5)} ${getBeijingTimeStr(invite.expiresAt)} 到期`}</Label>
           </Box>
-          {invite.expiresAt && <Label className="bf-muted">北京时间 {getBeijingDateStr(invite.expiresAt)} {getBeijingTimeStr(invite.expiresAt)} 到期</Label>}
-          <Box className="bf-row bf-actions">
-            {share?.(invite, busy)}
-            <Action disabled={busy} onClick={() => run(async () => {
-              if (!inviteAvailable(invite)) throw new Error('邀请码已过期')
-              await copy(invite.code)
-            })}>复制</Action>
-            <Action className="bf-danger" disabled={busy} onClick={() => run(async active => {
-              if (!await confirmAction('撤销邀请码', '撤销后此码立即失效，已加入的成员不受影响。') || !active()) return
-              await client.revokeInvite(baby.id, invite.id)
-              if (active()) reload()
-              return '已撤销邀请码'
-            })}>撤销</Action>
-          </Box>
+          {share?.(invite, busy)}
+          <Action className="bf-icon-button" label="复制邀请码" disabled={busy} onClick={() => run(async () => {
+            if (!inviteAvailable(invite)) throw new Error('邀请码已过期')
+            await copy(invite.code)
+          })}><Icon name="Copy" size={13} /></Action>
+          <Action className="bf-icon-button bf-remove" label="撤销邀请码" disabled={busy} onClick={() => run(async active => {
+            if (!await confirmAction('撤销邀请码', '撤销后此码立即失效，已加入的成员不受影响。') || !active()) return
+            await client.revokeInvite(baby.id, invite.id)
+            if (active()) reload()
+            return '已撤销邀请码'
+          })}><Icon name="Trash2" size={13} /></Action>
         </Box>
       ))}
     </Box>
@@ -167,7 +157,7 @@ function FamilyDetails(props: PanelProps) {
   }, [client, baby.id, revision])
 
   return (
-    <Box className="bf-stack">
+    <Box className="bf-stack bf-family-details">
       {action.error && <Feedback error>{action.error}</Feedback>}
       {action.message && <Feedback>{action.message}</Feedback>}
       {failure ? (
@@ -177,8 +167,7 @@ function FamilyDetails(props: PanelProps) {
         </Box>
       ) : !family ? <Label className="bf-muted">正在读取家庭成员…</Label> : (
         <>
-          <Box className="bf-card">
-            <Label className="bf-heading">家庭成员 · {family.members.length}</Label>
+          <Box className="bf-card bf-members">
             {family.members.map(member => <MemberRow key={member.userId} member={member} canManage={family.canManage} actions={actions} />)}
           </Box>
           {family.canManage && <InvitationList invites={family.invites} actions={actions} />}

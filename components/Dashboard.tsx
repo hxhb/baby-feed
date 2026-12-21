@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Baby as BabyIcon, PlusCircle, SlidersHorizontal } from 'lucide-react'
+import { Baby as BabyIcon, ChevronRight, PlusCircle, SlidersHorizontal } from 'lucide-react'
 import { invalidateRequestCache } from '@/lib/client-request-cache'
 import { getRecordIcon } from '@/lib/record-display'
 import { BabyHeader } from '@/lib/ui/BabyHeader'
@@ -117,13 +117,11 @@ export default function Dashboard({ initialBabies, initialDay, initialQuickRecor
   if (!selected) return null
   return (
     <div className="max-w-4xl mx-auto px-3 sm:px-4 py-3.5 space-y-3.5">
-      <div className="dashboard-hero rounded-card p-4 shadow-card border border-orange-100/90">
-        <BabyHeader babies={babies} current={selected} choose={choose} />
-        {error && <div role="alert" className="bf-error">{error}</div>}
-      </div>
+      {error && <div role="alert" className="bf-error">{error}</div>}
       <DayPanel key={selected.id + ':' + revision} babyId={selected.id} initial={preloaded} request={requestJson}
-        recordsLink={<Link className="text-xs text-brand-600" href={`/timeline?babyId=${selected.id}`}>时间轴 ›</Link>}
-        memoLink={<Link className="text-xs text-brand-600" href="/stats?tab=memos">查看全部</Link>}
+        header={<BabyHeader babies={babies} current={selected} choose={choose} />}
+        recordsLink={<Link className="text-xs font-semibold text-brand-600 hover:text-brand-500 flex items-center" href={`/timeline?babyId=${selected.id}`}>时间轴 <ChevronRight size={15} /></Link>}
+        memoLink={<Link className="text-[11px] font-medium text-brand-600 hover:text-brand-500 transition" href="/stats?tab=memos">查看全部</Link>}
         recordIcon={type => getRecordIcon(type)}
         onWake={selected.role === 'VIEWER' ? undefined : sleep => openFinishSleep({
           recordId: sleep.id, babyId: selected.id, startTime: sleep.startTime,

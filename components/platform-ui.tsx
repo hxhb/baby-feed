@@ -1,6 +1,16 @@
 'use client'
 
-import type { ActionProps, BlockProps, FieldProps, SelectProps } from '@/lib/ui/controls'
+import { Baby, Droplets, Milk, Moon, Pill, Scale, Thermometer, Ruler, Utensils, Clock,
+  ClipboardList, Mars, Venus, Trash2, Copy, UserPlus, Pencil, Link2, Check } from 'lucide-react'
+import type { ActionProps, BlockProps, FieldProps, SelectProps, IconProps } from '@/lib/ui/controls'
+
+const icons = { Baby, Diaper: Baby, Droplets, Milk, Moon, Pill, Scale, Thermometer, Ruler, Utensils, Clock,
+  ClipboardList, Mars, Venus, Trash2, Copy, UserPlus, Pencil, Link2, Check }
+
+export function Icon({ name, size, className }: IconProps) {
+  const Graphic = icons[name]
+  return <Graphic size={size} className={className} aria-hidden="true" />
+}
 
 export function Box({ children, className }: BlockProps) {
   return <div className={className}>{children}</div>

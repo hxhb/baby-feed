@@ -1,6 +1,11 @@
-import { Button, Input, Picker, Text, View } from '@tarojs/components'
+import { Button, Image, Input, Picker, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
-import type { ActionProps, BlockProps, FieldProps, SelectProps } from '@shared/ui/controls'
+import type { ActionProps, BlockProps, FieldProps, SelectProps, IconProps } from '@shared/ui/controls'
+
+export function Icon({ name, size, className }: IconProps) {
+  const dimension = `${size * 2}rpx`
+  return <Image src={`/assets/ui/${name}.png`} className={className} style={{ width: dimension, height: dimension, flexShrink: 0 }} />
+}
 
 export function Box({ children, className }: BlockProps) {
   return <View className={className}>{children}</View>

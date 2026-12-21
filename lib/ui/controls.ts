@@ -1,5 +1,10 @@
 import type { PropsWithChildren } from 'react'
 
+export type IconName = 'Baby' | 'Droplets' | 'Milk' | 'Moon' | 'Pill' | 'Scale' | 'Thermometer'
+  | 'Ruler' | 'Utensils' | 'Clock' | 'ClipboardList' | 'Mars' | 'Venus' | 'Trash2' | 'Copy'
+  | 'UserPlus' | 'Pencil' | 'Link2' | 'Check' | 'Diaper'
+export type IconProps = { name: IconName; size: number; className?: string }
+
 export type BlockProps = PropsWithChildren<{ className?: string }>
 export type ActionProps = BlockProps & {
   onClick: () => void

@@ -44,7 +44,7 @@ export function dashboardDay(babyId: string, summary: Overview, feeding: Feeding
     memos: memos.map(memo => {
       const offset = (getBeijingDateStartMs(getBeijingDateStr(memo.scheduledAt)) - start) / DAY_MS
       const due = offset < 0 ? `逾期${-offset}天` : offset === 0 ? '今天到期' : `${offset}天后`
-      return { id: memo.id, title: memo.title, due, overdue: offset < 0 }
+      return { id: memo.id, title: memo.title, due, overdue: offset < 0, today: offset === 0 }
     }),
   }
 }

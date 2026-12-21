@@ -582,14 +582,12 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
             </button>
           </header>
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-safe py-5 sm:px-5">
-            <BabyForm client={webFamily} initial={editingBaby ?? undefined} onBusy={setBabySaving}
-              onSaved={async id => {
-                if (editingBaby) await fetchBabies()
-                else await activateBaby(id)
-                closeModal()
-              }} />
-          </div>
+          <BabyForm client={webFamily} initial={editingBaby ?? undefined} onBusy={setBabySaving}
+            onSaved={async id => {
+              if (editingBaby) await fetchBabies()
+              else await activateBaby(id)
+              closeModal()
+            }} />
         </AdaptiveDialog>
       )}
 

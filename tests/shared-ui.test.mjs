@@ -12,9 +12,28 @@ const load = createJiti(import.meta.url, {
   jsx: { runtime: 'automatic' }, tryNative: false, fsCache: false,
 })
 const { DayPanel } = load('../lib/ui/DashboardDay.tsx')
+const { BabyHeader } = load('../lib/ui/BabyHeader.tsx')
 const { BabyForm, JoinFamily } = load('../lib/ui/ProfileForms.tsx')
 const { InvitationList, MemberRow } = load('../lib/ui/FamilyPanel.tsx')
 const markup = (component, props) => renderToStaticMarkup(createElement(component, props))
+
+test('dashboard keeps status in the baby card, category icons and compact record rows', () => {
+  const date = '2026-04-02'
+  const baby = { id: 'first', name: '宝宝', birthDate: '2026-01-01' }
+  const feeding = [{ id: 'feed', type: 'FORMULA', startTime: `${date}T08:00:00+08:00`, formulaAmount: 90 }]
+  const health = [{ id: 'sleep', type: 'SLEEP', recordedAt: `${date}T09:00:00+08:00`, sleepStartTime: `${date}T09:00:00+08:00` }]
+  const summary = summarizeDayMetrics(feeding, health, date, { nowMs: Date.parse(`${date}T10:00:00+08:00`) })
+  const html = markup(DayPanel, {
+    babyId: baby.id, initial: dashboardDay(baby.id, summary, feeding, health, []),
+    header: createElement(BabyHeader, { babies: [baby], current: baby, today: date }),
+    onWake() {}, recordIcon: () => 'icon',
+  })
+  const [hero, rest] = html.split('<div class="bf-grid">')
+  assert.match(hero, /dashboard-hero.*baby-avatar.*bf-sleeping.*醒了.*bf-last-milk/s)
+  assert.match(rest, /bf-breast.*lucide-droplets.*bf-formula.*lucide-milk.*bf-sleep.*lucide-moon.*bf-diaper.*lucide-baby/s)
+  assert.doesNotMatch(rest, /瓶喂 0次/)
+  assert.match(rest, /bf-nutrition.*bf-count.*bf-record-time.*bf-record-icon/s)
+})
 
 test('the Web and Mini Program adapters render identical daily data and record text', () => {
   const mini = createJiti(import.meta.url, {
@@ -22,7 +41,7 @@ test('the Web and Mini Program adapters render identical daily data and record t
     jsx: { runtime: 'automatic' }, tryNative: false, fsCache: false, moduleCache: false,
     virtualModules: {
       '@tarojs/taro': {},
-      '@tarojs/components': { View: 'section', Text: 'span', Button: 'button' },
+      '@tarojs/components': { View: 'section', Text: 'span', Button: 'button', Image: 'img' },
     },
   })
   const date = '2026-04-02'

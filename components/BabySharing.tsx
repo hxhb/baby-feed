@@ -1,6 +1,7 @@
 'use client'
 
 import { useCopyToast } from '@/components/CopyToast'
+import { Users } from 'lucide-react'
 import { currentBaby } from '@/lib/family'
 import { webFamily } from '@/lib/web-family-client'
 import { BabySelector } from '@/lib/ui/BabyHeader'
@@ -25,11 +26,15 @@ export default function BabySharing({ babies, activeId, choose, onChanged, onJoi
   const { copyToClipboard } = useCopyToast()
   const baby = currentBaby(babies, activeId, 'first')
   return (
-    <section className="bf-stack">
-      <div className="bf-card">
-        <h2 className="bf-heading">家庭共享{baby ? ` · ${baby.name}` : ''}</h2>
-        <BabySelector babies={babies} selectedId={baby?.id} choose={choose} />
-      </div>
+    <section className="bf-family rounded-xl border border-border-strong bg-surface-muted p-4 shadow-card">
+      <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+        <Users size={18} className="text-brand-600" />家庭共享
+      </h3>
+      <p className="mt-1 text-[11px] text-foreground-muted">
+        邀请家人共同记录同一个宝宝。所有者可管理成员与邀请码，其他成员按角色读写记录。
+      </p>
+      {!baby && <p className="mt-3 text-xs text-foreground-muted">先添加宝宝，才能邀请家人一起记录。</p>}
+      <BabySelector babies={babies} selectedId={baby?.id} choose={choose} />
       {baby && <FamilyPanel baby={baby} client={webFamily} onChanged={onChanged}
         copy={code => copyToClipboard(code, '邀请码已复制')} />}
       <JoinFamily client={webFamily} user={{ name }} onJoined={onJoined} />

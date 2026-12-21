@@ -43,7 +43,7 @@ test('dashboard hero and navbar surfaces use theme-aware tokens', () => {
     assert.match(source, /ui\/theme\.css/)
     assert.match(source, /ui\/shared\.css/)
   }
-  const dashboard = readFileSync(new URL('../components/Dashboard.tsx', import.meta.url), 'utf8')
+  const dashboard = readFileSync(new URL('../lib/ui/DashboardDay.tsx', import.meta.url), 'utf8')
   const navbar = readFileSync(new URL('../components/Navbar.tsx', import.meta.url), 'utf8')
 
   assert.match(globals, /--surface:\s*#ffffff/)
