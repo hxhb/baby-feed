@@ -1,6 +1,6 @@
 {
   "name": "baby-feed",
-  "version": "0.30.0",
+  "version": "0.31.0",
   "private": true,
   "scripts": {
     "dev": "prisma db push && next dev",
