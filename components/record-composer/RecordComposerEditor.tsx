@@ -16,7 +16,8 @@ import {
   Timer,
 } from 'lucide-react'
 import FeedingRecordFields from '@/components/FeedingRecordFields'
-import HealthRecordFields, { getHealthFieldValidationMessage } from '@/components/HealthRecordFields'
+import HealthRecordFields from '@/components/HealthRecordFields'
+import { getHealthFieldValidationMessage } from '@/lib/health-records'
 import { invalidateRecordRelatedCaches } from '@/lib/cache-helpers'
 import {
   buildFeedingRecordPayload,

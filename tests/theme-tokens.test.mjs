@@ -4,7 +4,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, extname } from 'node:path'
 
 const ROOT = new URL('../', import.meta.url)
-const SCAN_DIRS = ['app', 'components', 'lib']
+const SCAN_DIRS = ['app', 'components', 'lib', 'miniprogram/src']
 const COMPONENT_EXTENSIONS = new Set(['.tsx', '.ts'])
 
 function walk(dir, files = []) {
@@ -37,7 +37,12 @@ test('components do not hardcode theme-sensitive hex colors', () => {
 })
 
 test('dashboard hero and navbar surfaces use theme-aware tokens', () => {
-  const globals = readFileSync(new URL('../app/globals.css', import.meta.url), 'utf8')
+  const globals = readFileSync(new URL('../lib/ui/theme.css', import.meta.url), 'utf8')
+  for (const entry of ['app/layout.tsx', 'miniprogram/src/app.tsx']) {
+    const source = readFileSync(new URL(`../${entry}`, import.meta.url), 'utf8')
+    assert.match(source, /ui\/theme\.css/)
+    assert.match(source, /ui\/shared\.css/)
+  }
   const dashboard = readFileSync(new URL('../components/Dashboard.tsx', import.meta.url), 'utf8')
   const navbar = readFileSync(new URL('../components/Navbar.tsx', import.meta.url), 'utf8')
 

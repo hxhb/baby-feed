@@ -168,10 +168,14 @@ test('daily trend charts reserve right margin for the last axis label', () => {
 })
 
 test('dashboard and timeline merge daily sleep intervals and dashboard exposes one-tap wake up', () => {
-  assert.match(dashboardSource, /summarizeDayMetrics\(feedingData, healthData, todayStr\)/)
-  assert.match(dashboardSource, /ongoingSleep: summary\.activeOngoingSleep/)
+  const service = readFileSync(new URL('../lib/day-records-service.ts', import.meta.url), 'utf8')
+  const panel = readFileSync(new URL('../lib/ui/DashboardDay.tsx', import.meta.url), 'utf8')
+  const shared = readFileSync(new URL('../lib/dashboard.ts', import.meta.url), 'utf8')
+  assert.match(service, /summarizeDayMetrics\(feedingRecords, healthRecords, dateStr/)
+  assert.match(panel, /day\.summary\.activeOngoingSleep/)
+  assert.match(dashboardSource, /<DayPanel/)
   assert.match(dashboardSource, /openFinishSleep\(\{/)
-  assert.match(dashboardSource, /getDashboardSleepDisplayTime/)
+  assert.match(shared, /getDashboardSleepDisplayTime/)
   assert.match(timelineSource, /summarizeDayMetrics\(feedingRecords, healthRecords, currentDateStr\)/)
   assert.match(dailyMetricsSource, /buildSleepTrend\(sleepRecords/)
   assert.match(dailyMetricsSource, /findActiveOngoingSleep\(sleepRecords/)

@@ -5,7 +5,8 @@ import TimelineEditRecordModal from '@/components/TimelineEditRecordModal'
 import RecordActionMenu from '@/components/RecordActionMenu'
 import { formatBeijingTime, getBeijingHour, formatDurationChinese } from '@/lib/time'
 import { getBeijingDateStr } from '@/lib/api-helpers'
-import { summarizeDayMetrics } from '@/lib/daily-metrics'
+import { breastMilkCount, summarizeDayMetrics } from '@/lib/daily-metrics'
+import { webFamily } from '@/lib/web-family-client'
 import { dedupeRequest, invalidateRequestCache } from '@/lib/client-request-cache'
 import type { PreloadedTimelineRecord } from '@/lib/server-timeline'
 import type { PrimaryToothCode } from '@/lib/tooth-eruptions'
@@ -371,21 +372,9 @@ export default function TimelineComponent({
 
   const fetchBabies = useCallback(async () => {
     try {
-      const response = await fetch('/api/babies')
-      if (!response.ok) {
-        console.error('获取婴儿列表失败')
-        setBabies([])
-        return
-      }
-      const data = await response.json()
-      if (Array.isArray(data)) {
-        setBabies(data)
-        if (data.length > 0 && !selectedBabyId) {
-          onSelectBaby(data[0].id)
-        }
-      } else {
-        setBabies([])
-      }
+      const data = await webFamily.listBabies()
+      setBabies(data)
+      if (data.length && !selectedBabyId) onSelectBaby(data[0].id)
     } catch (error) {
       console.error('获取婴儿列表失败:', error)
       setBabies([])
@@ -974,7 +963,7 @@ export default function TimelineComponent({
           <div className="rounded-element bg-pink-50/50 border border-pink-100/80 px-2.5 py-2">
             <p className="text-[11px] font-semibold text-pink-600">母乳</p>
             <p className="text-lg font-extrabold text-foreground tabular-nums leading-tight mt-0.5">
-              {timelineSummary.breastFeedingCount + timelineSummary.breastBottleCount}
+              {breastMilkCount(timelineSummary)}
               <span className="text-xs font-medium text-stone-500 ml-0.5">次</span>
             </p>
             <p className="text-[10px] text-stone-500 leading-tight mt-0.5 truncate">

@@ -17,7 +17,27 @@ export default defineConfig<'vite'>((merge, { mode }) => {
 
   const buildInfo: Plugin = {
     name: 'baby-feed-build-info',
-    generateBundle() {
+    config() {
+      return { resolve: { dedupe: ['react'] } }
+    },
+    transform(source, id) {
+      if (id.endsWith('/lib/ui/theme.css')) return source.replace(/:root/g, 'page')
+    },
+    enforce: 'pre',
+    generateBundle(_, bundle) {
+      const runtimes = new Set<string>()
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type !== 'chunk') continue
+        for (const id of Object.keys(chunk.modules)) {
+          const modulePath = id.replace(/\\/g, '/')
+          const reactRoot = modulePath.match(/^(.*\/node_modules\/react)\/cjs\/react\.[^/]+\.js$/)
+          if (reactRoot) runtimes.add(reactRoot[1].replace(/^\0/, ''))
+          if (/\/(?:app\/generated\/prisma|node_modules\/(?:@prisma|better-sqlite3|next)|lib\/prisma\.ts)(?:\/|$)/.test(modulePath)) {
+            this.error(`小程序引用了服务端模块 ${modulePath}`)
+          }
+        }
+      }
+      if (runtimes.size > 1) this.error('小程序构建包含多份 React，请检查共享组件的依赖解析')
       this.emitFile({ type: 'asset', fileName: 'build-info.json', source: JSON.stringify({ apiBaseUrl }) })
     },
   }
@@ -27,9 +47,11 @@ export default defineConfig<'vite'>((merge, { mode }) => {
     designWidth: 750,
     sourceRoot: 'src',
     outputRoot: 'dist',
+    copy: { patterns: [{ from: 'src/assets/brand.png', to: 'dist/assets/brand.png' }] },
     framework: 'react',
     compiler: { type: 'vite', vitePlugins: [buildInfo] },
     alias: {
+      '@platform/ui': path.resolve(__dirname, '../src/components/platform-ui.tsx'),
       '@': path.resolve(__dirname, '../src'),
       '@shared': path.resolve(__dirname, '../../lib'),
     },

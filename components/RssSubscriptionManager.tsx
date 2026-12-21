@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Copy, Loader2, LockKeyhole, Rss } from 'lucide-react'
 import { useCopyToast } from '@/components/CopyToast'
+import { webFamily } from '@/lib/web-family-client'
 import { RSS_DEFAULTS, type RssConfig } from '@/lib/rss-config'
 
 interface Subscription extends RssConfig {
@@ -38,7 +39,7 @@ export default function RssSubscriptionManager() {
 
   useEffect(() => {
     let active = true
-    Promise.all([requestJson('/api/rss-subscriptions'), requestJson('/api/babies')])
+    Promise.all([requestJson('/api/rss-subscriptions'), webFamily.listBabies()])
       .then(([items, loadedBabies]) => {
         if (!active) return
         setSubscriptions(items)

@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { formatDistanceToNow } from 'date-fns'
 import { zhCN } from 'date-fns/locale'
+import { webFamily } from '@/lib/web-family-client'
 import {
   Bell,
   Plus,
@@ -248,24 +249,9 @@ export default function ReminderManager({ onBack }: Props) {
 
   const fetchBabies = useCallback(async () => {
     try {
-      const [babiesRes, profileRes] = await Promise.all([
-        fetch('/api/babies'),
-        fetch('/api/user/profile'),
-      ])
-      if (babiesRes.ok) {
-        const data = await babiesRes.json()
-        setBabies(data.map((b: { id: string; name: string }) => ({ id: b.id, name: b.name })))
-
-        // Use activeBabyId from profile, fallback to first baby
-        let defaultId = data.length > 0 ? data[0].id : ''
-        if (profileRes.ok) {
-          const profile = await profileRes.json()
-          if (profile.activeBabyId && data.some((b: { id: string }) => b.id === profile.activeBabyId)) {
-            defaultId = profile.activeBabyId
-          }
-        }
-        if (!formBabyId) setFormBabyId(defaultId)
-      }
+      const { babies, defaultId } = await webFamily.loadBabyChoices()
+      setBabies(babies)
+      if (!formBabyId) setFormBabyId(defaultId)
     } catch { /* silent */ }
   }, [formBabyId])
 

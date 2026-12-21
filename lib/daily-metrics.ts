@@ -112,6 +112,10 @@ export interface DayMetricsSummary {
   lastMilkFeedingTime: string | null
 }
 
+export function breastMilkCount(day: Pick<DayMetricsSummary, 'breastFeedingCount' | 'breastBottleCount'>) {
+  return day.breastFeedingCount + day.breastBottleCount
+}
+
 export interface StatsRangeTotals {
   totalFeedings: number
   totalFormulaAmount: number
@@ -135,10 +139,6 @@ function toMs(value: Date | string): number {
   return value instanceof Date ? value.getTime() : new Date(value).getTime()
 }
 
-function toIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString()
-}
-
 function isPositiveNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0
 }
@@ -146,6 +146,16 @@ function isPositiveNumber(value: unknown): value is number {
 /** 是否为奶类喂养（亲喂 / 瓶喂母乳 / 配方奶，不含辅食） */
 export function isMilkFeedingType(type: string): boolean {
   return MILK_FEEDING_TYPES.has(type)
+}
+
+export function lastMilkFeedingTime(records: readonly FeedingMetricRecord[], date: string): string | null {
+  let latest = -Infinity
+  for (const record of records) {
+    if (!isMilkFeedingType(record.type) || getBeijingDateStr(record.startTime) !== date) continue
+    const timestamp = toMs(record.startTime)
+    if (timestamp > latest) latest = timestamp
+  }
+  return Number.isFinite(latest) ? new Date(latest).toISOString() : null
 }
 
 /** 统一夜奶判定：北京时间 22:00–06:00 的奶类喂养（不含辅食） */
@@ -302,20 +312,9 @@ export function summarizeDayMetrics(
     temperatureAt: -Infinity,
   }
 
-  let lastMilkFeedingMs = -Infinity
-  let lastMilkFeedingTime: string | null = null
-
   for (const record of feedingRecords) {
     if (getBeijingDateStr(record.startTime) !== dateStr) continue
     applyFeedingToRow(row, record)
-
-    if (isMilkFeedingType(record.type)) {
-      const startMs = toMs(record.startTime)
-      if (Number.isFinite(startMs) && startMs >= lastMilkFeedingMs) {
-        lastMilkFeedingMs = startMs
-        lastMilkFeedingTime = toIso(record.startTime)
-      }
-    }
   }
 
   let diaperCount = 0
@@ -367,7 +366,7 @@ export function summarizeDayMetrics(
     sleepCycle,
     nightSleep,
     activeOngoingSleep,
-    lastMilkFeedingTime,
+    lastMilkFeedingTime: lastMilkFeedingTime(feedingRecords, dateStr),
   }
 }
 

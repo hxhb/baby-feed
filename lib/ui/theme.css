@@ -1,0 +1,115 @@
+:root {
+  color-scheme: light dark;
+
+  --background: #fffbf5;
+  --foreground: #33261e;
+  --foreground-soft: #4d3b2f;
+  --foreground-muted: #7a6659;
+  --foreground-subtle: #94806f;
+
+  --surface: #ffffff;
+  --surface-muted: #fdf6ee;
+  --surface-sunken: #f7ece1;
+  --surface-deep: #f2e4d6;
+  --surface-glass: rgba(255, 255, 255, 0.86);
+
+  --border-soft: #f0e0d2;
+  --border-strong: #e7d8ca;
+
+  --app-glow-1: #fff4e8;
+  --app-glow-2: #fff8f2;
+  --splash-1: #fffbf5;
+  --splash-2: #fff1e6;
+  --splash-3: #ffe8ee;
+  --splash-name: #33261e;
+  --splash-track: #ffe4d6;
+  --splash-thumb: #f27457;
+
+  --brand: #f27457;
+  --on-brand: #33261e;
+  --hero: #ffede1;
+  --brand-ink: #953722;
+  --danger: #a33a29;
+  --positive: #226747;
+  --positive-bg: #e3f5eb;
+  --accent-breast: #e0705f;
+  --accent-bottle: #c08552;
+  --accent-sleep: #8f6f9d;
+  --accent-diaper: #f59e0b;
+  --accent-health: #10b981;
+  --shadow: 0 .14em 1em rgba(176, 114, 72, 0.08);
+  --radius-card: 1.57em;
+  --radius-button: 1.14em;
+  --radius-element: .86em;
+
+  /* 图表专用 token：Recharts 只认具体颜色值，不能直接用 Tailwind 类 */
+  --chart-grid: #f3e8df;
+  --chart-axis: #e7d8ca;
+  --chart-tick: #7a6659;
+  --chart-tooltip-bg: #ffffff;
+  --chart-tooltip-border: #e7d8ca;
+  --chart-mask: #ffffff;
+
+  /* 夜睡时间轴：00:00 前后的条形填充需要稳定对比度，单独走 token */
+  --night-sleep-before: #745a82;
+  --night-sleep-after: #c9b0d2;
+  --night-sleep-track: #f7f2f7;
+  --night-sleep-midnight: #8f6f9d;
+  --night-sleep-before-ink: #ffffff;
+  --night-sleep-after-ink: #4a3a55;
+
+  --brand-100: #ffe7da;
+  --rose-100: #ffe4e6;
+  --amber-100: #fef3c7;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1a1512;
+    --foreground: #f5ece4;
+    --foreground-soft: #ddc9ba;
+    --foreground-muted: #c9b7a7;
+    --foreground-subtle: #a89586;
+    --hero: #41291e;
+    --brand-ink: #ffb79f;
+    --danger: #ffac9d;
+    --positive: #a8e9bb;
+    --positive-bg: #20382d;
+
+    --surface: #241d18;
+    --surface-muted: #2e251f;
+    --surface-sunken: #2a221c;
+    --surface-deep: #332a23;
+    --surface-glass: rgba(36, 29, 24, 0.86);
+
+    --border-soft: #3d322a;
+    --border-strong: #4b3d33;
+
+    --app-glow-1: #221a15;
+    --app-glow-2: #1d1714;
+    --splash-1: #1a1512;
+    --splash-2: #221a16;
+    --splash-3: #2a1e1c;
+    --splash-name: #f5ece4;
+    --splash-track: #3d322a;
+    --splash-thumb: #f5876b;
+
+    --chart-grid: #3d322a;
+    --chart-axis: #4b3d33;
+    --chart-tick: #c9b7a7;
+    --chart-tooltip-bg: #241d18;
+    --chart-tooltip-border: #4b3d33;
+    --chart-mask: #241d18;
+
+    --night-sleep-before: #b296bd;
+    --night-sleep-after: #7d6389;
+    --night-sleep-track: #2f2525;
+    --night-sleep-midnight: #c9b0d2;
+    --night-sleep-before-ink: #241d18;
+    --night-sleep-after-ink: #f7f2f7;
+
+    --brand-100: #4a2b21;
+    --rose-100: #43262a;
+    --amber-100: #40301b;
+  }
+}

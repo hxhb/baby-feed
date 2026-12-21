@@ -31,21 +31,3 @@
     font-weight: 600;
   }
 }
-
-.field-label {
-  display: block;
-  color: var(--foreground-muted);
-  margin: 24px 0 8px;
-}
-
-.field {
-  box-sizing: border-box;
-  width: 100%;
-  height: 84px;
-  padding: 0 24px;
-  border: 1px solid var(--border-soft);
-  border-radius: 16px;
-  background: var(--surface-muted);
-  color: var(--foreground);
-  font-size: 28px;
-}

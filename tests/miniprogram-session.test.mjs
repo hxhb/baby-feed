@@ -5,12 +5,16 @@ import { createJiti } from 'jiti'
 
 globalThis.__API_BASE_URL__ = 'https://test.invalid'
 const load = createJiti(import.meta.url, {
-  alias: { '@tarojs/taro': fileURLToPath(new URL('./fixtures/taro.mjs', import.meta.url)) },
+  alias: {
+    '@tarojs/taro': fileURLToPath(new URL('./fixtures/taro.mjs', import.meta.url)),
+    '@shared': fileURLToPath(new URL('../lib', import.meta.url)),
+  },
   tryNative: false,
 })
 const taro = load('./fixtures/taro.mjs').default
 const { apiRequest } = load('../miniprogram/src/services/api.ts')
 const { wechatLogin, wechatLogout } = load('../miniprogram/src/services/auth.ts')
+const family = load('../miniprogram/src/services/family.ts')
 const { getSession, saveSession, clearSession } = load('../miniprogram/src/services/storage.ts')
 const initial = { accessToken: 'first', refreshToken: 'original', expiresIn: 900 }
 const next = { ...initial, refreshToken: 'rotated' }
@@ -95,4 +99,72 @@ test('a malformed successful login cannot establish a session', async () => {
   taro.request = async () => response(200, '<html>login</html>')
   await assert.rejects(wechatLogin(), { status: 502 })
   assert.equal(getSession(), null)
+})
+
+test('multi-baby selection never guesses between siblings or keeps a removed baby', async () => {
+  const babies = [{ id: 'first' }, { id: 'second' }]
+  assert.equal(family.currentBaby([], 'missing'), undefined)
+  assert.equal(family.currentBaby(babies, 'missing'), undefined)
+  assert.equal(family.currentBaby(babies, null), undefined)
+  assert.equal(family.currentBaby(babies, 'second'), babies[1])
+  assert.equal(family.currentBaby(babies.slice(0, 1), null), babies[0])
+  taro.request = async ({ url }) => response(200, url.endsWith('/profile') ? user : babies)
+  const household = await family.loadHousehold()
+  assert.equal(household.current, undefined)
+  assert.equal(household.user.activeBabyId, null)
+})
+
+test('a failed selection does not change the session and successful switches keep profile flags', async () => {
+  saveSession(initial, { ...user, hasPassword: false, wechatBound: true })
+  taro.request = async () => response(404, { error: '宝宝不存在' })
+  await assert.rejects(family.selectBaby('removed'), { status: 404 })
+  assert.equal(getSession().activeBabyId, user.activeBabyId)
+  taro.request = async ({ method, url, data }) => {
+    assert.equal(method, 'PUT')
+    assert.ok(url.endsWith('/api/user/profile'))
+    return response(200, { ...user, ...data })
+  }
+  await family.selectBaby('second')
+  assert.equal(getSession().activeBabyId, 'second')
+  assert.equal(getSession().user.wechatBound, true)
+  assert.equal(getSession().user.hasPassword, false)
+})
+
+test('only valid family codes can be shared and exhausted or expired invitations are hidden', async () => {
+  const invite = { code: 'ABCDEF123456', expiresAt: '2026-12-21T12:00:00+08:00', maxUses: 1, usedCount: 0 }
+  const now = Date.parse(invite.expiresAt)
+  assert.equal(family.inviteAvailable(invite, now - 1), true)
+  assert.equal(family.inviteAvailable(invite, now), false)
+  assert.equal(family.inviteAvailable({ ...invite, usedCount: 1 }, now - 1), false)
+  assert.equal(family.inviteAvailable({ ...invite, expiresAt: null, maxUses: 0, usedCount: 4 }, now), true)
+  assert.equal(family.invitationPath(` ${invite.code} `), '/pages/join/index?code=abcdef123456')
+  for (const code of ['a'.repeat(32), 'abc', 'abcdef123456&role=OWNER']) {
+    assert.equal(family.invitationPath(code), '/pages/home/index')
+    await assert.rejects(family.acceptInvite(code), /12 位/)
+  }
+})
+
+test('family client uses scoped routes and never auto-accepts an invitation while reading', async () => {
+  const calls = []
+  taro.request = async ({ url, method, data, header }) => {
+    assert.ok(header.Authorization)
+    calls.push([new URL(url).pathname, method, data])
+    return response(200, { babyId: 'baby', members: [], invites: [] })
+  }
+  await family.loadFamily('baby')
+  await family.createInvite('baby', 'VIEWER', 7)
+  await family.acceptInvite('ABCDEF123456')
+  await family.editMember('baby', 'guest', { role: 'EDITOR' })
+  await family.editMember('baby', 'guest', { relationLabel: null })
+  await family.removeMember('baby', 'guest')
+  await family.revokeInvite('baby', 'invite')
+  assert.deepEqual(calls, [
+    ['/api/babies/baby/members', 'GET', undefined],
+    ['/api/babies/baby/invites', 'POST', { role: 'VIEWER', expiresInDays: 7 }],
+    ['/api/baby-invites/accept', 'POST', { code: 'abcdef123456' }],
+    ['/api/babies/baby/members/guest', 'PATCH', { role: 'EDITOR' }],
+    ['/api/babies/baby/members/guest', 'PATCH', { relationLabel: null }],
+    ['/api/babies/baby/members/guest', 'DELETE', undefined],
+    ['/api/babies/baby/invites/invite', 'DELETE', undefined],
+  ])
 })

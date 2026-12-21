@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { webFamily } from '@/lib/web-family-client'
 import { getBeijingNow, toBeijingISO } from '@/lib/time'
 import { invalidateRecordRelatedCaches } from '@/lib/cache-helpers'
 import { buildFeedingRecordPayload, getFeedingValidationMessage, getBreastModeFromType, type BreastMode, type FeedingFieldValues, type FeedingType } from '@/lib/feeding-records'
@@ -237,16 +238,9 @@ export default function FeedingForm({
 
   const fetchBabies = async () => {
     try {
-      const response = await fetch('/api/babies')
-      if (response.ok) {
-        const data = await response.json()
-        if (Array.isArray(data)) {
-          setBabies(data)
-          if (data.length > 0) {
-            setBabyId(currentBabyId => currentBabyId || initialSharedDraft?.babyId || data[0].id)
-          }
-        }
-      }
+      const data = await webFamily.listBabies()
+      setBabies(data)
+      if (data.length) setBabyId(previous => previous || initialSharedDraft?.babyId || data[0].id)
     } catch (error) {
       console.error('获取婴儿列表失败:', error)
     }

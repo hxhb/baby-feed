@@ -1,15 +1,12 @@
 import { prisma } from '@/lib/prisma'
 import crypto from 'crypto'
 import type { Prisma } from '@/app/generated/prisma/client'
+import { FAMILY_INVITE_CODE, isInviteRole } from './family'
+export { FAMILY_INVITE_CODE, isInviteRole }
 
 type InviteDb = Pick<Prisma.TransactionClient, 'siteSettings'>
 
 const INVITE_PREFIX = 'invite:'
-export const FAMILY_INVITE_CODE = /^[a-f0-9]{12}$/
-
-export function isInviteRole(role: unknown): role is 'EDITOR' | 'VIEWER' {
-  return role === 'EDITOR' || role === 'VIEWER'
-}
 
 export async function joinBabyByInvite(tx: Prisma.TransactionClient, code: string, userId: string) {
   const invite = await tx.babyInvite.findUnique({

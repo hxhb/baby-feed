@@ -1,19 +1,36 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button, Input, Text, View } from '@tarojs/components'
-import Taro from '@tarojs/taro'
-import { errorMessage } from '@/services/api'
+import Taro, { useRouter } from '@tarojs/taro'
+import { apiRequest, errorMessage } from '@/services/api'
+import { familyCode, invitationPath } from '@/services/family'
+import { Brand } from '@/components/Household'
 import { wechatBindExisting, wechatLogin, wechatRegister } from '@/services/auth'
 import './index.scss'
 
 export default function LoginPage() {
+  const { params } = useRouter()
   const [bindTicket, setBindTicket] = useState('')
   const [mode, setMode] = useState<'register' | 'bind'>('register')
   const [name, setName] = useState('')
-  const [inviteCode, setInviteCode] = useState('')
+  const [inviteCode, setInviteCode] = useState(() => familyCode(params.code))
+  const [closed, setClosed] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  useEffect(() => {
+    apiRequest<{ allowRegistration: boolean }>('/api/site/registration-status', { skipAuth: true })
+      .then(status => setClosed(status.allowRegistration === false))
+      .catch(() => undefined)
+  }, [])
+
+  async function finish(existing: boolean) {
+    if (existing && familyCode(inviteCode)) {
+      await Taro.redirectTo({ url: invitationPath(inviteCode) })
+    } else {
+      await Taro.switchTab({ url: '/pages/home/index' })
+    }
+  }
 
   async function login() {
     setBusy(true)
@@ -23,7 +40,7 @@ export default function LoginPage() {
       if (result.status === 'bind-required') {
         setBindTicket(result.bindTicket)
       } else {
-        await Taro.switchTab({ url: '/pages/home/index' })
+        await finish(true)
       }
     } catch (loginError) {
       setError(errorMessage(loginError))
@@ -33,6 +50,10 @@ export default function LoginPage() {
   }
 
   async function submit() {
+    if (mode === 'register' && closed && !inviteCode.trim()) {
+      setError('当前注册需要家庭或管理员邀请码')
+      return
+    }
     if (mode === 'bind' && (!email.trim() || !password)) {
       setError('请输入账号邮箱和密码')
       return
@@ -46,7 +67,7 @@ export default function LoginPage() {
         await wechatBindExisting({ bindTicket, email: email.trim(), password })
       }
       setPassword('')
-      await Taro.switchTab({ url: '/pages/home/index' })
+      await finish(mode === 'bind')
     } catch (submitError) {
       setError(errorMessage(submitError))
     } finally {
@@ -56,11 +77,12 @@ export default function LoginPage() {
 
   return (
     <View className='page login-page'>
+      <Brand />
       <View className='card'>
         <Text className='heading'>欢迎来到 Baby Feed</Text>
         {!bindTicket ? (
           <>
-            <Text className='muted'>使用微信登录，开始记录宝宝的成长。</Text>
+            <Text className='muted'>{inviteCode ? '已收到家庭邀请，登录后即可继续。' : '已有网页版账号？首次微信登录后选择绑定，即可继续使用原来的档案。'}</Text>
             <Button className='action' disabled={busy} loading={busy} onClick={login}>微信一键登录</Button>
           </>
         ) : (
@@ -93,8 +115,9 @@ export default function LoginPage() {
               <>
                 <Text className='field-label'>昵称</Text>
                 <Input className='field' value={name} disabled={busy} maxlength={50} placeholder='微信用户' onInput={event => setName(event.detail.value)} />
-                <Text className='field-label'>家庭邀请码（选填）</Text>
-                <Input className='field' value={inviteCode} disabled={busy} placeholder='输入家庭邀请码' onInput={event => setInviteCode(event.detail.value)} />
+                <Text className='field-label'>邀请码（{closed ? '必填' : '选填'}）</Text>
+                <Input className='field' value={inviteCode} maxlength={32} disabled={busy} placeholder='家庭或管理员邀请码' onInput={event => setInviteCode(event.detail.value)} />
+                {familyCode(inviteCode) && <Text className='caption'>注册后直接加入该家庭，家人可以看到你的昵称。</Text>}
               </>
             ) : (
               <>
@@ -105,7 +128,7 @@ export default function LoginPage() {
               </>
             )}
             <Button className='action' disabled={busy} loading={busy} onClick={submit}>
-              {mode === 'register' ? '创建账号' : '确认绑定'}
+              {mode === 'register' ? (familyCode(inviteCode) ? '创建账号并加入家庭' : '创建账号') : '确认绑定'}
             </Button>
             <Button
               className='action action-secondary'

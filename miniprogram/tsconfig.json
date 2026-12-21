@@ -14,6 +14,9 @@
     "resolveJsonModule": true,
     "types": ["node", "@tarojs/taro"],
     "paths": {
+      "@platform/ui": ["./src/components/platform-ui.tsx"],
+      "react": ["./node_modules/@types/react"],
+      "react/*": ["./node_modules/@types/react/*"],
       "@/*": ["./src/*"],
       "@shared/*": ["../lib/*"]
     }

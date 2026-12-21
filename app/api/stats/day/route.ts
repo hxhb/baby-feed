@@ -4,10 +4,9 @@ import { prisma } from '@/lib/prisma'
 import { validateId, validateDateOnlyString } from '@/lib/validation'
 import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
-import { noStoreHeaders, getBeijingDateStr, getBeijingDayRange, buildSleepAwareOrClause, SLEEP_QUERY_PADDING_MS } from '@/lib/api-helpers'
-import { summarizeDayMetrics } from '@/lib/daily-metrics'
+import { noStoreHeaders, getBeijingDateStr, getBeijingDayRange } from '@/lib/api-helpers'
+import { loadDayRecords } from '@/lib/day-records-service'
 import { buildMergedDaySleepSegments, parseStatsDayInclude } from '@/lib/stats-query'
-import { groupToothEruptionsByRecord } from '@/lib/tooth-eruptions'
 import { logError } from '@/lib/logger'
 import { requireBabyAccess } from '@/lib/baby-access'
 
@@ -73,43 +72,8 @@ export async function GET(request: NextRequest) {
     const memoRangeStart = new Date(dayStart.getTime() - 24 * 60 * 60 * 1000)
     const memoRangeEnd = new Date(dayEnd.getTime() + 24 * 60 * 60 * 1000)
 
-    const [feedingRecords, healthRecords, sleepCycleRecords, latestWeightRecord, latestHeightRecord, openMemoRecords] = await Promise.all([
-      prisma.feedingRecord.findMany({
-        where: {
-          babyId,
-          startTime: {
-            gte: dayStart,
-            lte: dayEnd,
-          },
-        },
-        orderBy: { startTime: 'desc' },
-      }),
-      prisma.healthRecord.findMany({
-        where: {
-          babyId,
-          OR: buildSleepAwareOrClause(dayStart, dayEnd),
-        },
-        orderBy: { recordedAt: 'desc' },
-      }),
-      includes.has('sleepCycle')
-        ? prisma.healthRecord.findMany({
-            where: {
-              babyId,
-              type: 'SLEEP',
-              OR: buildSleepAwareOrClause(dayStart, dayEnd, SLEEP_QUERY_PADDING_MS),
-            },
-            orderBy: { sleepStartTime: 'asc' },
-            select: {
-              id: true,
-              type: true,
-              recordedAt: true,
-              sleepStartTime: true,
-              sleepEndTime: true,
-              sleepQuality: true,
-              notes: true,
-            },
-          })
-        : Promise.resolve(null),
+    const [records, latestWeightRecord, latestHeightRecord, openMemoRecords] = await Promise.all([
+      loadDayRecords(babyId, dateStr, includes),
       includes.has('growth')
         ? prisma.healthRecord.findFirst({
             where: { babyId, type: 'WEIGHT', weight: { not: null } },
@@ -139,9 +103,7 @@ export async function GET(request: NextRequest) {
         : Promise.resolve(null),
     ])
 
-    const summary = summarizeDayMetrics(feedingRecords, healthRecords, dateStr, {
-      sleepSourceRecords: sleepCycleRecords ?? healthRecords,
-    })
+    const { feedingRecords, healthRecords, summary } = records
 
     const dayStats: Record<string, unknown> = {
       date: dateStr,
@@ -167,22 +129,7 @@ export async function GET(request: NextRequest) {
       dayStats.feeding = feedingRecords
     }
 
-    if (includes.has('health')) {
-      const toothRecordIds = healthRecords
-        .filter((record) => record.type === 'TOOTH_ERUPTION')
-        .map((record) => record.id)
-      const toothRows = toothRecordIds.length > 0
-        ? await prisma.toothEruption.findMany({
-            where: { healthRecordId: { in: toothRecordIds } },
-            select: { healthRecordId: true, toothCode: true },
-          })
-        : []
-      const toothByRecord = groupToothEruptionsByRecord(toothRows)
-      dayStats.health = healthRecords.map((record) => ({
-        ...record,
-        toothEruptions: toothByRecord.get(record.id) ?? [],
-      }))
-    }
+    if (includes.has('health')) dayStats.health = healthRecords
 
     if (includes.has('sleepSegments')) {
       const sleepRecords = healthRecords

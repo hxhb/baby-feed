@@ -12,6 +12,7 @@ import {
 } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
+import { webFamily } from '@/lib/web-family-client'
 import {
   ArrowLeft,
   Check,
@@ -238,20 +239,8 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
     setBabiesLoading(true)
     setBabiesError('')
     try {
-      const [babiesResponse, profileResponse] = await Promise.all([
-        fetch('/api/babies'),
-        fetch('/api/user/profile'),
-      ])
-      if (!babiesResponse.ok) throw new Error('宝宝信息加载失败')
-      const babyList = await babiesResponse.json()
-      const profile = profileResponse.ok ? await profileResponse.json() : null
-      const normalized = Array.isArray(babyList)
-        ? babyList.map((baby: { id: string; name: string }) => ({ id: baby.id, name: baby.name }))
-        : []
-      const nextDefault = normalized.some(baby => baby.id === profile?.activeBabyId)
-        ? profile.activeBabyId
-        : normalized[0]?.id || ''
-      setBabies(normalized)
+      const { babies, defaultId: nextDefault } = await webFamily.loadBabyChoices()
+      setBabies(babies)
       setDefaultBabyId(nextDefault)
       setDrafts(current => {
         const next = { ...current }

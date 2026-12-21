@@ -23,6 +23,7 @@
       }
     ],
     "paths": {
+      "@platform/ui": ["./components/platform-ui.tsx"],
       "@/*": [
         "./*"
       ]

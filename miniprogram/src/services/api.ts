@@ -1,12 +1,11 @@
 import Taro from '@tarojs/taro'
 import { clearSession, getSession, getSessionVersion, updateTokens, validTokens } from './storage'
 import type { TokenPair } from './storage'
+import type { RequestOptions } from '@shared/family-client'
 
 export const API_BASE_URL = __API_BASE_URL__
 
-export interface ApiOptions {
-  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
-  data?: Record<string, unknown>
+export interface ApiOptions extends RequestOptions {
   skipAuth?: boolean
 }
 

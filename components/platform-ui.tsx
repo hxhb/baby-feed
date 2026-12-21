@@ -1,0 +1,49 @@
+'use client'
+
+import type { ActionProps, BlockProps, FieldProps, SelectProps } from '@/lib/ui/controls'
+
+export function Box({ children, className }: BlockProps) {
+  return <div className={className}>{children}</div>
+}
+
+export function Label({ children, className }: BlockProps) {
+  return <span className={className}>{children}</span>
+}
+
+export function Action({ children, className, disabled, selected, label, onClick }: ActionProps) {
+  return <button type="button" aria-label={label} aria-pressed={selected} disabled={disabled}
+    className={`bf-button ${className ?? ''}`} onClick={onClick}>{children}</button>
+}
+
+export function Field({ label, value, onChange, disabled, placeholder, maxLength, autoFocus, maxDate, onSubmit }: FieldProps) {
+  return (
+    <label className="bf-field">
+      <span className="bf-label">{label}</span>
+      <input className="bf-input" type={maxDate ? 'date' : 'text'} max={maxDate} data-autofocus={autoFocus}
+        value={value} onChange={event => onChange(event.target.value)} disabled={disabled}
+        placeholder={placeholder} maxLength={maxLength} onKeyDown={event => {
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing && onSubmit) {
+            event.preventDefault()
+            onSubmit()
+          }
+        }} />
+    </label>
+  )
+}
+
+export function Choice({ label, options, index, onChange, disabled }: SelectProps) {
+  return (
+    <select className="bf-button" aria-label={label} value={index} disabled={disabled}
+      onChange={event => onChange(Number(event.target.value))}>
+      {options.map((text, position) => <option key={text} value={position}>{text}</option>)}
+    </select>
+  )
+}
+
+export async function confirmAction(title: string, description: string) {
+  return window.confirm(`${title}\n${description}`)
+}
+
+export function Feedback({ children, error }: BlockProps & { error?: boolean }) {
+  return <div role={error ? 'alert' : 'status'} className={error ? 'bf-error' : 'bf-notice'}>{children}</div>
+}

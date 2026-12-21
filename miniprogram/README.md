@@ -61,7 +61,15 @@ npm run build:weapp
    也可在 WSL2 的 `miniprogram` 目录执行 `explorer.exe .`，从资源管理器地址栏复制实际路径。
 3. 默认 `project.config.json` 使用 `touristappid`，便于无凭据检查页面及网络连通性。联调真实微信登录时，在 `miniprogram/.env.local` 中设置与后端一致的 `WX_APPID`，重新构建后直接导入 `miniprogram/dist/`。也可以继续导入 `miniprogram/` 并在工具中选择相同的 AppID。确认当前微信具有开发权限。
 4. 本地 HTTP 调试时，在开发者工具「详情」→「本地设置」勾选「不校验合法域名、web-view（业务域名）、TLS 版本以及 HTTPS 证书」。项目入口 `miniprogramRoot` 已指向 `dist/`，Taro 负责转译。
-5. 打开「今日」，检查北京时间和后端联调地址，点击「后端连通性检测」。连接成功后点击「微信登录」；首次登录可创建新账号（需要时填写家庭邀请码）或绑定已有邮箱账号。登录成功后查看用户和宝宝列表，再从「设置」退出。
+5. 在「设置 → 服务连接」检测后端，回到「今日」使用微信登录。首次登录可注册或绑定已有网页账号。登录成功后可在「设置」修改昵称、查看账号状态或退出。
+
+### 第一阶段联调清单
+
+- 在「今日」添加宝宝。出生日期按北京时间保存。仅有一个档案时直接展示，有多个且未选定时由用户选择。切换后回到网页版验证当前宝宝一致。
+- 用所有者账号在「家庭」生成只读或可记录的邀请码。默认只读，有效期可选 1、3、7、14 或 30 天。用页面内的「发给家人」定向分享，右上角菜单分享不会携带邀请码。
+- 用第二个微信账号打开卡片。新账号可凭码直接注册加入，已有账号登录或绑定后需要确认。也可以从「加入家庭」手动输入 12 位家庭邀请码。管理员的 32 位注册邀请码仅用于创建账号。
+- 在「家庭」修改成员称谓和权限、撤销邀请、移除成员或自行退出。检查最后一位所有者保护、已过期和重复使用邀请，以及下拉刷新后的成员状态。移除成员不会使其他人签发的有效邀请码失效，必要时一并撤销。
+- 「今日」与 Web 共用喂养、醒来日睡眠、尿布、营养与体征、近期备忘和今日记录组件。切换宝宝后核对记录和备忘是否一起切换。独立时间轴和统计仍为预留页面。
 
 ## 4. CI 预览与上传
 
@@ -86,6 +94,19 @@ npm run ci:upload -- --version 0.1.0 --desc "联调版本"
 
 ## 5. 工程边界
 
-`src/services/storage.ts` 按后端地址隔离会话。升级旧骨架或切换到新地址后需要重新登录。`src/services/api.ts` 对并发 401 只刷新一次，网络故障、429 和服务端错误保留会话。`src/services/auth.ts` 实现微信登录相关接口。暖米白设计令牌统一定义在 `src/app.scss`。时间轴与统计目前为后续业务接入预留的页面。
+即使需求仅来自微信端，也必须先做[开发前复用评估](../docs/DEVELOPMENT_STANDARDS.md#reuse-design)。以下模块可作为检索起点。修改后按[复用审查清单](../docs/DEVELOPMENT_STANDARDS.md#reuse-review)复查并记录结论。
+
+| 层 | 复用方式 |
+|---|---|
+| 业务规则和数据类型 | `lib/family.ts` 定义角色、邀请码、宝宝选择及家庭数据类型。`lib/beijing-date.ts`、`lib/time.ts` 统一处理时间和月龄。 |
+| 客户端请求 | `lib/family-client.ts` 定义两端一致的请求路径、参数和响应处理。Web 由 `lib/web-family-client.ts` 注入 `fetch`，小程序由 `src/services/family.ts` 注入 `apiRequest`。 |
+| 共享 React 组件 | `lib/ui/` 包含宝宝信息与选择、建档、昵称、加入家庭、成员和邀请管理，以及首页概览、睡眠状态、近期备忘、记录列表。两端直接引用相同的 TSX。 |
+| 平台控件 | `@platform/ui` 在 Web 解析为 `components/platform-ui.tsx`，在小程序解析为 `miniprogram/src/components/platform-ui.tsx`。原生输入、选择器、确认弹窗、授权、会话和分享由各端适配。 |
+| 首页数据 | `lib/dashboard.ts` 组合 `stats/day?include=feeding,health,sleepCycle` 和 `memo?completed=false&rangeDays=3`。Web 预加载与单日接口使用 `lib/day-records-service.ts`，近期备忘按北京时间覆盖今天和前后各三天。 |
+| 平台差异 | 多宝宝未选中时，Web 延续首个宝宝回退，小程序等待用户选择。网页的快捷记录、结束睡眠、详情链接和微信的分享按钮按平台能力注入。 |
+
+后续接入快捷记录时直接使用 `@shared/quick-records`、`@shared/feeding-records` 和 `@shared/health-records` 处理偏好、表单校验与提交数据。共享模块内部使用相对导入，避免在两端分别指向不同目录的 `@/`。共享代码不依赖 Next.js、Prisma、浏览器 DOM 或 Taro。新增业务请求先定义一次接口方法，再由各端注入请求函数。
+
+`src/services/storage.ts` 按后端地址隔离会话。升级旧骨架或切换到新地址后需要重新登录。`src/services/api.ts` 对并发 401 只刷新一次，网络故障、429 和服务端错误保留会话。`src/services/auth.ts` 实现微信登录相关接口。共享主题和组件样式位于 `lib/ui/theme.css` 和 `lib/ui/shared.css`。小程序端从 `src/app.tsx` 引入，构建时将 `:root` 转为 `page`。
 
 主仓库 TypeScript、ESLint 和 Docker 的配置已排除 `miniprogram/`。从根目录运行 `npm test`、`npx tsc --noEmit`、`npm run lint` 验证主工程。

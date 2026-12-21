@@ -1,5 +1,6 @@
 import { getPreloadedBabies, type PreloadedBaby } from '@/lib/server-babies'
 import { getServerSession } from '@/lib/server-auth'
+import { currentBaby } from './family'
 import { getBabyAccess } from '@/lib/baby-access'
 import { getBeijingTodayStr, getBeijingDaysAgoStr } from '@/lib/api-helpers'
 import { getBabyStatsReport, type FullBabyStatsReport, type StatsReportBaby } from '@/lib/stats-service'
@@ -47,7 +48,7 @@ export async function getPreloadedStatsPageData(): Promise<PreloadedStatsPageDat
   }
 
   const babiesResult = await getPreloadedBabies()
-  const initialSelectedBabyId = babiesResult.activeBabyId || babiesResult.babies[0]?.id || null
+  const initialSelectedBabyId = currentBaby(babiesResult.babies, babiesResult.activeBabyId, 'first')?.id ?? null
 
   if (!initialSelectedBabyId) {
     return {

@@ -2,10 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { webFamily } from '@/lib/web-family-client'
 import { getBeijingNow, toBeijingISO } from '@/lib/time'
 import { invalidateRecordRelatedCaches } from '@/lib/cache-helpers'
 import { buildHealthRecordPayload, buildVaccineSuggestions, findSelectedVaccineSuggestion, type HealthFieldValues, type HealthType, type VaccineSuggestion } from '@/lib/health-records'
-import HealthRecordFields, { getHealthFieldValidationMessage } from '@/components/HealthRecordFields'
+import HealthRecordFields from '@/components/HealthRecordFields'
+import { getHealthFieldValidationMessage } from '@/lib/health-records'
 import RecordActionBar from '@/components/RecordActionBar'
 import RecordTabBar, { type ActiveTab } from '@/components/RecordTabBar'
 import CategorySelector, { type CategoryOption } from '@/components/CategorySelector'
@@ -382,16 +384,9 @@ export default function HealthForm({
 
   const fetchBabies = async () => {
     try {
-      const response = await fetch('/api/babies')
-      if (response.ok) {
-        const data = await response.json()
-        if (Array.isArray(data)) {
-          setBabies(data)
-          if (data.length > 0) {
-            setBabyId(currentBabyId => currentBabyId || initialSharedDraft?.babyId || data[0].id)
-          }
-        }
-      }
+      const data = await webFamily.listBabies()
+      setBabies(data)
+      if (data.length) setBabyId(previous => previous || initialSharedDraft?.babyId || data[0].id)
     } catch (error) {
       console.error('获取婴儿列表失败:', error)
     }

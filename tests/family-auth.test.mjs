@@ -20,7 +20,10 @@ process.env.WECHAT_MINI_APP_SECRET = 'test-only'
 process.env.WECHAT_CONTENT_SECURITY = 'false'
 execFileSync(process.execPath, ['scripts/migrate.mjs'])
 
-const load = createJiti(import.meta.url, { alias: { '@': process.cwd() }, tryNative: false })
+const load = createJiti(import.meta.url, {
+  alias: { '@': process.cwd() }, tryNative: false,
+  virtualModules: { 'next/cache': { revalidatePath() {} } },
+})
 const { prisma } = load('../lib/prisma.ts')
 const { issueTokens, rotateRefreshToken, signAccessToken, signBindTicket } = load('../lib/miniprogram-token.ts')
 const profile = load('../app/api/user/profile/route.ts')
@@ -302,4 +305,72 @@ test('sleep reminders skip stale or superseded timers and overlong completed sle
   assert.equal(snapshot.sourceRecordId, closed.id)
   await add('2026-12-19T08:00Z')
   assert.equal((await getIntervalSourceSnapshot(rule, prisma, now)).ongoing, true)
+})
+
+test('Web SSR and the shared HTTP dashboard agree on sleep, supplements, feeding, records and memo dates', async () => {
+  const { getDashboardForBaby } = load('../lib/server-dashboard.ts')
+  const { fetchDashboard } = load('../lib/dashboard.ts')
+  const baby = await createBaby()
+  const date = '2026-04-02'
+  const start = new Date('2026-04-01T21:10:00+08:00')
+  const wake = new Date('2026-04-02T06:50:00+08:00')
+  await prisma.healthRecord.createMany({ data: [
+    { babyId: baby.id, type: 'SLEEP', sleepStartTime: start, sleepEndTime: wake, recordedAt: wake },
+    { babyId: baby.id, type: 'AD_VITAMIN', adGiven: false, vitaminDGiven: true, recordedAt: wake },
+    { babyId: baby.id, type: 'DIAPER', diaperType: 'BOTH', recordedAt: wake },
+  ] })
+  await prisma.feedingRecord.createMany({ data: [
+    { babyId: baby.id, type: 'FORMULA', formulaAmount: 95, startTime: wake },
+    { babyId: baby.id, type: 'SOLID_FOOD', solidFoodName: '米粉', startTime: new Date('2026-04-02T12:10:00+08:00') },
+  ] })
+  await prisma.memo.create({ data: {
+    babyId: baby.id, title: '备忘', scheduledAt: new Date('2026-04-05T23:59:00+08:00'),
+  } })
+  const server = await getDashboardForBaby(baby.id, date)
+  const http = await fetchDashboard(async path => {
+    const endpoint = path.startsWith('/api/stats/day?') ? load('../app/api/stats/day/route.ts') : load('../app/api/memo/route.ts')
+    const result = await endpoint.GET(new NextRequest(`http://localhost:3000${path}`, { headers: request('GET').headers }))
+    assert.equal(result.status, 200)
+    return result.json()
+  }, baby.id, date)
+  for (const data of [server, http]) {
+    assert.equal(data.summary.sleepCycle.totalMinutes, 580)
+    assert.equal(data.summary.adGiven, false)
+    assert.equal(data.summary.vitaminDGiven, true)
+    assert.equal(data.summary.peeCount, 1)
+    assert.equal(data.summary.poopCount, 1)
+    assert.equal(data.summary.totalFormulaAmount, 95)
+    assert.equal(data.lastMilk, wake.toISOString())
+    assert.equal(data.memos[0].due, '3天后')
+    assert.equal(data.records[0].title, '米粉')
+    assert.ok(data.records.some(item => item.title === '睡眠 (21:10-06:50 9小时40分)'))
+  }
+  assert.deepEqual(server.records, http.records)
+  assert.deepEqual(server.memos, http.memos)
+})
+
+test('partial health edits close sleep and preserve unrelated fields without requiring tooth codes', async () => {
+  const { PUT } = load('../app/api/health/[id]/route.ts')
+  const { id: babyId } = await createBaby()
+  const recordedAt = new Date()
+  const edit = (id, data) => PUT(new NextRequest(`http://localhost:3000/api/health/${id}?babyId=${babyId}`, {
+    method: 'PUT', headers: request('GET').headers, body: JSON.stringify(data),
+  }), { params: { id } })
+  const sleep = await prisma.healthRecord.create({
+    data: { babyId, type: 'SLEEP', recordedAt, sleepStartTime: new Date(recordedAt.getTime() - 3600000) },
+  })
+  const end = new Date(recordedAt.getTime() + 1000).toISOString()
+  const closed = await edit(sleep.id, { sleepEndTime: end })
+  assert.equal(closed.status, 200)
+  assert.equal((await closed.json()).recordedAt, end)
+  const measurement = await prisma.healthRecord.create({ data: { babyId, type: 'WEIGHT', weight: 8, recordedAt } })
+  const updated = await edit(measurement.id, { notes: 'test' })
+  assert.equal(updated.status, 200)
+  assert.equal((await updated.json()).weight, 8)
+  assert.equal((await edit(measurement.id, { type: 'TOOTH_ERUPTION' })).status, 400)
+  assert.equal((await edit(measurement.id, { type: 'TOOTH_ERUPTION', toothCodes: ['51'] })).status, 200)
+  const retained = await edit(measurement.id, { notes: 'updated' })
+  assert.equal(retained.status, 200)
+  assert.deepEqual((await retained.json()).toothEruptions.map(item => item.toothCode), ['51'])
+  assert.equal((await edit(measurement.id, { toothCodes: [] })).status, 400)
 })

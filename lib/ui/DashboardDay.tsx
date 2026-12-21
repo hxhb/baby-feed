@@ -1,0 +1,121 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { Action, Box, Feedback, Label } from '@platform/ui'
+import { getBeijingTodayStr, getBeijingTimeStr } from '../beijing-date'
+import { fetchDashboard, type DashboardDay } from '../dashboard'
+import type { RequestJson } from '../family-client'
+import type { ActiveOngoingSleep } from '../sleep-trend'
+import { formatDurationChinese } from '../time'
+import { DailyOverview } from './DailyOverview'
+
+interface Props {
+  babyId: string
+  request: RequestJson
+  initial?: DashboardDay | null
+  children?: ReactNode
+  onWake?: (sleep: ActiveOngoingSleep) => void
+  recordsLink?: ReactNode
+  memoLink?: ReactNode
+  recordIcon?: (type: string) => ReactNode
+}
+
+export function RecentMemos({ memos, link }: { memos: DashboardDay['memos']; link?: ReactNode }) {
+  if (!memos.length) return null
+  return (
+    <Box className="bf-card">
+      <Box className="bf-row"><Label className="bf-strong bf-grow">近期备忘</Label>{link}</Box>
+      {memos.map(memo => (
+        <Box key={memo.id} className="bf-row bf-item">
+          <Label className="bf-grow">{memo.title}</Label>
+          <Label className={memo.overdue ? 'bf-error' : 'bf-tag'}>{memo.due}</Label>
+        </Box>
+      ))}
+    </Box>
+  )
+}
+
+export function RecordList({ records, link, icon }: {
+  records: DashboardDay['records']; link?: ReactNode; icon?: Props['recordIcon']
+}) {
+  return (
+    <Box className="bf-card">
+      <Box className="bf-row">
+        <Label className="bf-strong bf-grow">今日记录 · {records.length} 条</Label>
+        {link}
+      </Box>
+      {!records.length && <Label className="bf-muted">今天还没有记录</Label>}
+      {records.map(record => (
+        <Box className="bf-row bf-item" key={record.id}>
+          <Label className="bf-tag">{getBeijingTimeStr(record.time)}</Label>
+          {icon?.(record.type)}
+          <Box className="bf-grow">
+            <Label>{record.title}</Label>
+            {record.notes && <Label className="bf-muted">{record.notes}</Label>}
+          </Box>
+        </Box>
+      ))}
+    </Box>
+  )
+}
+
+function LiveStatus({ day, now, onWake }: { day: DashboardDay; now?: number; onWake?: Props['onWake'] }) {
+  const sleep = day.summary.activeOngoingSleep
+  if (!sleep && !day.lastMilk) return null
+  const elapsed = (time: string) => Math.max(0, Math.floor(((now ?? 0) - Date.parse(time)) / 60_000))
+  const milkMinutes = day.lastMilk && now ? elapsed(day.lastMilk) : null
+  return (
+    <Box className="bf-row bf-wrap">
+      {sleep && <Label className="bf-tag">正在睡觉 · {getBeijingTimeStr(sleep.startTime)} 入睡
+        {now && ` · 已睡${formatDurationChinese(Math.max(1, elapsed(sleep.startTime)), true)}`}</Label>}
+      {sleep && onWake && <Action className="bf-chosen" onClick={() => onWake(sleep)}>醒了</Action>}
+      {day.lastMilk && <Label className="bf-tag">上次喂奶 {getBeijingTimeStr(day.lastMilk)}
+        {milkMinutes !== null && (milkMinutes ? ` · 已过${formatDurationChinese(milkMinutes, true)}` : ' · 刚刚')}</Label>}
+    </Box>
+  )
+}
+
+export function DayPanel({ babyId, request, initial, children, onWake, recordsLink, memoLink, recordIcon }: Props) {
+  const [now, setNow] = useState<number>()
+  const [date, setDate] = useState(() => initial?.summary.date ?? getBeijingTodayStr())
+  const [data, setData] = useState(initial)
+  const [error, setError] = useState('')
+  const [revision, setRevision] = useState(0)
+  const day = data?.babyId === babyId && data.summary.date === date ? data : null
+  useEffect(() => {
+    const tick = () => {
+      const timestamp = Date.now()
+      setNow(timestamp)
+      setDate(getBeijingTodayStr(timestamp))
+    }
+    tick()
+    const timer = setInterval(tick, 60_000)
+    return () => clearInterval(timer)
+  }, [])
+  useEffect(() => {
+    setError('')
+    if (!revision && initial?.babyId === babyId && initial.summary.date === date) {
+      setData(initial)
+      return
+    }
+    let active = true
+    fetchDashboard(request, babyId, date).then(result => {
+      if (active) setData(result)
+    }).catch(failure => {
+      if (active) setError(failure instanceof Error ? failure.message : '读取今日数据失败')
+    })
+    return () => { active = false }
+  }, [babyId, date, initial, request, revision])
+
+  return (
+    <Box className="bf-stack">
+      {error && <Box><Feedback error>{error}</Feedback><Action onClick={() => setRevision(value => value + 1)}>重新加载</Action></Box>}
+      {!day && !error && <Label className="bf-muted">正在读取今日记录…</Label>}
+      {day && <>
+        <LiveStatus day={day} now={now} onWake={onWake} />
+        <DailyOverview summary={day.summary} />
+        <RecentMemos memos={day.memos} link={memoLink} />
+      </>}
+      {children}
+      {day && <RecordList records={day.records} link={recordsLink} icon={recordIcon} />}
+    </Box>
+  )
+}

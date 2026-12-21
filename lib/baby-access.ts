@@ -8,9 +8,8 @@
 
 import { prisma } from '@/lib/prisma'
 import type { Prisma } from '@/app/generated/prisma/client'
-
-export const BABY_ROLES = ['OWNER', 'EDITOR', 'VIEWER'] as const
-export type BabyRole = (typeof BABY_ROLES)[number]
+import { BABY_ROLES, type Role as BabyRole } from './family'
+export { BABY_ROLES, type BabyRole }
 
 const ROLE_RANK: Record<BabyRole, number> = {
   VIEWER: 1,

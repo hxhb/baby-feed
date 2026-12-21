@@ -1,13 +1,6 @@
 import Taro from '@tarojs/taro'
-
-export interface User {
-  id: string
-  name: string | null
-  email: string | null
-  activeBabyId?: string | null
-  hasPassword?: boolean
-  wechatBound?: boolean
-}
+import type { User } from '@shared/family'
+export type { User }
 
 export interface TokenPair {
   accessToken: string

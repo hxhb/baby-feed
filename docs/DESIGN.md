@@ -1,6 +1,6 @@
 # Baby Feed 设计说明
 
-> 这份文档描述当前实现的视觉与交互规范。所有颜色都走 `app/globals.css` 里的 CSS 变量，组件里不要再硬编码十六进制。
+> 双端颜色、圆角和阴影定义在 `lib/ui/theme.css`，共享组件使用 `lib/ui/shared.css`。`app/globals.css` 和 `miniprogram/src/app.scss` 负责各端基础字号与平台专用样式。
 
 ---
 
@@ -137,6 +137,8 @@ Tailwind 侧对应 `bg-surface`、`text-foreground-muted`、`border-border-soft`
 ---
 
 ## 七、组件规范
+
+设计组件时先按[复用评估](DEVELOPMENT_STANDARDS.md#reuse-design)对照同类用户流程，明确共享面板、交互状态和原生控件的边界。交付前按[复用审查清单](DEVELOPMENT_STANDARDS.md#reuse-review)复查两端差异。
 
 - **卡片**：`rounded-card border border-* bg-surface p-3 shadow-card`；标题 14px 半粗，副标题 11px 弱化色。
 - **胶囊/徽标**：`rounded-full px-1.5 py-0.5 text-[10px]`，只用于状态（今日累计中、夜睡进行中、已逾期）。

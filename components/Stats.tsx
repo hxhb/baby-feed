@@ -1,5 +1,6 @@
 'use client'
 
+import { webFamily } from '@/lib/web-family-client'
 import { cloneElement, isValidElement, useState, useEffect, useCallback, useRef, type ReactElement, type ReactNode } from 'react'
 import {
   Bar,
@@ -537,21 +538,9 @@ export default function StatsComponent({
 
   const fetchBabies = useCallback(async () => {
     try {
-      const response = await fetch('/api/babies')
-      if (!response.ok) {
-        console.error('获取婴儿列表失败')
-        setBabies([])
-        return
-      }
-      const data = await response.json()
-      if (Array.isArray(data)) {
-        setBabies(data)
-        if (data.length > 0 && !selectedBabyId) {
-          onSelectBaby(data[0].id)
-        }
-      } else {
-        setBabies([])
-      }
+      const data = await webFamily.listBabies()
+      setBabies(data)
+      if (data.length && !selectedBabyId) onSelectBaby(data[0].id)
     } catch (error) {
       console.error('获取婴儿列表失败:', error)
       setBabies([])
