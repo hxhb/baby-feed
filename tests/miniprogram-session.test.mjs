@@ -23,6 +23,29 @@ const response = (statusCode, data) => ({ statusCode, data })
 
 beforeEach(() => saveSession(initial, user))
 
+test('breast timers survive re-entry and stay isolated by baby and authenticated user', () => {
+  const { breastStorage } = load('../miniprogram/src/services/record-storage.ts')
+  const { startBreast, switchSide, finishBreast, getBreastTimerSeconds } = load('../lib/record-timer.ts')
+  const store = breastStorage(user.id, 'first')
+  const start = Date.parse('2026-12-20T23:56:00+08:00')
+  store.write(startBreast('first', 'left', start))
+  assert.equal(breastStorage(user.id, 'second').read(), null)
+  const resumed = breastStorage(user.id, 'first').read()
+  const switched = switchSide(resumed, start + 300000)
+  store.write(switched)
+  assert.deepEqual(getBreastTimerSeconds(store.read(), start + 480000), { left: 300, right: 180 })
+  assert.deepEqual(finishBreast(store.read(), start + 480000), {
+    babyId: 'first', eventTime: '2026-12-20T23:56', leftBreastDuration: '5', rightBreastDuration: '3',
+  })
+  saveSession(next, { id: 'other' })
+  assert.equal(store.read(), null)
+  assert.equal(breastStorage('other', 'first').read(), null)
+  assert.throws(() => store.write(null), /变更/)
+  saveSession(initial, user)
+  store.write(null)
+  assert.equal(store.read(), null)
+})
+
 test('concurrent and late 401s use a single rotation even if access tokens match', async () => {
   const late = Promise.withResolvers()
   let rotations = 0

@@ -45,6 +45,7 @@ async function request<T>(path: string, options: ApiOptions, accessToken?: strin
   }
 
   if (response.statusCode >= 200 && response.statusCode < 300) {
+    options.onSuccessStatus?.(response.statusCode)
     return response.data
   }
 

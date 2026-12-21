@@ -128,6 +128,7 @@ test('removing a member revokes their invites, reminder visibility and pending w
   const endpoint = await prisma.webhookEndpoint.create({
     data: { userId: member.id, url: 'https://example.com/test', events: '["*"]', secret: 'test-only' },
   })
+  context.after(() => prisma.webhookEndpoint.delete({ where: { id: endpoint.id } }))
   const event = await prisma.webhookEvent.create({
     data: {
       id: 'pending-event', userId: member.id, type: 'feeding.created', summary: 'Test',
@@ -239,6 +240,7 @@ test('a shared reminder reaches a current member and cannot carry logs to anothe
   const endpoint = await prisma.webhookEndpoint.create({
     data: { userId: member.id, url: 'https://example.com/shared', events: '["*"]', secret: 'test-only' },
   })
+  context.after(() => prisma.webhookEndpoint.delete({ where: { id: endpoint.id } }))
   const event = await prisma.webhookEvent.create({
     data: {
       id: 'shared-event', userId: member.id, type: 'reminder.fired', summary: 'Reminder',
@@ -373,4 +375,96 @@ test('partial health edits close sleep and preserve unrelated fields without req
   assert.equal(retained.status, 200)
   assert.deepEqual((await retained.json()).toothEruptions.map(item => item.toothCode), ['51'])
   assert.equal((await edit(measurement.id, { toothCodes: [] })).status, 400)
+})
+
+test('shared composer writes through authenticated routes and refreshes family data and preferences', async () => {
+  const { createComposerDraft } = load('../lib/record-types.ts')
+  const { saveRecord, undoRecord } = load('../lib/record-client.ts')
+  const { startSleep, cancelSleep, wakeDraft } = load('../lib/record-timer.ts')
+  const { quickRecordSettings } = load('../lib/quick-record-client.ts')
+  const { toBeijingDatetimeLocal } = load('../lib/time.ts')
+  const { fetchDashboard } = load('../lib/dashboard.ts')
+  const { id: babyId } = await createBaby()
+  await prisma.baby.update({ where: { id: babyId }, data: { birthDate: new Date('2025-01-01') } })
+  const client = user => async (path, { method = 'GET', data, onSuccessStatus } = {}) => {
+    const url = new URL(path, 'http://localhost:3000')
+    const id = url.pathname.match(/^\/api\/health\/([^/]+)$/)?.[1]
+    const route = load(`../app${id ? '/api/health/[id]' : url.pathname}/route.ts`)
+    const response = await route[method](new NextRequest(url, {
+      method, headers: request('GET', undefined, user).headers, body: JSON.stringify(data),
+    }), { params: { id } })
+    const result = await response.json()
+    if (!response.ok) throw new Error(`${method} ${url.pathname} ${response.status} ${result.error}`)
+    onSuccessStatus?.(response.status)
+    return result
+  }
+  const editor = client(member)
+  const parent = client(owner)
+  const now = Date.now()
+  const time = minutes => toBeijingDatetimeLocal(new Date(now - minutes * 60000).toISOString())
+  const make = values => ({ ...createComposerDraft(babyId, time(0)), ...values })
+  const shortcuts = ['SLEEP', 'DIAPER', 'FORMULA', 'GROUP_HEALTH']
+  await quickRecordSettings(editor, shortcuts)
+  assert.deepEqual(await quickRecordSettings(editor), shortcuts)
+  assert.notDeepEqual(await quickRecordSettings(parent), shortcuts)
+  for (const [type, fields] of [
+    ['FORMULA', { formulaAmount: '120' }],
+    ['BREAST_MILK_BOTTLE', { breastMilkAmount: '90' }],
+    ['BREAST_MILK', { leftBreastDuration: '8', rightBreastDuration: '5' }],
+    ['SOLID_FOOD', { solidFoodName: '米粉', solidFoodAmount: '20g' }],
+    ['DIAPER', { diaperType: 'BOTH' }],
+    ['AD_VITAMIN', { adGiven: false, vitaminDGiven: true }],
+    ['MEMO', { memoTitle: '复查提醒' }],
+    ['WEIGHT', { weight: '8.5' }],
+    ['HEIGHT', { height: '65' }],
+    ['TEMPERATURE', { temperature: '36.5' }],
+    ['MEDICATION', { medicationName: '测试药品' }],
+    ['VACCINE', { vaccineName: '测试疫苗', vaccineDoseNumber: '1', vaccineTotalDoses: '2' }],
+    ['CUSTOM', { customName: '散步' }],
+    ['TOOTH_ERUPTION', { toothCodes: ['51'] }],
+  ]) {
+    const saved = await saveRecord(editor, type, make(fields))
+    assert.ok(saved.id)
+    assert.equal(saved.babyId, babyId)
+  }
+  const timer = await startSleep(editor, babyId, time(55))
+  await assert.rejects(startSleep(parent, babyId), /已有进行中/)
+  const wake = wakeDraft(babyId, new Date(timer.startedAt).toISOString(), timer.recordId, time(15))
+  const snapshot = await editor(`/api/health?babyId=${babyId}&type=SLEEP&date=${time(0).slice(0, 10)}`)
+  const staleEditor = (path, options) => options ? editor(path, options) : snapshot
+  const result = await saveRecord(parent, 'SLEEP', wake)
+  assert.equal(result.id, timer.recordId)
+  assert.equal(result.isUpdate, true)
+  await assert.rejects(saveRecord(editor, 'SLEEP', wake), /已结束/)
+  await assert.rejects(cancelSleep(editor, babyId, timer.recordId), /已结束/)
+  await assert.rejects(saveRecord(staleEditor, 'SLEEP', { ...wake, sleepEndTime: time(10) }), /PUT .* 409/)
+  await assert.rejects(cancelSleep(staleEditor, babyId, timer.recordId), /DELETE .* 409/)
+  const history = await editor(`/api/health/${timer.recordId}?babyId=${babyId}`, { method: 'PUT', data: { notes: '补记' } })
+  assert.equal(history.notes, '补记')
+  assert.equal(toBeijingDatetimeLocal(history.sleepEndTime), wake.sleepEndTime)
+  const another = await startSleep(parent, babyId, time(5))
+  await cancelSleep(editor, babyId, another.recordId)
+  assert.equal(await prisma.healthRecord.count({ where: { babyId, type: 'SLEEP' } }), 1)
+  const day = await fetchDashboard(parent, babyId, time(0).slice(0, 10))
+  assert.equal(day.summary.totalFormulaAmount, 120)
+  assert.equal(day.summary.totalBreastMilkAmount, 90)
+  assert.equal(day.summary.totalBreastDuration, 13)
+  assert.equal(day.summary.solidFoodCount, 1)
+  assert.equal(day.summary.peeCount, 1)
+  assert.equal(day.summary.poopCount, 1)
+  assert.equal(day.summary.adGiven, false)
+  assert.equal(day.summary.vitaminDGiven, true)
+  assert.equal(day.summary.activeOngoingSleep, null)
+  assert.equal(day.memos[0].title, '复查提醒')
+  const open = await saveRecord(editor, 'SLEEP', make({ sleepStartTime: time(7) }))
+  assert.equal(open.undo, 'cancelSleep')
+  const merged = await saveRecord(parent, 'SLEEP', make({ sleepStartTime: time(7), sleepEndTime: time(2) }))
+  assert.equal(merged.id, open.id)
+  assert.equal(merged.isUpdate, true)
+  assert.equal(merged.undo, null)
+  await assert.rejects(undoRecord(parent, merged), /无法撤销/)
+  await assert.rejects(undoRecord(editor, open), /已结束/)
+  assert.ok((await prisma.healthRecord.findUniqueOrThrow({ where: { id: open.id } })).sleepEndTime)
+  await prisma.babyMember.update({ where: { babyId_userId: { babyId, userId: member.id } }, data: { role: 'VIEWER' } })
+  await assert.rejects(saveRecord(editor, 'FORMULA', make({ formulaAmount: '100' })), /403/)
 })

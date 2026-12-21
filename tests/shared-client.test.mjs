@@ -5,6 +5,37 @@ import { createFamilyClient } from '../lib/family-client.ts'
 import { currentBaby } from '../lib/family.ts'
 import { getHealthFieldValidationMessage, buildHealthRecordPayload } from '../lib/health-records.ts'
 import { normalizeQuickRecordKeys } from '../lib/quick-records.ts'
+import { quickRecordSettings, moveKeyToIndex, toggleShortcut } from '../lib/quick-record-client.ts'
+import { parseStoredActiveTimer, formatElapsed, sleepDraftMinutes, sleepEndFromDuration } from '../lib/record-timer.ts'
+import { createComposerDraft } from '../lib/record-types.ts'
+import { saveRecord } from '../lib/record-client.ts'
+
+test('shortcut changes reject empty or duplicate lists before writing', async () => {
+  const keys = ['DIAPER', 'FORMULA', 'SLEEP']
+  assert.deepEqual(moveKeyToIndex(keys, 'SLEEP', 0), ['SLEEP', 'DIAPER', 'FORMULA'])
+  assert.deepEqual(toggleShortcut(keys, 'DIAPER'), ['FORMULA', 'SLEEP'])
+  assert.throws(() => toggleShortcut(['FORMULA'], 'FORMULA'), /至少保留/)
+  await assert.rejects(quickRecordSettings(assert.fail, ['SLEEP', 'SLEEP']), /重复/)
+  await assert.rejects(quickRecordSettings(assert.fail, []), /至少保留/)
+})
+
+test('invalid drafts and stale sleep actions never submit a write', async () => {
+  const draft = createComposerDraft('baby', '2026-12-20T09:30')
+  await assert.rejects(saveRecord(assert.fail, 'FORMULA', draft), /奶粉量/)
+  await assert.rejects(saveRecord(assert.fail, 'AD_VITAMIN', { ...draft, adGiven: false }), /至少选择/)
+  await assert.rejects(saveRecord(assert.fail, 'SLEEP', { ...draft, editingRecordId: 'sleep' }), /醒来时间/)
+  assert.equal(parseStoredActiveTimer('not-json'), null)
+  assert.equal(formatElapsed(3661), '01:01:01')
+})
+
+test('manual sleep presets and custom minutes use Beijing dates across midnight and month boundaries', () => {
+  const start = '2026-01-31T21:10'
+  const end = sleepEndFromDuration(start, 580)
+  assert.equal(end, '2026-02-01T06:50')
+  assert.equal(sleepDraftMinutes(start, end), 580)
+  assert.equal(sleepDraftMinutes(end, start), 0)
+  assert.equal(sleepEndFromDuration(start, 0), '')
+})
 
 test('both selection policies require membership and prefer a valid active ID', () => {
   const babies = [{ id: 'one' }, { id: 'two' }]

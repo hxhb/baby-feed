@@ -1,9 +1,11 @@
 import type { PropsWithChildren } from 'react'
+import type { RecordTypeMeta } from '../record-types'
 
 export type IconName = 'Baby' | 'Droplets' | 'Milk' | 'Moon' | 'Pill' | 'Scale' | 'Thermometer'
   | 'Ruler' | 'Utensils' | 'Clock' | 'ClipboardList' | 'Mars' | 'Venus' | 'Trash2' | 'Copy'
-  | 'UserPlus' | 'Pencil' | 'Link2' | 'Check' | 'Diaper'
-export type IconProps = { name: IconName; size: number; className?: string }
+  | 'UserPlus' | 'Pencil' | 'Link2' | 'Check' | 'Diaper' | 'SlidersHorizontal' | 'RotateCcw'
+  | 'Play' | 'Pause' | 'Timer' | 'PenLine' | 'ChevronDown' | 'MessageSquarePlus' | RecordTypeMeta['icon']
+export type IconProps = { name: IconName; size: number; className?: string; tone?: RecordTypeMeta['tone'] }
 
 export type BlockProps = PropsWithChildren<{ className?: string }>
 export type ActionProps = BlockProps & {
@@ -21,8 +23,11 @@ export type FieldProps = {
   maxLength?: number
   autoFocus?: boolean
   maxDate?: string
+  keyboard?: 'number' | 'digit'
+  multiline?: boolean
   onSubmit?: () => void
 }
+export type DateTimeProps = Pick<FieldProps, 'label' | 'value' | 'onChange' | 'disabled'>
 export type SelectProps = {
   label: string
   options: readonly string[]

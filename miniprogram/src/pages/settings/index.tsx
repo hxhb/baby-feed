@@ -96,6 +96,7 @@ export default function SettingsPage() {
               {session.user.wechatBound ? '已绑定微信' : '未绑定当前小程序'} · {session.user.hasPassword ? '已设置密码' : '未设置密码'}
             </Text>}
             <NicknameForm key={session.user.id} name={session.user.name} disabled={loggingOut} save={saveName} />
+            <Button className='action action-secondary' onClick={() => Taro.navigateTo({ url: '/pages/quick-records/index' })}>快捷记录管理</Button>
             <Button className='action action-secondary' onClick={() => Taro.switchTab({ url: '/pages/family/index' })}>管理家庭与宝宝</Button>
             <Button className='action action-secondary danger' disabled={loggingOut || saving} loading={loggingOut} onClick={logout}>
               退出登录

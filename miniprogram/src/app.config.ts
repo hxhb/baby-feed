@@ -8,6 +8,7 @@ export default defineAppConfig({
     'pages/family/index',
     'pages/join/index',
     'pages/baby/index',
+    'pages/quick-records/index',
   ],
   window: {
     backgroundColor: '#fffbf5',

@@ -11,7 +11,7 @@ interface Props {
   babyId: string
   request: RequestJson
   initial?: DashboardDay | null
-  children?: ReactNode
+  children?: ReactNode | ((day: DashboardDay) => ReactNode)
   header?: ReactNode
   onWake?: (sleep: ActiveOngoingSleep) => void
   recordsLink?: ReactNode
@@ -130,7 +130,7 @@ export function DayPanel({ babyId, request, initial, header, children, onWake, r
         <DailyOverview summary={day.summary} />
         <RecentMemos memos={day.memos} link={memoLink} />
       </>}
-      {children}
+      {typeof children === 'function' ? day && children(day) : children}
       {day && <RecordList records={day.records} link={recordsLink} icon={recordIcon} canRecord={Boolean(children)} />}
     </Box>
   )

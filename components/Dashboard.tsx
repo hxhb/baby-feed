@@ -11,25 +11,13 @@ import { requestJson, webFamily } from '@/lib/web-family-client'
 import type { DashboardDay } from '@/lib/dashboard'
 import type { PreloadedBaby } from '@/lib/server-babies'
 import { useRecordComposer } from '@/components/RecordComposerProvider'
-import { getQuickRecordMeta, type RecordTypeMeta } from '@/components/record-composer/record-types'
+import { QuickRecordPanel } from '@/lib/ui/QuickRecords'
 import type { QuickRecordKey } from '@/lib/quick-records'
 
 interface Props {
   initialBabies: PreloadedBaby[]
   initialDay: DashboardDay | null
   initialQuickRecordKeys: QuickRecordKey[]
-}
-
-const quickRecordToneClasses: Record<RecordTypeMeta['tone'], { button: string; icon: string; text: string }> = {
-  pink: { button: 'border-pink-100/60 from-pink-50 to-pink-100/80 focus-visible:ring-pink-500', icon: 'text-pink-500', text: 'text-pink-700' },
-  blue: { button: 'border-brand-100/60 from-brand-50 to-brand-100/80 focus-visible:ring-brand-500', icon: 'text-brand-500', text: 'text-brand-700' },
-  amber: { button: 'border-amber-100/60 from-amber-50 to-amber-100/80 focus-visible:ring-amber-500', icon: 'text-amber-500', text: 'text-amber-700' },
-  plum: { button: 'border-plum-100/60 from-plum-50 to-plum-100/80 focus-visible:ring-plum-500', icon: 'text-plum-500', text: 'text-plum-700' },
-  orange: { button: 'border-orange-100/60 from-orange-50 to-orange-100/80 focus-visible:ring-orange-500', icon: 'text-orange-500', text: 'text-orange-700' },
-  emerald: { button: 'border-green-100/60 from-green-50 to-green-100/80 focus-visible:ring-emerald-500', icon: 'text-emerald-500', text: 'text-green-700' },
-  red: { button: 'border-red-100/60 from-red-50 to-red-100/80 focus-visible:ring-red-500', icon: 'text-red-500', text: 'text-red-700' },
-  teal: { button: 'border-sage-100/60 from-sage-50 to-sage-100/80 focus-visible:ring-brand-500', icon: 'text-sage-500', text: 'text-sage-700' },
-  indigo: { button: 'border-clay-100/60 from-clay-50 to-clay-100/80 focus-visible:ring-brand-500', icon: 'text-clay-500', text: 'text-clay-700' },
 }
 
 export default function Dashboard({ initialBabies, initialDay, initialQuickRecordKeys }: Props) {
@@ -84,15 +72,17 @@ export default function Dashboard({ initialBabies, initialDay, initialQuickRecor
   }
 
   const openQuickRecord = (key: QuickRecordKey) => {
+    if (!selectedId) return
+    const patch = { babyId: selectedId }
     if (key === 'GROUP_FEEDING') {
-      openComposer(null, { scope: 'feeding' })
+      openComposer(null, { scope: 'feeding', patch })
       return
     }
     if (key === 'GROUP_HEALTH') {
-      openComposer(null, { scope: 'health' })
+      openComposer(null, { scope: 'health', patch })
       return
     }
-    openComposer(key === 'GROUP_MEMO' ? 'MEMO' : key, { patch: { babyId: selectedId || '' } })
+    openComposer(key === 'GROUP_MEMO' ? 'MEMO' : key, { patch })
   }
 
   if (error && !selected) return <div role="alert" className="bf-error">{error}</div>
@@ -127,37 +117,10 @@ export default function Dashboard({ initialBabies, initialDay, initialQuickRecor
           recordId: sleep.id, babyId: selected.id, startTime: sleep.startTime,
         })}>
         {selected.role !== 'VIEWER' && (
-          <div className="bg-white rounded-card p-3.5 shadow-card border border-orange-100/80">
-            <div className="flex items-center justify-between mb-2.5">
-              <h3 className="text-sm font-bold text-foreground">快捷记录</h3>
-              <Link
-                href="/settings"
-                className="inline-flex items-center gap-1 text-xs font-medium text-stone-400 hover:text-brand-600 transition"
-              >
-                <SlidersHorizontal size={12} />
-                自定义
-              </Link>
-            </div>
-            <div className="grid grid-cols-4 gap-2">
-              {initialQuickRecordKeys.map(key => {
-                const item = getQuickRecordMeta(key)
-                const tone = quickRecordToneClasses[item.tone]
-                const Icon = item.icon
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => openQuickRecord(key)}
-                    aria-label={`添加${item.label}记录`}
-                    className={`flex w-full flex-col items-center rounded-button border bg-gradient-to-b py-2.5 transition hover:shadow-pressed active:scale-95 focus-visible:outline-none focus-visible:ring-2 ${tone.button}`}
-                  >
-                    <span className="mb-1"><Icon size={20} className={tone.icon} /></span>
-                    <span className={`max-w-full truncate px-1 text-[11px] font-semibold ${tone.text}`}>{item.label}</span>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
+          <QuickRecordPanel keys={initialQuickRecordKeys} onSelect={openQuickRecord}
+            customize={<Link href="/settings" className="inline-flex items-center gap-1 text-xs font-medium text-stone-400 hover:text-brand-600 transition">
+              <SlidersHorizontal size={12} />自定义
+            </Link>} />
         )}
       </DayPanel>
     </div>

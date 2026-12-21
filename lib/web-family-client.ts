@@ -11,6 +11,7 @@ export async function requestJson<T>(path: string, options: RequestOptions = {})
   const data = await response.json().catch(() => null)
   if (!response.ok) throw new Error(data?.error || `请求失败（HTTP ${response.status}）`)
   if (!data) throw new Error('服务端响应格式不正确')
+  options.onSuccessStatus?.(response.status)
   return data
 }
 

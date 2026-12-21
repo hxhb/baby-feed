@@ -1,6 +1,7 @@
 export const FEEDING_TYPES = ['BREAST_MILK', 'BREAST_MILK_BOTTLE', 'FORMULA', 'SOLID_FOOD'] as const
 export type FeedingType = typeof FEEDING_TYPES[number]
 export type BreastMode = 'direct' | 'bottle'
+export const QUICK_BREAST_DURATIONS = [5, 10, 15, 20]
 
 export interface FeedingFieldValues {
   leftBreastDuration: string
@@ -22,7 +23,12 @@ function parseDuration(value: string) {
 }
 
 export function getFeedingValidationMessage(type: FeedingType, values: FeedingFieldValues) {
+  const amount = type === 'FORMULA' ? values.formulaAmount : type === 'BREAST_MILK_BOTTLE' ? values.breastMilkAmount : ''
+  if (amount && !/^\d+(\.\d+)?$/.test(amount)) return '请填写有效的奶量'
   if (type === 'BREAST_MILK') {
+    if ([values.leftBreastDuration, values.rightBreastDuration].some(value => value && !/^\d+$/.test(value))) {
+      return '亲喂时长请填写整分钟'
+    }
     const leftDuration = parseDuration(values.leftBreastDuration)
     const rightDuration = parseDuration(values.rightBreastDuration)
 

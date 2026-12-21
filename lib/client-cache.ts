@@ -5,11 +5,15 @@ const PRIVATE_LOCAL_STORAGE_KEYS = [
   'baby-feed:record-composer-recents',
 ]
 
-const PRIVATE_SESSION_STORAGE_KEYS = [
+export const RECORD_DRAFT_KEYS = [
   'baby-feed:add-record-feeding-draft',
   'baby-feed:add-record-health-draft',
   'baby-feed:add-record-memo-draft',
   'baby-feed:add-record-shared-draft',
+]
+
+const PRIVATE_SESSION_STORAGE_KEYS = [
+  ...RECORD_DRAFT_KEYS,
   'record_saved_ts',
 ]
 

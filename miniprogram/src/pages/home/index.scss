@@ -1,0 +1,49 @@
+.page.home-page {
+  padding: 28px 24px calc(156px + env(safe-area-inset-bottom));
+  max-width: 1792px;
+  background: radial-gradient(circle at top left, var(--app-glow-1), var(--background) 42%, var(--app-glow-2));
+  min-height: 100vh;
+  box-sizing: border-box;
+}
+.record-tools {
+  position: fixed;
+  bottom: 24px;
+  left: 24px;
+  right: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  pointer-events: none;
+  z-index: 60;
+}
+.record-add {
+  flex: none;
+  margin: 0 auto 0 0;
+  padding: 0;
+  width: 96px;
+  height: 96px;
+  line-height: 90px;
+  border-radius: 50%;
+  background: var(--primary-gradient);
+  color: white;
+  font-size: 56px;
+  box-shadow: var(--shadow);
+  pointer-events: auto;
+}
+.record-add::after { border: 0; }
+.record-backdrop {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 80;
+  background: rgba(2, 6, 23, .45);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.record-backdrop .bf-sheet-body { box-sizing: border-box; max-height: 60vh; }
+.record-tools .bf-timer-pill { min-width: 0; }
+.record-tools .bf-timer-open { min-width: 0; flex-shrink: 1; }

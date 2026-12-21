@@ -14,6 +14,12 @@ import { formatToothNames, type PrimaryToothCode } from '@/lib/tooth-eruptions'
 import { requireBabyAccess, withBabyWrite } from '@/lib/baby-access'
 import { checkHealthTextContent } from '@/lib/wechat-security'
 
+function sleepWriteCondition(request: NextRequest, record: { type: string; sleepEndTime: Date | null }) {
+  if (request.nextUrl.searchParams.get('expectOpen') !== 'true') return {}
+  if (record.type !== 'SLEEP' || record.sleepEndTime !== null) throw new Error('RECORD_UPDATE_CONFLICT')
+  return { type: 'SLEEP', sleepEndTime: null }
+}
+
 export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -100,6 +106,7 @@ export async function PUT(
       return NextResponse.json({ error: '记录不存在' }, { status: 404, headers: noStoreHeaders })
     }
 
+    const condition = sleepWriteCondition(request, existingRecord)
     const nextType = typeof type === 'string' ? type : existingRecord.type
     if (typeof nextType !== 'string') {
       return NextResponse.json({ error: '健康记录类型字段无效' }, { status: 400, headers: noStoreHeaders })
@@ -240,7 +247,7 @@ export async function PUT(
 
     const record = await withBabyWrite(access.access, 'EDITOR', async tx => {
       const claimed = await tx.healthRecord.updateMany({
-        where: { id, babyId, updatedAt: existingRecord.updatedAt },
+        where: { id, babyId, updatedAt: existingRecord.updatedAt, ...condition },
         data: normalizedData,
       })
       if (claimed.count !== 1) throw new Error('RECORD_UPDATE_CONFLICT')
@@ -361,9 +368,10 @@ export async function DELETE(
       return NextResponse.json({ error: '记录不存在' }, { status: 404, headers: noStoreHeaders })
     }
 
+    const condition = sleepWriteCondition(request, existingRecord)
     const removed = await withBabyWrite(access.access, 'EDITOR', async tx => {
       const deleted = await tx.healthRecord.deleteMany({
-        where: { id, babyId, updatedAt: existingRecord.updatedAt },
+        where: { id, babyId, updatedAt: existingRecord.updatedAt, ...condition },
       })
       if (deleted.count !== 1) throw new Error('RECORD_UPDATE_CONFLICT')
       await rescheduleIntervalRulesForRecordChange({

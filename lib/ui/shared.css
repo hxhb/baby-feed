@@ -255,7 +255,138 @@
 .bf-form-footer .bf-primary:hover, .bf-create:hover { background: var(--brand-hover); }
 .bf-family-details .bf-create { min-height: 2.75rem; }
 .bf-nickname .bf-primary { margin-top: 1rem; color: white; background: var(--primary-gradient); border-radius: .75rem; box-shadow: 0 .375rem 1.25rem rgba(242,116,87,.28); }
+.bf-tone-pink { --tile: var(--shortcut-pink); --edge: var(--shortcut-edges); --ink: var(--girl-ink); --glyph: var(--milk-icon); }
+.bf-tone-blue { --tile: var(--shortcut-blue); --edge: var(--shortcut-brand-edge); --ink: var(--brand-text); --glyph: var(--memo-icon); }
+.bf-tone-amber { --tile: var(--shortcut-amber); --edge: var(--shortcut-amber-edge); --ink: var(--food-ink); --glyph: var(--diaper-icon); }
+.bf-tone-plum { --tile: var(--shortcut-plum); --edge: var(--shortcut-plum-edge); --ink: var(--sleep-ink); --glyph: var(--sleep-icon); }
+.bf-tone-orange { --tile: var(--shortcut-food); --edge: var(--panel-edge); --ink: var(--shortcut-orange); --glyph: var(--supplement-icon); }
+.bf-tone-emerald { --tile: var(--shortcut-emerald); --edge: var(--shortcut-green-edge); --ink: var(--shortcut-green); --glyph: var(--accent-health); }
+.bf-tone-red { --tile: var(--shortcut-temp); --edge: var(--shortcut-red-edge); --ink: var(--temperature-ink); --glyph: var(--shortcut-red); }
+.bf-tone-teal { --tile: var(--shortcut-teal); --edge: var(--shortcut-sage-edge); --ink: var(--height-ink); --glyph: var(--formula-icon); }
+.bf-tone-indigo { --tile: var(--shortcut-indigo); --edge: var(--shortcut-clay-edge); --ink: var(--clock-ink); --glyph: var(--accent-bottle); }
+.bf-record-glyph { color: var(--glyph); flex: none; }
+.bf-shortcut-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .5rem; }
+.bf-button.bf-shortcut {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: .625rem 0;
+  border-radius: 1rem;
+  background-color: var(--surface);
+  background-image: linear-gradient(to bottom,var(--tile));
+  color: var(--ink);
+  border: 1px solid rgba(var(--edge),.6);
+  gap: .25rem;
+  min-height: 0;
+  transition: transform .16s;
+}
+.bf-shortcut:active { transform: scale(.95); }
+.bf-shortcut-text { font-size: .6875rem; line-height: 1.5; padding: 0 .25rem; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bf-launcher { gap: 1.25rem; }
+.bf-launcher .bf-label { margin: 0 0 .5rem; font-size: .875rem; font-weight: 600; color: var(--foreground); }
+.bf-launcher .bf-shortcut-grid { row-gap: .75rem; }
+.bf-launcher .bf-shortcut { border: 0; background: transparent; gap: .375rem; padding: .5rem 0; min-height: 4.75rem; }
+.bf-launcher-icon { display: flex; align-items: center; justify-content: center; background: linear-gradient(var(--tile)); width: 2.5rem; height: 2.5rem; border-radius: .5rem; }
+.bf-launcher .bf-shortcut-text { font-size: .75rem; color: var(--foreground-soft); font-weight: 500; }
+.bf-button.bf-save { background: var(--brand-action); color: white; border: none; min-height: 2.75rem; }
+.bf-button.bf-pref { display: flex; width: 100%; margin: .5rem 0; gap: .75rem; text-align: left; background: var(--surface); }
+.bf-pref .bf-muted { font-weight: 400; }
+.bf-pref[aria-pressed=true] { border-color: var(--brand); background: var(--surface-muted); }
+.bf-button.bf-customize { padding: 0; min-height: 0; background: transparent; border: none; font-size: .75rem; font-weight: 500; gap: .25rem; color: var(--label-hint); }
+.bf-shortcuts .bf-record-heading { min-height: 1.25rem; }
+.bf-sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 47.5rem;
+  max-height: 88vh;
+  color: var(--foreground);
+  background: var(--surface);
+  border-radius: .75rem .75rem 0 0;
+  overflow: hidden;
+  font-size: var(--bf-size);
+}
+.bf-sheet-header { padding: .625rem 1rem; border-bottom: 1px solid var(--border-strong); flex: none; }
+.bf-sheet-header .bf-button { border: 0; background: transparent; font-size: 1.4rem; min-height: 2.75rem; padding: .25rem .65rem; }
+.bf-sheet-header .bf-heading { font-weight: 600; font-size: 1.125rem; }
+.bf-sheet-header .bf-muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bf-sheet-body { padding: 1.25rem 1rem; overflow-y: auto; min-height: 0; }
+.bf-sheet .bf-label, .composer-fields .bf-label, .bf-timer-choice .bf-label { font-size: .875rem; color: var(--foreground-soft); margin: 0 0 .375rem; font-weight: 500; }
+.bf-sheet .bf-field + .bf-field, .composer-fields .bf-field + .bf-field { margin-top: 1rem; }
+.bf-sheet .bf-input, .composer-fields .bf-input {
+  width: 100%;
+  min-width: 0;
+  padding: 0 .75rem;
+  font-size: 1rem;
+  height: 3rem;
+  border-radius: .5rem;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+}
+.bf-sheet .bf-textarea, .composer-fields .bf-textarea { height: 5.5rem; padding: .75rem; resize: none; }
+.bf-sheet .bf-grid { grid-template-columns: 1.3fr 1fr; }
+.bf-sheet .bf-row > .bf-field { flex: 1; margin-top: 0; }
+.bf-sheet .bf-form-footer { flex: none; padding-bottom: 1rem; }
+.bf-sheet .bf-form-footer .bf-primary { background: var(--primary-gradient); font-size: 1rem; min-height: 3rem; border-radius: 1rem; box-shadow: 0 .375rem 1.25rem rgba(242,116,87,.28); }
+.bf-sleep-fields { display: flex; flex-direction: column; gap: .625rem; }
+.bf-sleep-fields .bf-field + .bf-field { margin-top: 0; }
+.bf-presets { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .375rem; }
+.bf-presets .bf-button { font-size: .75rem; background-color: var(--surface); min-height: 2.75rem; border: 2px solid var(--border-strong); }
+.bf-presets .bf-chosen { background: linear-gradient(var(--shortcut-indigo)); border-color: var(--accent-bottle); color: var(--clock-ink); }
+.bf-sheet .bf-sleep-fields .bf-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+.bf-sheet > .bf-error { padding: .5rem 1rem; color: var(--temperature-ink); background: var(--temperature-fill); }
+.bf-record-meta { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border-soft); }
+.bf-record-meta .bf-row { justify-content: space-between; flex-wrap: wrap; }
+.bf-record-meta .bf-button { background: transparent; border: none; gap: .5rem; font-weight: 500; padding: .5rem; }
+.bf-amount { color: var(--label-secondary); font-weight: 500; font-size: .875rem; }
+.bf-amount .bf-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.bf-pills { gap: .25rem; margin: .5rem 0; }
+.bf-pills .bf-button { flex: 1; padding: .125rem; min-width: 0; min-height: 2rem; background: var(--surface); color: var(--foreground-muted); border-radius: 999px; font-size: .6875rem; }
+.bf-pills .bf-picked { background: var(--brand); border-color: var(--brand); color: white; }
+.bf-diaper-options { margin: 0 0 .625rem; gap: .5rem; }
+.bf-diaper-options .bf-button { flex-direction: column; background: var(--surface); border: 1px solid var(--border-strong); font-weight: 500; font-size: .75rem; gap: .25rem; }
+.bf-diaper-options .bf-button > :first-child { font-size: 1.125rem; }
+.bf-diaper-options .bf-diaper-selected { background: var(--food-fill); border-color: var(--diaper-icon); color: var(--food-ink); }
+.bf-teeth { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .375rem; }
+.bf-teeth .bf-button { font-size: .75rem; padding: .25rem; }
+.bf-timer-choice .bf-actions { gap: .5rem; margin: 0 0 1rem; }
+.bf-timer-choice .bf-button { min-height: 4.25rem; text-align: left; gap: .5rem; background: var(--surface); padding: .5rem; }
+.bf-timer-choice .bf-muted { font-weight: 400; }
+.bf-timer-controls { padding: 1rem; border: 1px solid; border-radius: .5rem; font-size: .875rem; }
+.bf-timer-controls .bf-button { min-height: 2.75rem; gap: .5rem; padding: .625rem .5rem; background: var(--surface); }
+.bf-timer-controls .bf-actions { margin: 1rem 0 0; }
+.bf-timer-controls .bf-elapsed { display: block; font-size: 1.875rem; font-family: monospace; font-weight: 600; color: var(--foreground); }
+.bf-timer-controls .bf-start-left { background: var(--timer-pink); color: white; }
+.bf-timer-controls .bf-finish { background: var(--timer-dark); color: white; }
+.bf-timer-controls .bf-start-sleep { background: var(--wake-action); color: white; }
+.bf-timer-controls.bf-sleep-active .bf-button { width: 100%; margin-top: .75rem; }
+.bf-timer-controls .bf-cancel { width: 100%; background: transparent; border: 0; color: var(--foreground-muted); }
+.bf-timer-controls.bf-breast-active, .bf-timer-choice .bf-breast-active { background: var(--timer-pink-bg); color: var(--girl-ink); border-color: var(--timer-pink-edge); }
+.bf-timer-controls.bf-sleep-active, .bf-timer-choice .bf-sleep-active { background: var(--timer-sleep-bg); color: var(--sleep-ink); border-color: var(--sleep-edge); }
+.bf-timer-pill {
+  pointer-events: auto;
+  background: var(--surface-glass);
+  border-radius: 999px;
+  padding: .25rem;
+  font-size: var(--bf-size);
+  gap: .25rem;
+  max-width: 100%;
+  border: 1px solid var(--sleep-edge);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(.75rem);
+}
+.bf-timer-pill.bf-nursing { border-color: var(--timer-pink-edge); }
+.bf-timer-pill .bf-button { min-height: 2.5rem; padding: 0 .4rem; font-size: .75rem; font-weight: 500; background: transparent; color: var(--foreground-soft); border: 0; border-radius: 999px; flex: none; }
+.bf-timer-pill .bf-timer-open { padding-left: 0; gap: .5rem; text-align: left; }
+.bf-timer-icon { display: flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; color: var(--sleep-plum); background: var(--sleep-fill); }
+.bf-nursing .bf-timer-icon { background: var(--timer-pink-bg); color: var(--milk-pink); }
+.bf-timer-pill .bf-timer-done { padding: 0 .75rem; background: var(--wake-action); color: white; font-weight: 600; }
+.bf-nursing .bf-timer-done { background: var(--brand); }
+.bf-clock { font-family: monospace; font-variant-numeric: tabular-nums; }
 @media (min-width: 40em) {
+  .bf-presets { grid-template-columns: repeat(6,minmax(0,1fr)); }
+  .bf-launcher .bf-shortcut-grid { grid-template-columns: repeat(5,minmax(0,1fr)); }
+  .bf-launcher .bf-shortcut-text { font-size: .875rem; }
   .bf-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .bf-sleep .bf-value { font-size: 1.5rem; line-height: 2rem; }
   .bf-profile .bf-heading { font-size: 1.25rem; }

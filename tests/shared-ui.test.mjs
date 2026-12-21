@@ -5,6 +5,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { summarizeDayMetrics } from '../lib/daily-metrics.ts'
 import { dashboardDay, fetchDashboard } from '../lib/dashboard.ts'
+import { recordTypes, quickRecordGroupMeta } from '../lib/record-types.ts'
 import { readFileSync, readdirSync } from 'node:fs'
 
 const load = createJiti(import.meta.url, {
@@ -37,7 +38,7 @@ test('dashboard keeps status in the baby card, category icons and compact record
 
 test('the Web and Mini Program adapters render identical daily data and record text', () => {
   const mini = createJiti(import.meta.url, {
-    alias: { '@platform/ui': `${process.cwd()}/miniprogram/src/components/platform-ui.tsx` },
+    alias: { '@platform/ui': `${process.cwd()}/miniprogram/src/components/platform-ui.tsx`, '@shared': `${process.cwd()}/lib` },
     jsx: { runtime: 'automatic' }, tryNative: false, fsCache: false, moduleCache: false,
     virtualModules: {
       '@tarojs/taro': {},
@@ -48,8 +49,14 @@ test('the Web and Mini Program adapters render identical daily data and record t
   const feeding = [{ id: 'record', type: 'FORMULA', startTime: `${date}T10:24:00+08:00`, formulaAmount: 120 }]
   const initial = dashboardDay('baby', summarizeDayMetrics(feeding, [], date), feeding, [], [])
   const props = { babyId: 'baby', initial }
-  const webHtml = markup(DayPanel, props)
-  const miniHtml = markup(mini('../lib/ui/DashboardDay.tsx').DayPanel, props)
+  const keys = ['FORMULA', 'BREAST_MILK', 'GROUP_HEALTH', 'GROUP_MEMO']
+  const shortcuts = resolve => createElement(resolve('../lib/ui/QuickRecords.tsx').QuickRecordPanel, { keys, onSelect() {} })
+  const webHtml = markup(DayPanel, { ...props, children: shortcuts(load) })
+  const miniHtml = markup(mini('../lib/ui/DashboardDay.tsx').DayPanel, { ...props, children: shortcuts(mini) })
+  for (const html of [webHtml, miniHtml]) {
+    assert.match(html, /bf-nutrition.*快捷记录.*奶粉.*亲喂.*健康.*备忘.*今日记录/s)
+    assert.equal((html.match(/class="bf-button bf-shortcut /g) ?? []).length, 4)
+  }
   assert.match(webHtml, /<div /)
   assert.match(miniHtml, /<section /)
   assert.match(webHtml, /奶粉喂养 120ml/)
@@ -71,6 +78,27 @@ test('missing sleep cycle never falls back to the midnight-clipped duration', as
   const date = '2026-04-02'
   await assert.rejects(fetchDashboard(async path => path.includes('/memo?') ? [] :
     { date, feeding: [], health: [], sleepDurationMinutes: 410 }, 'baby', date), /醒来日/)
+})
+
+test('every record type has a working editor entry and a packaged Mini Program icon', () => {
+  const { RecordComposer } = load('../lib/ui/RecordComposer.tsx')
+  const { RecordLauncher } = load('../lib/ui/QuickRecords.tsx')
+  const baby = { id: 'baby', name: '测试' }
+  for (const item of recordTypes) {
+    const content = markup(RecordComposer, { target: item.type, baby, breast: null, sleep: null })
+    assert.ok(content.includes(`保存${item.label}记录`), item.type)
+    assert.match(content, /bf-sheet-body/)
+  }
+  for (const item of [...recordTypes, ...quickRecordGroupMeta]) {
+    const icon = readFileSync(new URL(`../miniprogram/src/assets/ui/${item.icon}-${item.tone}.png`, import.meta.url))
+    assert.equal(icon.subarray(1, 4).toString(), 'PNG')
+  }
+  const feed = markup(RecordLauncher, { scope: 'GROUP_FEEDING' })
+  const health = markup(RecordLauncher, { scope: 'GROUP_HEALTH' })
+  assert.match(feed, /亲喂.*瓶喂.*奶粉.*辅食/s)
+  assert.doesNotMatch(feed, /尿布|睡眠/)
+  assert.match(health, /尿布.*睡眠.*维D.*备忘.*体温/s)
+  assert.doesNotMatch(health, /亲喂|奶粉/)
 })
 
 test('both platforms share the same permissions, form defaults and invitation filters', () => {

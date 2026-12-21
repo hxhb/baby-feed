@@ -4,6 +4,7 @@ import {
 } from './family.ts'
 
 export type RequestOptions = {
+  onSuccessStatus?: (status: number) => void
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   data?: Record<string, unknown>
 }
