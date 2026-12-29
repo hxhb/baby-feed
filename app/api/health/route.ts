@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { revalidatePath } from 'next/cache'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { validateHealthInput, validateId, HEALTH_TYPES, safeParseBody, validateDateOnlyString, validateEnum, validateSameOrigin } from '@/lib/validation'
@@ -7,10 +6,10 @@ import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
 import { noStoreHeaders, getBeijingDayRange, buildSleepAwareOrClause } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
-import { emitHealthCreated, emitHealthUpdated } from '@/lib/webhook-service'
+import { prepareHealthChange, publishHealthChanges } from '@/lib/health-write-effects'
 import { findReconcilableOpenSleep } from '@/lib/sleep-trend'
-import { rescheduleIntervalRulesForRecordChange } from '@/lib/reminder-rescheduler'
 import { syncAutoVaccineReminders } from '@/lib/reminder-auto-vaccine'
+import { completeGrowthBookings } from '@/lib/growth-service'
 import { formatToothNames, groupToothEruptionsByRecord, type PrimaryToothCode } from '@/lib/tooth-eruptions'
 import { requireBabyAccess } from '@/lib/baby-access'
 
@@ -269,7 +268,7 @@ export async function POST(request: NextRequest) {
         if (matchedId) {
           const matchedOpen = openCandidates.find((item) => item.id === matchedId)!
           if (!incomingEnd) {
-            return { record: matchedOpen, previousRecord: null, mode: 'deduped' as const }
+            return { record: matchedOpen, change: null, mode: 'deduped' as const }
           }
 
           const closed = await tx.healthRecord.update({
@@ -284,15 +283,8 @@ export async function POST(request: NextRequest) {
             include: { baby: true, toothEruptions: true },
           })
 
-          await rescheduleIntervalRulesForRecordChange({
-            userId: session.user.id,
-            babyId,
-            sourceType: 'health',
-            oldRecord: matchedOpen,
-            newRecord: closed,
-            db: tx,
-          })
-          return { record: closed, previousRecord: matchedOpen, mode: 'closed' as const }
+          const change = await prepareHealthChange(tx, session.user.id, matchedOpen, closed)
+          return { record: closed, change, mode: 'closed' as const }
         }
       }
 
@@ -306,6 +298,9 @@ export async function POST(request: NextRequest) {
           medicationName: typedType === 'MEDICATION' ? (typedMedicationName ?? null) : null,
           medicationDose: typedType === 'MEDICATION' ? (typedMedicationDose ?? null) : null,
           vaccineName: typedType === 'VACCINE' ? (typedVaccineName ?? null) : null,
+          vaccineProduct: typedType === 'VACCINE' ? body.vaccineProduct as string | null : null,
+          vaccineKind: typedType === 'VACCINE' ? body.vaccineKind as string | null : null,
+          vaccineConfirmedBy: typedType === 'VACCINE' && body.vaccineProduct ? session.user.id : null,
           vaccineManufacturer: typedType === 'VACCINE' ? (typedVaccineManufacturer ?? null) : null,
           vaccineDoseNumber: typedType === 'VACCINE' ? (typedVaccineDoseNumber ?? null) : null,
           vaccineTotalDoses: typedType === 'VACCINE' ? (typedVaccineTotalDoses ?? null) : null,
@@ -342,14 +337,9 @@ export async function POST(request: NextRequest) {
         : created
       if (!completed) throw new Error('RECORD_CREATE_CONFLICT')
 
-      await rescheduleIntervalRulesForRecordChange({
-        userId: session.user.id,
-        babyId,
-        sourceType: 'health',
-        newRecord: completed,
-        db: tx,
-      })
+      const change = await prepareHealthChange(tx, session.user.id, null, completed)
       if (completed.type === 'VACCINE') {
+        await completeGrowthBookings(tx, completed.babyId)
         await syncAutoVaccineReminders({
           userId: session.user.id,
           babyId: completed.babyId,
@@ -357,24 +347,11 @@ export async function POST(request: NextRequest) {
           db: tx,
         })
       }
-      return { record: completed, previousRecord: null, mode: 'created' as const }
+      return { record: completed, change, mode: 'created' as const }
     })
 
-    const { record, previousRecord, mode } = result
-
-    if (mode === 'closed' && previousRecord) {
-      await emitHealthUpdated(session.user.id, previousRecord, record, record.baby).catch(error => {
-        logError('Failed to emit health updated webhook', error)
-      })
-    } else if (mode === 'created') {
-      await emitHealthCreated(session.user.id, record, record.baby).catch(error => {
-        logError('Failed to emit health created webhook', error)
-      })
-    }
-    revalidatePath('/')
-    revalidatePath('/stats')
-    revalidatePath('/timeline')
-    revalidatePath('/add')
+    const { record, change, mode } = result
+    if (change) await publishHealthChanges(session.user.id, [change])
 
     return NextResponse.json(record, { status: mode === 'created' ? 201 : 200, headers: noStoreHeaders })
   } catch (error) {

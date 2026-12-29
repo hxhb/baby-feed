@@ -173,23 +173,24 @@ export default function NightSleepTrendCard({
   const ongoingCount = entries.filter((entry) => entry.isOngoing).length
   // 7 晚以内整块展示，不出现滚动条；超出时按实测行高截到 7 行，行高随字号/换行自适应。
   const scrollable = sortedEntries.length > NIGHT_VISIBLE_ROWS
-  const bedtimeLabel = summary.averageBedtime
+  const enoughNights = summary.completedCount >= 3
+  const bedtimeLabel = enoughNights && summary.averageBedtime
     ? summary.averageWakeTime
       ? summary.averageBedtime + '→' + summary.averageWakeTime
       : summary.averageBedtime + '→'
     : '—'
   // 一周累计时长没有决策价值，改为展示单晚看不出来的质量指标。
   const wakeLabel =
-    summary.completedCount === 0
+    !enoughNights
       ? '—'
       : summary.totalWakeCount === 0
-        ? '无夜醒'
+        ? '无间隔'
         : (Number.isInteger(summary.averageWakeCount)
             ? String(summary.averageWakeCount)
             : summary.averageWakeCount.toFixed(1)) + ' 次/晚'
   const wakeTitle =
     summary.completedCount > 0
-      ? '共 ' + summary.totalWakeCount + ' 次夜醒，最多一晚 ' + summary.maxWakeCount + ' 次'
+      ? '共 ' + summary.totalWakeCount + ' 次记录间隔，最多一晚 ' + summary.maxWakeCount + ' 次'
       : undefined
 
   return (
@@ -208,10 +209,14 @@ export default function NightSleepTrendCard({
         </p>
       ) : (
         <>
+          <p className="mt-1 text-xs text-foreground-muted">
+            按入睡夜晚统计，{summary.completedCount} 晚有已结束记录。记录间隔不等于实际夜醒。
+            {!enoughNights && '不足 3 晚，暂不算平均值。'}
+          </p>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
             <StatItem
               label="平均/晚"
-              value={summary.averageTotalMinutes > 0 ? formatSleepDuration(summary.averageTotalMinutes) : '—'}
+              value={enoughNights ? formatSleepDuration(summary.averageTotalMinutes) : '—'}
             />
             <StatItem label="夜醒" value={wakeLabel} title={wakeTitle} />
             <StatItem
@@ -221,12 +226,12 @@ export default function NightSleepTrendCard({
                   ? formatSleepDuration(summary.longestStretchMinutes)
                   : '—'
               }
-              title="单段连续睡眠的最长时长，不受夜醒打断"
+              title="已记录的最长单段时长"
             />
             <span className="flex items-baseline gap-1 whitespace-nowrap" title="平均入睡与醒来时间，± 为入睡时间的浮动幅度">
               <span className="text-[10px] text-plum-600">作息</span>
               <span className="text-[11px] font-semibold tabular-nums text-plum-800">{bedtimeLabel}</span>
-              {summary.bedtimeSpreadMinutes > 0 ? (
+              {enoughNights && summary.bedtimeSpreadMinutes > 0 ? (
                 <span className="text-[9px] tabular-nums text-foreground-muted">
                   ±{summary.bedtimeSpreadMinutes}分
                 </span>
@@ -285,7 +290,7 @@ export default function NightSleepTrendCard({
                 formatBeijingTime(entry.bedtime) +
                 '→' +
                 (entry.wakeTime ? formatBeijingTime(entry.wakeTime) : '睡眠中')
-              const wakeText = entry.segmentCount > 1 ? '醒' + (entry.segmentCount - 1) : null
+              const wakeText = entry.segmentCount > 1 ? '间隔' + (entry.segmentCount - 1) : null
               const rowClasses = [
                 'rounded-lg transition-colors',
                 highlighted ? 'bg-plum-50' : 'hover:bg-plum-50/60',
@@ -349,7 +354,7 @@ export default function NightSleepTrendCard({
                       <p className="text-[10px] tabular-nums text-plum-700">
                         {formatNightSplitText(entry)}
                         {entry.wakeGapMinutes > 0
-                          ? ' · 夜醒合计 ' + formatSleepDuration(entry.wakeGapMinutes)
+                          ? ' · 记录间隔合计 ' + formatSleepDuration(entry.wakeGapMinutes)
                           : ''}
                       </p>
                       <ul className="mt-0.5 space-y-0.5">

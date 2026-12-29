@@ -16,12 +16,16 @@ import {
   LabelList,
 } from 'recharts'
 import type { Props as LabelProps } from 'recharts/types/component/Label'
-import { Activity, AlertTriangle, Baby as BabyIcon, ChartColumn, CheckCircle2, ChevronDown, ChevronUp, ClipboardList, Clock, Droplets, Lightbulb, Milk, Moon, Pill, Ruler, Scale, Syringe, Thermometer, TrendingUp } from 'lucide-react'
+import { AlertTriangle, Baby as BabyIcon, ChartColumn, ChevronDown, ChevronUp, Clock, Droplets, Milk, Moon, Pill, Ruler, Scale, Syringe, Thermometer, TrendingUp } from 'lucide-react'
+import { useRouter } from 'next/navigation'
 import type { LucideIcon } from 'lucide-react'
 import { dedupeRequest, invalidateRequestCache } from '@/lib/client-request-cache'
 import type { PreloadedStatsData } from '@/lib/server-stats'
-import { StatsEmptyState, StatsPanel, StatsRangePicker, StatsSegmentedTabs } from '@/components/StatsUi'
+import { StatsEmptyState, StatsPanel, StatsRangePicker } from '@/components/StatsUi'
 import MemoSection from '@/components/MemoSection'
+import { StatsToolbar } from './StatsNavigation'
+import { statsHref, type StatsTab } from '@/lib/stats-navigation'
+import { calendarAge, DAY_MS, getBeijingDateStartMs, getBeijingDateStr, getBeijingTimeStr, shiftBeijingDate } from '@/lib/beijing-date'
 import ToothGrowthStats from '@/components/ToothGrowthStats'
 import NightSleepTrendCard from '@/components/NightSleepTrendCard'
 import { formatNightDateLabel, formatSleepDuration, summarizeSleepCycleDays, type SleepCycleDay } from '@/lib/sleep-trend'
@@ -30,14 +34,48 @@ import { formatSleepLabel, pickSleepLabelStyle, sleepBarSlotWidth, sleepLabelFon
 import { generateWHOCurve } from '@/lib/who-growth-standards'
 import { getBeijingToday, formatBeijingTime, formatDurationChinese } from '@/lib/time'
 import { buildVaccineProgressGroups } from '@/lib/vaccine-progress'
+import { notifyAccessFailure } from './record-composer/composer-context'
+import { buildBmiTrend, summarizeVisitMetrics } from '@/lib/daily-metrics'
 import { buildBreastDailyRows, formatBreastDuration } from '@/lib/breast-trend'
 
 interface Baby {
   id: string
   name: string
+  role?: 'OWNER' | 'EDITOR' | 'VIEWER'
 }
 
 type StatsData = PreloadedStatsData
+
+function WeeklyComparison({ comparison }: { comparison: StatsData['comparison'] }) {
+  const { recent, previous, feeding, bottle, night, sleep } = comparison
+  const metrics = [
+    { label: '喂养次数（含辅食）', unit: '次', ...feeding },
+    { label: '瓶喂量（有量日）', unit: 'ml', ...bottle },
+    { label: '夜奶次数（有奶记录日）', unit: '次', ...night },
+    { label: '睡眠时长（夜睡和小睡均有记录）', unit: '分钟', ...sleep },
+  ]
+  return (
+    <StatsPanel padding="compact">
+      <h2 className="text-sm font-bold text-foreground">近 7 天与前 7 天的记录变化</h2>
+      <p className="mt-1 text-xs text-foreground-muted">
+        {recent.start} 至 {recent.end} 对比 {previous.start} 至 {previous.end}。以所选末日为准，不含今天，可能早于所选范围。
+      </p>
+      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+        {metrics.map(({ label, unit, recentDays, previousDays, change }) => (
+          <div key={label} className="rounded-lg bg-surface-muted px-2.5 py-2 text-xs">
+            <p className="font-semibold text-foreground">{label}</p>
+            <p className="mt-1 text-foreground-soft">
+              {change === null ? '记录不足，暂不比较' : change === 0 ? '平均记录相同' :
+                `平均每天${change > 0 ? '多' : '少'}记录 ${Math.abs(change)} ${unit}`}
+              <span className="ml-1 text-foreground-muted">（{recentDays} 天对 {previousDays} 天）</span>
+            </p>
+          </div>
+        ))}
+      </div>
+      <p className="mt-2 text-xs text-foreground-muted">每段至少有 4 天对应记录才比较。漏记也会影响结果，不能据此判断实际摄入或睡眠质量。</p>
+    </StatsPanel>
+  )
+}
 
 interface Props {
   selectedBabyId: string | null
@@ -57,12 +95,6 @@ const HEATMAP_VISIBLE_ROWS = 10
 const HEATMAP_ROW_HEIGHT_PX = 24
 const HEATMAP_ROW_GAP_PX = 3
 const HEATMAP_MAX_HEIGHT_PX = HEATMAP_VISIBLE_ROWS * HEATMAP_ROW_HEIGHT_PX + (HEATMAP_VISIBLE_ROWS - 1) * HEATMAP_ROW_GAP_PX
-
-function addUtcDays(date: string, days: number) {
-  const value = new Date(`${date}T00:00:00Z`)
-  value.setUTCDate(value.getUTCDate() + days)
-  return value.toISOString().slice(0, 10)
-}
 
 type MeasuredChartElement = ReactElement<{
   width?: number
@@ -401,13 +433,12 @@ export default function StatsComponent({
   defaultTab = 'dashboard',
 }: Props) {
   const formatTrendAxisDate = (value: number) => {
-    const date = new Date(value)
-    return `${date.getMonth() + 1}/${date.getDate()}`
+    const [, month, day] = getBeijingDateStr(value).split('-')
+    return `${Number(month)}/${Number(day)}`
   }
 
   const formatTrendTooltipLabel = (value: number) => {
-    const date = new Date(value)
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+    return `${getBeijingDateStr(value)} ${getBeijingTimeStr(value)}`
   }
 
   /**
@@ -416,12 +447,9 @@ export default function StatsComponent({
    */
   const formatBabyAge = (dateInput: string | number): string | null => {
     if (!stats?.babyBirthDate) return null
-    const birth = new Date(stats.babyBirthDate)
-    const target = typeof dateInput === 'number' ? new Date(dateInput) : new Date(dateInput)
-    const totalDays = Math.floor((target.getTime() - birth.getTime()) / (1000 * 60 * 60 * 24))
-    if (totalDays < 0) return null
-    const months = Math.floor(totalDays / 30.4375)
-    const days = Math.floor(totalDays - months * 30.4375)
+    const age = calendarAge(getBeijingDateStr(stats.babyBirthDate), getBeijingDateStr(dateInput))
+    if (!age) return null
+    const { months, days, totalDays } = age
     if (months <= 0) return `${totalDays}天`
     return `${months}月${days}天`
   }
@@ -459,8 +487,8 @@ export default function StatsComponent({
   }
 
   const formatRecordedSummaryTime = (value: string) => {
-    const date = new Date(value)
-    return `${date.getMonth() + 1}月${date.getDate()}日 ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+    const [, month, day] = getBeijingDateStr(value).split('-')
+    return `${Number(month)}月${Number(day)}日 ${getBeijingTimeStr(value)}`
   }
 
   const formatVaccineProgress = (doseNumber?: number | null, totalDoses?: number | null) => {
@@ -488,7 +516,7 @@ export default function StatsComponent({
   const [rangeSelection, setRangeSelection] = useState<StatsRangeSelection>({ kind: 'preset', days: 7 })
   const [customRange, setCustomRange] = useState(() => {
     const endDate = getBeijingToday()
-    return { startDate: addUtcDays(endDate, -6), endDate }
+    return { startDate: shiftBeijingDate(endDate, -6), endDate }
   })
   const [activeSubpage, setActiveSubpage] = useState<StatsSubpage>(defaultTab)
   const [highlightedSleepDate, setHighlightedSleepDate] = useState<string | null>(null)
@@ -511,10 +539,10 @@ export default function StatsComponent({
     return false
   })
   const [showCompletedVaccines, setShowCompletedVaccines] = useState(false)
+  const router = useRouter()
   const today = getBeijingToday()
-  const rangeDayCount = rangeSelection.kind === 'preset'
-    ? rangeSelection.days
-    : Math.floor((new Date(`${rangeSelection.endDate}T00:00:00Z`).getTime() - new Date(`${rangeSelection.startDate}T00:00:00Z`).getTime()) / (24 * 60 * 60 * 1000)) + 1
+  const rangeDayCount = stats?.lastDays.length ?? 0
+  const summary = stats ? stats.summary ?? summarizeVisitMetrics(stats) : undefined
   const rangeLabel = rangeSelection.kind === 'preset'
     ? `近 ${rangeSelection.days} 天`
     : `${rangeSelection.startDate.slice(5).replace('-', '/')} - ${rangeSelection.endDate.slice(5).replace('-', '/')}`
@@ -587,6 +615,7 @@ export default function StatsComponent({
       const cacheKey = `stats:${selectedBabyId}:${rangeQuery}`
       const data = await dedupeRequest<StatsData>(cacheKey, async () => {
         const response = await fetch(`/api/stats?babyId=${selectedBabyId}&${rangeQuery}`)
+        notifyAccessFailure(response, selectedBabyId)
         if (!response.ok) {
           const payload = await response.json().catch(() => null) as { error?: unknown } | null
           throw new Error(typeof payload?.error === 'string' ? payload.error : '获取统计数据失败')
@@ -625,7 +654,13 @@ export default function StatsComponent({
 
   useEffect(() => {
     fetchStats()
-  }, [fetchStats])
+    const refresh = () => {
+      if (selectedBabyId) invalidateRequestCache(`stats:${selectedBabyId}:`)
+      void fetchStats()
+    }
+    window.addEventListener('baby-feed:records-updated', refresh)
+    return () => window.removeEventListener('baby-feed:records-updated', refresh)
+  }, [fetchStats, selectedBabyId])
 
   useEffect(() => {
     const node = heatmapScrollRef.current
@@ -664,9 +699,9 @@ export default function StatsComponent({
     return {
       date: `${parseInt(parts[1])}/${parseInt(parts[2])}`,
       rawDate: day.date,
-      母乳时长: day.totalBreastDuration,
-      母乳瓶喂量: day.totalBreastMilkAmount,
-      奶粉量: day.totalFormulaAmount,
+      母乳时长: day.totalBreastDuration || null,
+      母乳瓶喂量: day.totalBreastMilkAmount || null,
+      奶粉量: day.totalFormulaAmount || null,
       亲喂次数: day.breastFeedingCount,
       瓶喂次数: day.breastBottleCount,
       奶粉次数: day.formulaCount,
@@ -731,11 +766,11 @@ export default function StatsComponent({
     return {
       date: `${parseInt(parts[1])}/${parseInt(parts[2])}`,
       rawDate: day.date,
-      小便: day.peeCount,
-      大便: day.poopCount,
+      小便: day.peeCount || null,
+      大便: day.poopCount || null,
     }
   }) || []
-  const hasDiaperData = diaperChartData.some(day => day.小便 > 0 || day.大便 > 0)
+  const hasDiaperData = !!summary?.diaperDays
 
   // Feeding structure trend data
   const feedingStructureData = stats?.lastDays.map(day => {
@@ -748,56 +783,16 @@ export default function StatsComponent({
       奶粉: day.formulaCount,
     }
   }) || []
-  const hasFeedingStructureData = feedingStructureData.some(day => day.亲喂 > 0 || day.瓶喂 > 0 || day.奶粉 > 0)
+  const hasFeedingStructureData = !!summary?.milkDays
 
-  // BMI trend data (combine weight + height records within ±3 days, prefer latest)
-  const bmiData = (() => {
-    const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000
-
-    // Build a sorted array of height records with timestamps (ascending by time)
-    const sortedHeights = heightRecords
-      .map(h => ({ timestamp: new Date(h.recordedAt).getTime(), height: h.height }))
-      .filter(h => h.height > 0)
-      .sort((a, b) => a.timestamp - b.timestamp)
-
-    // Find the best height record within ±3 days of target, preferring the latest one
-    const findBestHeight = (targetTimestamp: number): number | null => {
-      if (sortedHeights.length === 0) return null
-
-      let bestHeight: number | null = null
-      let bestTimestamp = -Infinity
-
-      for (const h of sortedHeights) {
-        const diff = Math.abs(h.timestamp - targetTimestamp)
-        if (diff <= THREE_DAYS_MS) {
-          // Within ±3 days range, prefer the latest record
-          if (h.timestamp > bestTimestamp) {
-            bestTimestamp = h.timestamp
-            bestHeight = h.height
-          }
-        }
-      }
-      return bestHeight
-    }
-
-    const results: { timestamp: number; label: string; BMI: number; weight: number; height: number }[] = []
-    for (const w of weightRecords) {
-      const wTimestamp = new Date(w.recordedAt).getTime()
-      const h = findBestHeight(wTimestamp)
-      if (h && h > 0) {
-        const heightM = h / 100
-        const bmi = Number((w.weight / (heightM * heightM)).toFixed(1))
-        results.push({
-          timestamp: wTimestamp,
-          label: formatTrendAxisDate(wTimestamp),
-          BMI: bmi,
-          weight: w.weight,
-          height: h,
-        })
-      }
-    }
-    return results
-  })()
+  // BMI trend data (shared ±3-day pairing engine in lib/daily-metrics.ts)
+  const bmiData = buildBmiTrend(weightRecords, heightRecords).map(point => ({
+    timestamp: point.timestamp,
+    label: formatTrendAxisDate(point.timestamp),
+    BMI: point.bmi,
+    weight: point.weight,
+    height: point.height,
+  }))
 
   // Left/right breast trend data
   const breastSideData = stats?.lastDays.map(day => {
@@ -846,7 +841,7 @@ export default function StatsComponent({
       睡眠时长: totalHours,
       趋势总时长: day.isIncomplete ? null : totalHours,
       夜间睡眠: nightHours,
-      趋势夜睡: day.isIncomplete ? null : nightHours,
+      趋势夜睡: day.isIncomplete || !nightMinutes ? null : nightHours,
       白天小睡: daytimeHours,
       睡眠次数: day.sleepCount,
       daytimeCount: day.daytimeCount,
@@ -860,10 +855,11 @@ export default function StatsComponent({
       nightWakeTime: day.nightWakeTime,
       nightCrossesMidnight: day.nightCrossesMidnight,
       isNightOngoing: day.isNightOngoing,
+      hasBoth: nightMinutes > 0 && daytimeMinutes > 0,
       isIncomplete: day.isIncomplete,
     }
   })
-  const hasSleepData = sleepChartData.some(day => day.睡眠时长 > 0 || day.睡眠次数 > 0)
+  const hasSleepData = !!summary?.recordedSleepDays
   const nightSleepTrend = stats?.nightSleepTrend ?? []
   const hasDaytimeSleep = sleepChartData.some(day => day.daytimeMinutes > 0)
 
@@ -887,12 +883,8 @@ export default function StatsComponent({
   const feedingStructureAxisTicks = pickAxisTicks(feedingStructureData.map(day => day.date))
   const breastSideAxisTicks = pickAxisTicks(breastSideData.map(day => day.date))
 
-  // Sleep summary stats（日均只统计已完整结束的醒来日，避免今天还在累计的小睡拉低均值）
   const sleepCycleSummary = summarizeSleepCycleDays(sleepCycleDays)
   const sleepActiveDays = sleepCycleSummary.activeDays
-  const sleepCompletedDays = sleepCycleSummary.completedDays
-  const avgSleepMinutes = sleepCycleSummary.averageTotalMinutes
-  const peakSleepDay = sleepCycleSummary.peakDay
   const hasIncompleteSleepDay = sleepCycleSummary.hasIncomplete
   const hasOngoingNightSleep = sleepCycleSummary.hasOngoingNight
 
@@ -901,46 +893,7 @@ export default function StatsComponent({
   const latestHeightRecord = heightRecords[heightRecords.length - 1] || null
   const previousHeightRecord = heightRecords.length > 1 ? heightRecords[heightRecords.length - 2] : null
   const latestVaccineRecord = stats?.vaccineRecords[0] || null
-  const totalMilkAmount = (stats?.totalStats.totalBreastMilkAmount || 0) + (stats?.totalStats.totalFormulaAmount || 0)
-  const activeFeedingDays = stats?.lastDays.filter(day => (
-    day.totalBreastDuration > 0 ||
-    day.totalBreastMilkAmount > 0 ||
-    day.totalFormulaAmount > 0
-  )).length || 0
-  const totalBreastfeedingSessions = stats?.lastDays.reduce((sum, day) => sum + day.breastFeedingCount, 0) || 0
-  const totalBreastMilkBottleSessions = stats?.lastDays.reduce((sum, day) => sum + day.breastBottleCount, 0) || 0
-  const totalFormulaSessions = stats?.lastDays.reduce((sum, day) => sum + day.formulaCount, 0) || 0
-
-  const averageMilkPerActiveDay = activeFeedingDays > 0 ? Math.round(totalMilkAmount / activeFeedingDays) : 0
-  const averageFeedingsPerActiveDay = activeFeedingDays > 0
-    ? (stats?.totalStats.totalFeedings || 0) / activeFeedingDays
-    : 0
-  const peakMilkIntakeDay = stats?.lastDays.reduce<StatsData['lastDays'][number] | null>((best, day) => {
-    const currentTotal = day.totalBreastMilkAmount + day.totalFormulaAmount
-    const bestTotal = best ? best.totalBreastMilkAmount + best.totalFormulaAmount : -1
-    if (!best || currentTotal > bestTotal) {
-      return day
-    }
-    return best
-  }, null) || null
-  const maxBreastfeedingDay = stats?.lastDays.reduce<StatsData['lastDays'][number] | null>((best, day) => {
-    if (!best || day.totalBreastDuration > best.totalBreastDuration) {
-      return day
-    }
-    return best
-  }, null) || null
-  const latestTemperatureDay = [...(stats?.lastDays || [])].reverse().find(day => typeof day.temperature === 'number') || null
-  const maxTemperatureDay = stats?.lastDays.reduce<StatsData['lastDays'][number] | null>((best, day) => {
-    if (typeof day.temperature !== 'number') {
-      return best
-    }
-    if (!best || typeof best.temperature !== 'number' || day.temperature > best.temperature) {
-      return day
-    }
-    return best
-  }, null) || null
-  const temperatureRecordCount = stats?.lastDays.filter(day => typeof day.temperature === 'number').length || 0
-  const adGivenDays = stats?.lastDays.filter(day => day.adGiven).length || 0
+  const latestTemperatureDay = summary?.latestTemperature
   const overallWeightChange = latestWeightRecord && weightRecords.length > 1
     ? Number((latestWeightRecord.weight - weightRecords[0].weight).toFixed(2))
     : null
@@ -953,145 +906,36 @@ export default function StatsComponent({
   const latestHeightChange = latestHeightRecord && previousHeightRecord
     ? Number((latestHeightRecord.height - previousHeightRecord.height).toFixed(1))
     : null
-  const totalPeeCount = stats?.lastDays.reduce((sum, day) => sum + day.peeCount, 0) || 0
-  const totalPoopCount = stats?.lastDays.reduce((sum, day) => sum + day.poopCount, 0) || 0
-  const diaperActiveDays = stats?.lastDays.filter(day => day.peeCount > 0 || day.poopCount > 0).length || 0
-  const averagePeePerActiveDay = diaperActiveDays > 0 ? totalPeeCount / diaperActiveDays : 0
-  const averagePoopPerActiveDay = diaperActiveDays > 0 ? totalPoopCount / diaperActiveDays : 0
-  const peakDiaperDay = stats?.lastDays.reduce<StatsData['lastDays'][number] | null>((best, day) => {
-    const currentTotal = day.peeCount + day.poopCount
-    const bestTotal = best ? best.peeCount + best.poopCount : -1
-    if (!best || currentTotal > bestTotal) {
-      return day
-    }
-    return best
-  }, null) || null
-  // --- New insight computations ---
-
-  // Night feeding stats (22:00 - 06:00)
-  const totalNightFeedings = stats?.lastDays.reduce((sum, day) => sum + day.nightFeedingCount, 0) || 0
-  const nightFeedingActiveDays = stats?.lastDays.filter(day => day.nightFeedingCount > 0).length || 0
-
-  // Left/right breast ratio
-  const totalLeftBreast = stats?.lastDays.reduce((sum, day) => sum + day.leftBreastDuration, 0) || 0
-  const totalRightBreast = stats?.lastDays.reduce((sum, day) => sum + day.rightBreastDuration, 0) || 0
+  const totalLeftBreast = summary?.leftMinutes ?? 0
+  const totalRightBreast = summary?.rightMinutes ?? 0
   const totalBreastTime = totalLeftBreast + totalRightBreast
   const leftBreastPct = totalBreastTime > 0 ? Math.round((totalLeftBreast / totalBreastTime) * 100) : 0
   const rightBreastPct = totalBreastTime > 0 ? 100 - leftBreastPct : 0
 
-  // Feeding intervals
-  const feedingIntervals = stats?.feedingIntervals || []
-  const avgFeedingInterval = feedingIntervals.length > 0
-    ? Math.round(feedingIntervals.reduce((a, b) => a + b, 0) / feedingIntervals.length)
-    : 0
-  const maxFeedingInterval = feedingIntervals.length > 0 ? Math.max(...feedingIntervals) : 0
-
-  // Consecutive no-poop days (count from today backwards)
-  const consecutiveNoPoopDays = (() => {
-    const reversed = [...(stats?.lastDays || [])].reverse()
-    let count = 0
-    for (const day of reversed) {
-      if (day.poopCount > 0) break
-      count++
-    }
-    return count
-  })()
-
-  // Baby age in days
-  const babyAgeDays = (() => {
-    const birthDate = stats?.babyBirthDate
-    if (!birthDate) return null
-    const birth = new Date(birthDate)
-    const now = new Date()
-    return Math.floor((now.getTime() - birth.getTime()) / (1000 * 60 * 60 * 24))
-  })()
-
+  // Baby age (canonical Beijing calendar age)
+  const babyCalendarAge = stats?.babyBirthDate
+    ? calendarAge(getBeijingDateStr(stats.babyBirthDate), getBeijingToday())
+    : null
+  const babyAgeDays = babyCalendarAge?.totalDays ?? null
   const babyAgeLabel = (() => {
-    if (babyAgeDays === null) return null
-    if (babyAgeDays < 30) return `${babyAgeDays}天`
-    const months = Math.floor(babyAgeDays / 30)
-    const remainDays = babyAgeDays % 30
-    if (months < 12) return remainDays > 0 ? `${months}个月${remainDays}天` : `${months}个月`
+    if (!babyCalendarAge) return null
+    const { months, days, totalDays } = babyCalendarAge
+    if (months <= 0) return `${totalDays}天`
+    if (months < 12) return days > 0 ? `${months}个月${days}天` : `${months}个月`
     const years = Math.floor(months / 12)
     const remainMonths = months % 12
     return remainMonths > 0 ? `${years}岁${remainMonths}个月` : `${years}岁`
   })()
 
-  // AD consecutive streak (from today backwards)
-  const adConsecutiveStreak = (() => {
-    const reversed = [...(stats?.lastDays || [])].reverse()
-    let count = 0
-    for (const day of reversed) {
-      if (!day.adGiven) break
-      count++
-    }
-    return count
-  })()
-
-  const adMissedRecently = (() => {
-    const reversed = [...(stats?.lastDays || [])].reverse()
-    let count = 0
-    for (const day of reversed) {
-      if (day.adGiven) break
-      count++
-    }
-    return count
-  })()
-
-  // Temperature normal range ratio
-  const normalTempDays = stats?.lastDays.filter(day =>
-    typeof day.temperature === 'number' && day.temperature >= 36 && day.temperature <= 37.5
-  ).length || 0
-  const abnormalTempDays = stats?.lastDays.filter(day =>
-    typeof day.temperature === 'number' && (day.temperature < 36 || day.temperature > 37.5)
-  ).length || 0
-
   // Medication records
   const medicationRecords = stats?.medicationRecords || []
   const uniqueMedications = [...new Set(medicationRecords.map(r => r.medicationName))]
 
-  // Daily milk amount standard deviation (feeding regularity)
-  const dailyMilkAmounts = (stats?.lastDays || [])
-    .map(day => day.totalBreastMilkAmount + day.totalFormulaAmount)
-    .filter(amount => amount > 0)
-  const milkAmountStdDev = (() => {
-    if (dailyMilkAmounts.length < 2) return null
-    const mean = dailyMilkAmounts.reduce((a, b) => a + b, 0) / dailyMilkAmounts.length
-    const variance = dailyMilkAmounts.reduce((sum, val) => sum + Math.pow(val - mean, 2), 0) / dailyMilkAmounts.length
-    return Math.round(Math.sqrt(variance))
-  })()
-  const feedingRegularity = (() => {
-    if (milkAmountStdDev === null || averageMilkPerActiveDay === 0) return null
-    const cv = milkAmountStdDev / averageMilkPerActiveDay
-    if (cv < 0.15) return '非常稳定'
-    if (cv < 0.3) return '较为稳定'
-    if (cv < 0.5) return '波动一般'
-    return '波动较大'
-  })()
-
-  const subpageTabs = [
-    {
-      key: 'dashboard',
-      label: '趋势与疫苗',
-      description: '查看趋势工作台与疫苗记录',
-      icon: TrendingUp,
-    },
-    {
-      key: 'insights',
-      label: '数据洞察',
-      description: '查看喂养、成长与健康洞察',
-      icon: Lightbulb,
-    },
-    {
-      key: 'memos',
-      label: '备忘列表',
-      description: '查看备忘录与待办事项',
-      icon: ClipboardList,
-    },
-  ]
-
-  const handleSubpageChange = (value: string) => {
-    const nextSubpage = value as StatsSubpage
+  const handleSubpageChange = (nextSubpage: StatsTab) => {
+    if (nextSubpage === 'growth') {
+      router.push(statsHref('growth', selectedBabyId))
+      return
+    }
     setActiveSubpage(nextSubpage)
 
     if (typeof window === 'undefined') return
@@ -1118,18 +962,19 @@ export default function StatsComponent({
         <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-sage-600">
           <Syringe size={14} />
-          <p className="text-sm font-bold">疫苗进度</p>
+          <p className="text-sm font-bold">疫苗产品填写进度</p>
         </div>
         {totalVaccineTypes > 0 && (
           <div className="flex items-center gap-1.5">
             {pendingVaccines.length > 0 && (
-              <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-700">待完成{pendingVaccines.length}种</span>
+              <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-700">待补{pendingVaccines.length}种</span>
             )}
-            <span className="rounded-full bg-sage-100 px-1.5 py-0.5 text-[11px] font-bold text-sage-700">{completedVaccineTypes}/{totalVaccineTypes}种</span>
+            <span className="rounded-full bg-sage-100 px-1.5 py-0.5 text-[11px] font-bold text-sage-700">填满{completedVaccineTypes}/{totalVaccineTypes}种</span>
           </div>
         )}
       </div>
 
+      <p className="mt-1 text-xs text-foreground-muted">按产品已填针次与总针数统计，不代表免疫覆盖或应接种针数。</p>
       {totalVaccineTypes > 0 ? (
         <div className="mt-2 space-y-1">
           {/* Pending vaccines - highlighted */}
@@ -1139,7 +984,7 @@ export default function StatsComponent({
                 <div className="flex items-center gap-1.5">
                   <p className="text-sm font-bold text-foreground truncate">{item.vaccineName}</p>
                   <span className="shrink-0 rounded-full bg-amber-200 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
-                    {item.remainingDoses == null ? '待完善' : `差${item.remainingDoses}针`}
+                    {item.remainingDoses == null ? '待完善' : `针次差 ${item.remainingDoses}`}
                   </span>
                 </div>
                 <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-foreground-muted">
@@ -1174,11 +1019,11 @@ export default function StatsComponent({
           )}
           {/* Latest record timestamp */}
           {latestVaccineRecord && (
-            <p className="text-[11px] text-foreground-subtle pl-0.5">最近接种 {formatRecordedSummaryTime(latestVaccineRecord.recordedAt)}</p>
+            <p className="text-[11px] text-foreground-subtle pl-0.5">最近记录 {formatRecordedSummaryTime(latestVaccineRecord.recordedAt)}</p>
           )}
         </div>
       ) : (
-        <p className="mt-2 text-xs text-foreground-subtle">暂无疫苗记录，添加后可查看接种进度</p>
+        <p className="mt-2 text-xs text-foreground-subtle">暂无疫苗记录，添加后可查看填写进度</p>
       )}
     </div>
   )
@@ -1201,18 +1046,10 @@ export default function StatsComponent({
         </StatsPanel>
       ) : null}
 
-      {stats && (
+      {stats && summary && (
         <>
-          <StatsPanel padding="toolbar">
-            <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-3">
-              <StatsSegmentedTabs
-                items={subpageTabs}
-                value={activeSubpage}
-                onChange={handleSubpageChange}
-                className="w-full lg:flex-1"
-              />
-              {activeSubpage !== 'memos' ? (
-                <div className="border-t border-border-soft px-1 pt-2 lg:ml-auto lg:w-auto lg:shrink-0 lg:border-l lg:border-t-0 lg:pl-3 lg:pt-0">
+          <StatsToolbar value={activeSubpage} onChange={handleSubpageChange}
+              rangePicker={activeSubpage !== 'memos' ? (
                   <StatsRangePicker
                     value={rangeSelection.kind === 'preset' ? rangeSelection.days : 'custom'}
                     onChange={(days) => setRangeSelection({ kind: 'preset', days })}
@@ -1225,10 +1062,15 @@ export default function StatsComponent({
                     }}
                     loading={statsRefreshing}
                   />
-                </div>
-              ) : null}
-            </div>
-          </StatsPanel>
+              ) : undefined}>
+            {babies.length > 1 && <label className="flex min-h-11 items-center justify-between gap-3 text-sm text-foreground-soft">
+              <span>正在查看</span>
+              <select aria-label="切换宝宝" className="min-h-11 min-w-0 max-w-[65%] truncate rounded-xl bg-surface-muted px-3 font-semibold"
+                value={selectedBabyId ?? ''} onChange={event => router.replace(statsHref(activeSubpage, event.target.value), { scroll: false })}>
+                {babies.map(baby => <option key={baby.id} value={baby.id}>{baby.name}{baby.role === 'VIEWER' ? ' · 只读' : ''}</option>)}
+              </select>
+            </label>}
+          </StatsToolbar>
 
           {activeSubpage === 'dashboard' && (
             <>
@@ -1243,19 +1085,23 @@ export default function StatsComponent({
                   </p>
                 </div>
 
+                {stats.comparison && <div className="mt-3"><WeeklyComparison comparison={stats.comparison} /></div>}
                 <div className="mt-4 grid gap-4 xl:grid-cols-2">
                   <div className="min-w-0 rounded-card border border-orange-100/90 bg-surface p-3.5 shadow-card xl:col-span-2">
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <p className="text-sm font-semibold text-foreground">喂养趋势</p>
                         <p className="mt-0.5 text-xs text-foreground-muted">
-                          左轴：奶量(ml) · 右轴：亲喂时长(分钟)
+                          左轴：已记录瓶喂量(ml) · 右轴：亲喂时长(分钟)
                         </p>
                       </div>
                       <span className="rounded-full bg-orange-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800/80 border border-orange-100">
-                        双轴独立量纲
+                        {summary.milkMl === null ? '未记录瓶喂量' : `${summary.bottleDays} 天有量`}
                       </span>
                     </div>
+                    <p className="mb-2 text-xs text-foreground-muted">
+                      喂养记录 {summary.feedingDays} 天，亲喂 {summary.nursingCount ?? 0} 次，辅食 {summary.solidMeals} 次。瓶喂量不含亲喂，不能推算全天摄入。
+                    </p>
                     <StableResponsiveChart className="min-w-0 h-60 sm:h-72 -mx-1">
                       <ComposedChart data={chartData} margin={{ top: 24, right: 18, left: 0, bottom: 0 }} barGap={1} barCategoryGap="20%" style={{ outline: 'none' }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
@@ -1482,32 +1328,14 @@ export default function StatsComponent({
                       <>
                         {/* Summary row */}
                         <div className="mb-1.5 mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[10px] text-clay-600">
-                          <span className="flex items-baseline gap-1" title="只统计已完整结束的醒来日，不含今天还在累计的记录">
-                            日均
-                            <span className="text-[11px] font-bold text-clay-800 tabular-nums">
-                              {avgSleepMinutes > 0 ? formatDurationChinese(avgSleepMinutes, true) : '—'}
-                            </span>
-                          </span>
-                          <span className="flex items-baseline gap-1">
-                            最长
-                            <span className="text-[11px] font-bold text-clay-800 tabular-nums">
-                              {peakSleepDay && peakSleepDay.totalMinutes > 0
-                                ? formatDurationChinese(peakSleepDay.totalMinutes, true)
-                                : '—'}
-                            </span>
-                          </span>
-                          <span className="flex items-baseline gap-1" title="已完成整晚睡眠的天数">
-                            天数
-                            <span className="text-[11px] font-bold text-clay-800 tabular-nums">
-                              {sleepCompletedDays > 0 ? sleepCompletedDays : sleepActiveDays}天
-                            </span>
-                          </span>
+                          <span>有记录 {sleepActiveDays} 天 · 仅小睡 {summary.napOnlyDays} 天 · 仅夜睡 {summary.nightOnlyDays} 天</span>
                           {hasIncompleteSleepDay ? (
                             <span className="rounded-full bg-plum-50 px-1.5 py-0.5 text-[10px] font-medium text-plum-700">
                               {hasOngoingNightSleep ? '夜睡进行中' : '今日累计中'}
                             </span>
                           ) : null}
                         </div>
+                        <p className="text-xs text-foreground-muted">{summary.sleepText}。柱高只表示已记录时长。</p>
                         <StableResponsiveChart className="min-w-0 h-56 sm:h-64 -ml-2" onWidthChange={setSleepChartWidth}>
                           <ComposedChart data={sleepChartData} margin={{ top: 24, right: 18, left: -10, bottom: 0 }} style={{ outline: 'none' }}>
                             <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
@@ -1539,11 +1367,11 @@ export default function StatsComponent({
                                       </span>
                                     ) : null}
                                   </p>
-                                  <p className="mt-1 text-clay-600">合计：{durationStr}</p>
+                                  <p className="mt-1 text-clay-600">记录合计：{durationStr}</p>
                                   {d.nightMinutes > 0 ? (
                                     <p className="text-plum-600">
                                       昨夜睡眠：{formatSleepDuration(d.nightMinutes)}
-                                      {nightWakeCount > 0 ? ` · 夜醒${nightWakeCount}次` : ''}
+                                      {nightWakeCount > 0 ? ` · 记录间隔${nightWakeCount}次` : ''}
                                     </p>
                                   ) : null}
                                   {nightRangeStr ? (
@@ -1555,7 +1383,10 @@ export default function StatsComponent({
                                       {d.daytimeCount > 0 ? `（${d.daytimeCount}次）` : ''}
                                     </p>
                                   ) : null}
-                                  <p className="text-plum-600">次数：{d.睡眠次数}次</p>
+                                  {d.totalMinutes > 0 && !d.hasBoth && (
+                                    <p className="text-foreground-muted">{d.nightMinutes ? '未记录小睡' : '未记录夜间睡眠'}</p>
+                                  )}
+                                  <p className="text-plum-600">记录：{d.睡眠次数}段</p>
                                   {d.isIncomplete ? (
                                     <p className="mt-1 text-[10px] text-foreground-muted">
                                       {d.isNightOngoing ? '夜睡尚未结束，暂不计入日均' : '今天还在累计小睡，暂不计入日均'}
@@ -1604,7 +1435,7 @@ export default function StatsComponent({
                             <>
                               <span className="flex items-center gap-1">
                                 <span className="h-0 w-4 border-t-2 border-plum-500" />
-                                总睡眠
+                                总睡眠记录
                               </span>
                               <span className="flex items-center gap-1">
                                 <span className="h-0 w-4 border-t-2 border-dashed border-plum-500" />
@@ -1632,7 +1463,7 @@ export default function StatsComponent({
                     ) : (
                       <StatsEmptyState
                         icon={Moon}
-                        title="暂无睡眠记录"
+                        title={summary.sleepText}
                         description="添加睡眠记录后，这里会展示每日睡眠趋势"
                       />
                     )}
@@ -1711,17 +1542,18 @@ export default function StatsComponent({
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
                     <Syringe size={15} className="text-sage-500" />
-                    <h3 className="text-sm font-bold text-foreground">疫苗记录</h3>
+                    <h3 className="text-sm font-bold text-foreground">疫苗产品填写进度</h3>
                   </div>
                   {vaccineProgressSummary.length > 0 && (
                     <div className="flex items-center gap-1.5">
                       {pendingVaccines.length > 0 && (
-                        <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-700">待完成{pendingVaccines.length}种</span>
+                        <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-700">待补{pendingVaccines.length}种</span>
                       )}
-                      <span className="rounded-full bg-sage-100 px-1.5 py-0.5 text-[11px] font-bold text-sage-700">{completedVaccineTypes}/{totalVaccineTypes}种</span>
+                      <span className="rounded-full bg-sage-100 px-1.5 py-0.5 text-[11px] font-bold text-sage-700">填满{completedVaccineTypes}/{totalVaccineTypes}种</span>
                     </div>
                   )}
                 </div>
+                <p className="mt-1 text-xs text-foreground-muted">按产品已填针次与总针数统计，不代表免疫覆盖或应接种针数。</p>
                 {stats.vaccineRecords.length > 0 ? (
                   <div className="mt-2.5">
                     {/* Pending vaccines - always visible */}
@@ -1735,7 +1567,7 @@ export default function StatsComponent({
                                 <div className="flex items-center gap-1.5">
                                   <p className="text-sm font-bold text-foreground truncate">{item.vaccineName}</p>
                                   <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold bg-amber-200 text-amber-800">
-                                    {item.remainingDoses == null ? '待完善' : `差${item.remainingDoses}针`}
+                                    {item.remainingDoses == null ? '待完善' : `针次差 ${item.remainingDoses}`}
                                   </span>
                                 </div>
                                 <div className="mt-0.5 flex items-center gap-1 text-[11px] text-foreground-muted">
@@ -1788,7 +1620,7 @@ export default function StatsComponent({
                           className="flex w-full items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium text-foreground-subtle transition hover:bg-surface-muted hover:text-foreground-soft"
                         >
                           {showCompletedVaccines ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-                          已完成 ({completedVaccineTypes})
+                          已填满 ({completedVaccineTypes})
                         </button>
                         {showCompletedVaccines && (
                           <div className="mt-1 grid gap-2 sm:grid-cols-2">
@@ -1800,7 +1632,7 @@ export default function StatsComponent({
                                     <div className="flex items-center gap-1.5">
                                       <p className="text-sm font-bold text-foreground truncate">{item.vaccineName}</p>
                                       <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold bg-emerald-200 text-emerald-800">
-                                        已完成
+                                        已填满
                                       </span>
                                     </div>
                                     <div className="mt-0.5 flex items-center gap-1 text-[11px] text-foreground-muted">
@@ -1859,6 +1691,7 @@ export default function StatsComponent({
                 <ToothGrowthStats
                   records={stats.toothEruptionRecords || []}
                   babyId={selectedBabyId}
+                  canEdit={stats.baby.id === selectedBabyId && babies.some(baby => baby.id === selectedBabyId && (baby.role === 'OWNER' || baby.role === 'EDITOR'))}
                   onRecordsChanged={fetchStats}
                 />
               ) : null}
@@ -1871,6 +1704,7 @@ export default function StatsComponent({
                 <MemoSection
                   memoRecords={stats.memoRecords || []}
                   babyId={selectedBabyId}
+                  canEdit={stats.baby.id === selectedBabyId && babies.some(baby => baby.id === selectedBabyId && (baby.role === 'OWNER' || baby.role === 'EDITOR'))}
                 />
               )}
             </>
@@ -1898,10 +1732,10 @@ export default function StatsComponent({
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border-strong bg-surface-deep sm:grid-cols-4">
                   {[
-                    { label: '喂养总次数', value: `${stats.totalStats.totalFeedings}`, unit: '次' },
-                    { label: '奶量总计', value: `${totalMilkAmount}`, unit: 'ml' },
-                    { label: '日均睡眠', value: avgSleepMinutes > 0 ? formatDurationChinese(avgSleepMinutes, true) : '-', unit: '' },
-                    { label: '尿布记录', value: `${totalPeeCount + totalPoopCount}`, unit: '次' },
+                    { label: '喂养记录', value: `${summary.feedingCount}`, unit: '次' },
+                    { label: '已记录瓶喂量', value: summary.milkMl ?? '未记录', unit: summary.milkMl === null ? '' : 'ml' },
+                    { label: '有睡眠记录', value: summary.recordedSleepDays, unit: '天' },
+                    { label: '有排泄记录', value: summary.diaperDays, unit: '天' },
                   ].map(item => (
                     <div key={item.label} className="min-w-0 bg-surface px-3 py-3">
                       <p className="text-[11px] font-medium text-foreground-muted">{item.label}</p>
@@ -1911,8 +1745,10 @@ export default function StatsComponent({
                     </div>
                   ))}
                 </div>
-                <p className="mt-2 text-[11px] text-foreground-muted">喂养记录覆盖 {activeFeedingDays}/{rangeDayCount} 天 · 睡眠记录覆盖 {sleepActiveDays}/{rangeDayCount} 天</p>
+                <p className="mt-2 text-xs text-foreground-muted">{summary.sleepText}</p>
               </section>
+
+              {stats.comparison && <WeeklyComparison comparison={stats.comparison} />}
 
               {/* Feeding insights */}
               <section className="rounded-card border border-border-strong bg-surface p-3 shadow-card sm:p-4" aria-labelledby="feeding-insights-title">
@@ -1927,74 +1763,68 @@ export default function StatsComponent({
                 <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
                   <div className="rounded-lg bg-surface-muted px-2.5 py-2.5">
                     <p className="text-[11px] text-foreground-muted">喂养次数</p>
-                    <p className="text-base font-bold text-foreground">{stats.totalStats.totalFeedings}</p>
+                    <p className="text-base font-bold text-foreground">{summary.feedingCount}</p>
                   </div>
                   <div className="rounded-lg bg-surface-muted px-2.5 py-2.5">
                     <p className="text-[11px] text-foreground-muted">亲喂时长</p>
-                    <p className="text-base font-bold text-foreground">{formatMinutes(stats.totalStats.totalBreastDuration)}</p>
+                    <p className="text-base font-bold text-foreground">{totalBreastTime ? formatMinutes(totalBreastTime) : '未记录'}</p>
                   </div>
                   <div className="rounded-lg bg-surface-muted px-2.5 py-2.5">
-                    <p className="text-[11px] text-foreground-muted">奶量总计</p>
-                    <p className="text-base font-bold text-foreground">{totalMilkAmount}<span className="text-xs font-medium">ml</span></p>
+                    <p className="text-[11px] text-foreground-muted">已记录瓶喂量</p>
+                    <p className="text-base font-bold text-foreground">{summary.milkMl === null ? '未记录' : `${summary.milkMl} ml`}</p>
                   </div>
                   <div className="rounded-lg bg-surface-muted px-2.5 py-2.5">
                     <p className="text-[11px] text-foreground-muted">记录天数</p>
-                    <p className="text-base font-bold text-foreground">{activeFeedingDays}<span className="text-xs font-medium">/{rangeDayCount}</span></p>
+                    <p className="text-base font-bold text-foreground">{summary.feedingDays}<span className="text-xs font-medium">/{rangeDayCount}</span></p>
                   </div>
                 </div>
 
                 {/* Secondary metrics row */}
-                <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+                <div className="mt-1.5 grid grid-cols-2 gap-1.5">
                   <div className="rounded-lg border border-border-strong px-2 py-2 text-center">
-                    <p className="text-[11px] text-brand-600">日均奶量</p>
-                    <p className="text-sm font-bold text-foreground">{averageMilkPerActiveDay}<span className="text-[11px] font-medium">ml</span></p>
+                    <p className="text-[11px] text-brand-600">瓶喂有量日均 · {summary.bottleDays} 天</p>
+                    <p className="text-sm font-bold text-foreground">{summary.averageBottleMl === null ? '未记录瓶喂量' : `${summary.averageBottleMl} ml`}</p>
                   </div>
                   <div className="rounded-lg border border-border-strong px-2 py-2 text-center">
-                    <p className="text-[11px] text-sage-600">日均频次</p>
-                    <p className="text-sm font-bold text-foreground">{averageFeedingsPerActiveDay > 0 ? averageFeedingsPerActiveDay.toFixed(1) : '-'}<span className="text-[11px] font-medium">次</span></p>
-                  </div>
-                  <div className="rounded-lg border border-border-strong px-2 py-2 text-center">
-                    <p className="text-[11px] text-clay-600">喂养规律</p>
-                    <p className="text-sm font-bold text-foreground">{feedingRegularity || '-'}</p>
+                    <p className="text-[11px] text-sage-600">喂养记录日均 · {summary.feedingDays} 天</p>
+                    <p className="text-sm font-bold text-foreground">{summary.averageFeedingCount === null ? '暂无记录' : `${summary.averageFeedingCount} 次`}</p>
                   </div>
                 </div>
 
                 {/* Feeding type tags */}
                 <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
-                  <span className="rounded-full bg-slate-800 px-2.5 py-0.5 font-semibold text-white">亲喂{totalBreastfeedingSessions}次</span>
-                  <span className="rounded-full bg-orange-100 px-2.5 py-0.5 font-semibold text-brand-700">瓶喂{totalBreastMilkBottleSessions}次</span>
-                  <span className="rounded-full bg-sage-100 px-2.5 py-0.5 font-semibold text-sage-700">奶粉{totalFormulaSessions}次</span>
-                  {totalNightFeedings > 0 && (
-                    <span className="rounded-full bg-plum-100 px-2.5 py-0.5 font-semibold text-plum-700">夜奶{totalNightFeedings}次</span>
-                  )}
+                  <span className="rounded-full bg-slate-800 px-2.5 py-0.5 font-semibold text-white">亲喂{summary.nursingCount ?? 0}次 · {summary.nursingDays}天</span>
+                  <span className="rounded-full bg-orange-100 px-2.5 py-0.5 font-semibold text-brand-700">母乳瓶喂{summary.breastBottleCount}次</span>
+                  <span className="rounded-full bg-sage-100 px-2.5 py-0.5 font-semibold text-sage-700">奶粉{summary.formulaCount}次</span>
+                  <span className="rounded-full bg-surface-muted px-2.5 py-0.5 font-semibold text-foreground-soft">辅食{summary.solidMeals}次 · {summary.solidDays}天</span>
                 </div>
 
                 {/* New insights: intervals + night + L/R ratio */}
                 <div className="mt-2 grid grid-cols-2 gap-1.5">
-                  {avgFeedingInterval > 0 && (
+                  {summary.averageIntervalMinutes !== null && (
                     <div className="flex items-center gap-2 rounded-lg border border-orange-100 bg-surface px-2.5 py-2">
                       <Clock size={14} className="shrink-0 text-brand-500" />
                       <div className="min-w-0">
-                        <p className="text-[11px] text-foreground-muted">平均喂养间隔</p>
-                        <p className="text-sm font-bold text-foreground">{formatMinutes(avgFeedingInterval)}</p>
-                        {maxFeedingInterval > 0 && <p className="text-[11px] text-foreground-subtle">最长 {formatMinutes(maxFeedingInterval)}</p>}
+                        <p className="text-[11px] text-foreground-muted">记录间隔均值（不足12小时）</p>
+                        <p className="text-sm font-bold text-foreground">{formatMinutes(summary.averageIntervalMinutes)}</p>
+                        {summary.maxIntervalMinutes !== null && <p className="text-[11px] text-foreground-subtle">最长 {formatMinutes(summary.maxIntervalMinutes)}</p>}
                       </div>
                     </div>
                   )}
-                  {totalNightFeedings > 0 && (
+                  {summary.milkDays > 0 && (
                     <div className="flex items-center gap-2 rounded-lg border border-border-strong bg-surface px-2.5 py-2">
                       <Moon size={14} className="shrink-0 text-brand-600" />
                       <div className="min-w-0">
-                        <p className="text-[11px] text-foreground-muted">夜间喂养(22-06时)</p>
-                        <p className="text-sm font-bold text-foreground">{totalNightFeedings}次 / {nightFeedingActiveDays}天</p>
-                        <p className="text-[11px] text-foreground-subtle">日均 {nightFeedingActiveDays > 0 ? (totalNightFeedings / nightFeedingActiveDays).toFixed(1) : '0'}次</p>
+                        <p className="text-[11px] text-foreground-muted">夜奶记录（22–06时，不含辅食）</p>
+                        <p className="text-sm font-bold text-foreground">{summary.nightCount ? `${summary.nightCount}次 · ${summary.nightDays}天` : '未记录夜奶'}</p>
+                        <p className="text-[11px] text-foreground-subtle">按 {summary.milkDays} 天奶类记录日均 {summary.averageNightCount} 次</p>
                       </div>
                     </div>
                   )}
                   {totalBreastTime > 0 && (
                     <div className="col-span-2 rounded-lg border border-border-strong bg-surface px-2.5 py-2">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-[11px] text-foreground-muted">左右乳喂养比例</p>
+                        <p className="text-[11px] text-foreground-muted">已记录左右侧时长占比</p>
                         <p className="text-xs font-bold text-foreground-soft">{formatMinutes(totalLeftBreast)} / {formatMinutes(totalRightBreast)}</p>
                       </div>
                       <div className="mt-1.5 flex h-2.5 overflow-hidden rounded-full bg-surface-sunken">
@@ -2009,18 +1839,10 @@ export default function StatsComponent({
                   )}
                 </div>
 
-                {/* Peak days summary - compact text */}
-                <div className="mt-2 space-y-1.5 border-t border-border-soft pt-2 text-xs leading-[18px] text-foreground-muted">
-                  {peakMilkIntakeDay && (peakMilkIntakeDay.totalBreastMilkAmount + peakMilkIntakeDay.totalFormulaAmount > 0) && (
-                    <p className="flex items-start gap-1.5"><TrendingUp size={13} className="mt-0.5 shrink-0 text-brand-600" aria-hidden="true" /><span>{peakMilkIntakeDay.date} 奶量最高 <strong className="font-semibold text-brand-700">{peakMilkIntakeDay.totalBreastMilkAmount + peakMilkIntakeDay.totalFormulaAmount}ml</strong></span></p>
-                  )}
-                  {maxBreastfeedingDay && maxBreastfeedingDay.totalBreastDuration > 0 && (
-                    <p className="flex items-start gap-1.5"><Clock size={13} className="mt-0.5 shrink-0 text-sage-600" aria-hidden="true" /><span>{maxBreastfeedingDay.date} 亲喂最长 <strong className="font-semibold text-sage-700">{formatMinutes(maxBreastfeedingDay.totalBreastDuration)}</strong></span></p>
-                  )}
-                  {milkAmountStdDev !== null && averageMilkPerActiveDay > 0 && (
-                    <p className="flex items-start gap-1.5"><Activity size={13} className="mt-0.5 shrink-0 text-foreground-muted" aria-hidden="true" /><span>日奶量波动 ±{milkAmountStdDev}ml（均值 {averageMilkPerActiveDay}ml）</span></p>
-                  )}
-                </div>
+                <p className="mt-2 border-t border-border-soft pt-2 text-xs leading-[18px] text-foreground-muted">
+                  {summary.bottleCount > 0 && `${summary.bottleCount} 次瓶喂中 ${summary.measuredBottleCount} 次有量。`}
+                  喂养次数含辅食，亲喂不折算为奶量。记录不能代表全天总摄入。
+                </p>
               </section>
 
               {/* Growth + Diaper + Health */}
@@ -2082,26 +1904,23 @@ export default function StatsComponent({
                     <h2 id="diaper-insight-title" className="text-sm font-bold">大小便</h2>
                   </div>
                   <div className="mt-2 space-y-1.5">
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <div className="rounded-lg bg-sage-50 px-2 py-2 text-center">
-                        <p className="text-[11px] text-sage-600">小便</p>
-                        <p className="text-base font-bold text-foreground">{totalPeeCount}<span className="text-xs">次</span></p>
-                        <p className="text-[11px] text-foreground-subtle">日均{diaperActiveDays > 0 ? averagePeePerActiveDay.toFixed(1) : '-'}</p>
-                      </div>
-                      <div className="rounded-lg bg-amber-50 px-2 py-2 text-center">
-                        <p className="text-[11px] text-amber-600">大便</p>
-                        <p className="text-base font-bold text-foreground">{totalPoopCount}<span className="text-xs">次</span></p>
-                        <p className="text-[11px] text-foreground-subtle">日均{diaperActiveDays > 0 ? averagePoopPerActiveDay.toFixed(1) : '-'}</p>
-                      </div>
-                    </div>
-                    {consecutiveNoPoopDays >= 2 && (
-                      <div className="rounded-lg bg-red-50 border border-red-100 px-2.5 py-2">
-                        <p className="flex items-start gap-1.5 text-xs font-semibold text-red-700"><AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" /><span>已连续 {consecutiveNoPoopDays} 天未记录大便</span></p>
-                      </div>
-                    )}
-                    {peakDiaperDay && (peakDiaperDay.peeCount > 0 || peakDiaperDay.poopCount > 0) && (
-                      <p className="text-[11px] text-foreground-subtle">高峰 {peakDiaperDay.date} 小便{peakDiaperDay.peeCount}+大便{peakDiaperDay.poopCount}</p>
-                    )}
+                    <p className="text-xs text-foreground-muted">{stats.lastDays[0]?.date} 至 {stats.lastDays.at(-1)?.date}</p>
+                    {hasDiaperData ? (
+                      <>
+                        <p className="text-xs text-foreground-muted">{summary.diaperDays} 天有排泄记录</p>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <div className="rounded-lg bg-sage-50 px-2 py-2 text-center">
+                            <p className="text-[11px] text-sage-600">小便记录</p>
+                            <p className="text-base font-bold text-foreground">{summary.peeCount ? `${summary.peeCount} 次` : '未记录'}</p>
+                          </div>
+                          <div className="rounded-lg bg-amber-50 px-2 py-2 text-center">
+                            <p className="text-[11px] text-amber-600">大便记录</p>
+                            <p className="text-base font-bold text-foreground">{summary.poopCount ? `${summary.poopCount} 次` : '未记录'}</p>
+                          </div>
+                        </div>
+                      </>
+                    ) : <p className="text-sm text-foreground-muted">所选区间暂无大小便记录</p>}
+                    <p className="text-xs text-foreground-muted">未记录不代表未发生。</p>
                   </div>
                 </section>
 
@@ -2109,44 +1928,30 @@ export default function StatsComponent({
                 <section className="rounded-card border border-border-strong bg-surface p-3 shadow-card" aria-labelledby="health-insight-title">
                   <div className="flex items-center gap-1.5 text-brand-700">
                     <Thermometer size={14} />
-                    <h2 id="health-insight-title" className="text-sm font-bold">健康提醒</h2>
+                    <h2 id="health-insight-title" className="text-sm font-bold">体温与补剂记录</h2>
                   </div>
                   <div className="mt-2 space-y-1.5">
                     {/* Temperature */}
                     <div className="rounded-lg bg-amber-50 px-2.5 py-2">
                       <div className="flex items-center justify-between">
                         <p className="text-[11px] text-amber-600">体温覆盖</p>
-                        <p className="text-xs font-bold text-foreground-soft">{temperatureRecordCount}/{rangeDayCount}天</p>
+                        <p className="text-xs font-bold text-foreground-soft">{summary.temperatureDays}/{rangeDayCount}天</p>
                       </div>
-                      {temperatureRecordCount > 0 && (
-                        <div className="mt-1 flex gap-1.5">
-                          {normalTempDays > 0 && (
-                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">正常{normalTempDays}天</span>
-                          )}
-                          {abnormalTempDays > 0 && (
-                            <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-600">异常{abnormalTempDays}天</span>
-                          )}
-                        </div>
-                      )}
                       {latestTemperatureDay && (
                         <p className="mt-1 text-[11px] text-foreground-muted">最近 <span className="font-semibold">{latestTemperatureDay.temperature}°C</span> ({latestTemperatureDay.date})</p>
-                      )}
-                      {maxTemperatureDay && typeof maxTemperatureDay.temperature === 'number' && maxTemperatureDay.temperature > 37.5 && (
-                        <p className="mt-0.5 flex items-center gap-1 text-[11px] text-red-700"><AlertTriangle size={12} aria-hidden="true" />最高 {maxTemperatureDay.temperature}°C ({maxTemperatureDay.date})</p>
                       )}
                     </div>
                     {/* AD */}
                     <div className="rounded-lg bg-orange-50 px-2.5 py-2">
                       <div className="flex items-center justify-between">
-                        <p className="text-[11px] text-orange-600">AD补充</p>
-                        <p className="text-xs font-bold text-foreground-soft">{adGivenDays}/{rangeDayCount}天</p>
+                        <p className="text-[11px] text-orange-600">维生素 AD</p>
+                        <p className="text-xs font-bold text-foreground-soft">{summary.adDays}/{rangeDayCount}天</p>
                       </div>
-                      {adConsecutiveStreak > 0 && (
-                        <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-emerald-700"><CheckCircle2 size={12} aria-hidden="true" />已连续服用 {adConsecutiveStreak} 天</p>
-                      )}
-                      {adConsecutiveStreak === 0 && adMissedRecently > 0 && (
-                        <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-amber-700"><Pill size={12} aria-hidden="true" />已 {adMissedRecently} 天未服用</p>
-                      )}
+                      <div className="mt-1 flex items-center justify-between">
+                        <p className="text-[11px] text-orange-600">维生素 D</p>
+                        <p className="text-xs font-bold text-foreground-soft">{summary.vitaminDDays}/{rangeDayCount}天</p>
+                      </div>
+                      <p className="mt-1 text-xs text-foreground-muted">分别统计有记录的天数，未记录不代表未服用。</p>
                     </div>
                   </div>
                 </section>
@@ -2356,12 +2161,12 @@ export default function StatsComponent({
                 {/* WHO Growth Curve - Weight */}
                 {stats.babyBirthDate && (() => {
                   const gender = stats.babyGender || 'MALE'
-                  const birthDate = new Date(stats.babyBirthDate!)
+                  const birthStartMs = getBeijingDateStartMs(getBeijingDateStr(stats.babyBirthDate!))
 
                   // Convert weight records to age-in-months data points
                   const weightAgeData = (stats.weightTrend || []).map(p => {
                     const recordDate = new Date(p.recordedAt)
-                    const ageMonths = (recordDate.getTime() - birthDate.getTime()) / (1000 * 60 * 60 * 24 * 30.4375)
+                    const ageMonths = (recordDate.getTime() - birthStartMs) / (DAY_MS * 30.4375)
                     return {
                       ageMonths: Number(ageMonths.toFixed(2)),
                       value: p.weight,
@@ -2528,11 +2333,11 @@ export default function StatsComponent({
                 {/* WHO Growth Curve - Height */}
                 {stats.babyBirthDate && (() => {
                   const gender = stats.babyGender || 'MALE'
-                  const birthDate = new Date(stats.babyBirthDate!)
+                  const birthStartMs = getBeijingDateStartMs(getBeijingDateStr(stats.babyBirthDate!))
 
                   const heightAgeData = (stats.heightTrend || []).map(p => {
                     const recordDate = new Date(p.recordedAt)
-                    const ageMonths = (recordDate.getTime() - birthDate.getTime()) / (1000 * 60 * 60 * 24 * 30.4375)
+                    const ageMonths = (recordDate.getTime() - birthStartMs) / (DAY_MS * 30.4375)
                     return {
                       ageMonths: Number(ageMonths.toFixed(2)),
                       value: p.height,

@@ -6,6 +6,7 @@ import {
   recordTypeMatches,
   type IntervalTriggerConfig,
 } from '@/lib/reminder-core'
+import { findActiveOngoingSleep, MAX_SLEEP_MINUTES } from '@/lib/sleep-trend'
 
 type ReminderDb = Pick<
   Prisma.TransactionClient,
@@ -63,16 +64,32 @@ export async function getIntervalSourceSnapshot(
 
   const isSleepOnly = config.filterCondition?.type?.length === 1 && config.filterCondition.type[0] === 'SLEEP'
   if (isSleepOnly) {
-    const ongoing = await db.healthRecord.findFirst({
-      where: { babyId: rule.babyId, type: 'SLEEP', sleepEndTime: null },
-      orderBy: [{ sleepStartTime: 'desc' }, { id: 'desc' }],
-      select: { id: true, type: true, sleepStartTime: true, recordedAt: true },
+    const nowMs = Date.now()
+    const recentSince = new Date(nowMs - MAX_SLEEP_MINUTES * 2 * 60_000)
+    const recentSleeps = await db.healthRecord.findMany({
+      where: {
+        babyId: rule.babyId,
+        type: 'SLEEP',
+        OR: [
+          { sleepStartTime: { gte: recentSince } },
+          { sleepEndTime: { gte: recentSince } },
+          { recordedAt: { gte: recentSince } },
+        ],
+      },
+      orderBy: [{ sleepStartTime: 'asc' }, { id: 'asc' }],
+      select: { id: true, type: true, sleepStartTime: true, sleepEndTime: true, recordedAt: true },
     })
-    if (ongoing) {
+    const activeOngoing = findActiveOngoingSleep(
+      recentSleeps
+        .filter((row): row is typeof row & { sleepStartTime: Date } => row.sleepStartTime !== null)
+        .map(row => ({ id: row.id, startTime: row.sleepStartTime, endTime: row.sleepEndTime })),
+      nowMs,
+    )
+    if (activeOngoing) {
       return {
-        sourceRecordId: ongoing.id,
-        sourceRecordTime: ongoing.sleepStartTime ?? ongoing.recordedAt,
-        sourceRecordType: ongoing.type,
+        sourceRecordId: activeOngoing.id,
+        sourceRecordTime: new Date(activeOngoing.startTime),
+        sourceRecordType: 'SLEEP',
         ongoing: true,
       }
     }

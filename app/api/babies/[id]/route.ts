@@ -6,7 +6,7 @@ import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
 import { noStoreHeaders } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
-import { requireBabyAccess } from '@/lib/baby-access'
+import { getBabyForUser, requireBabyAccess } from '@/lib/baby-access'
 import { checkTextContent } from '@/lib/wechat-security'
 
 export async function GET(
@@ -44,7 +44,7 @@ export async function GET(
       return NextResponse.json({ error: access.error }, { status: access.status, headers: noStoreHeaders })
     }
 
-    const baby = await prisma.baby.findUnique({ where: { id } })
+    const baby = await getBabyForUser(session.user.id, id)
 
     if (!baby) {
       return NextResponse.json({ error: '婴儿不存在' }, { status: 404, headers: noStoreHeaders })

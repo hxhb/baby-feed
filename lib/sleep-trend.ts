@@ -153,6 +153,8 @@ export interface SleepCycleDay {
   nightWakeTime: string | null
   nightCrossesMidnight: boolean
   isNightOngoing: boolean
+  isDaytimeOngoing?: boolean
+  finishedNaps?: { count: number; minutes: number }
   /** 当日尚未完成整晚睡眠（如今天或夜睡进行中），不计入日均避免拉低均值 */
   isIncomplete: boolean
 }
@@ -682,7 +684,7 @@ export function buildNightSleepEntries(
  * 自然日拆解：白天小睡、00:00 前的夜睡、00:00 后的夜睡。
  * 只统计已完成的睡眠，与自然日总睡眠时长口径一致。
  */
-export function buildSleepDayParts(records: readonly SleepRecordLike[]): SleepDayParts[] {
+export function buildSleepDayParts(records: readonly SleepRecordLike[], nowMs = Date.now()): SleepDayParts[] {
   const map = new Map<string, SleepDayParts>()
 
   const ensure = (date: string): SleepDayParts => {
@@ -704,7 +706,7 @@ export function buildSleepDayParts(records: readonly SleepRecordLike[]): SleepDa
   // 只统计已完成的睡眠；清晨回笼觉按夜睡归到同一晚（见 classifySleepRecords）。
   // 同一晚 / 同一天的重复或重叠记录先取并集，自然日合计才不会把同一段时间算两遍。
   const buckets = new Map<string, SleepInterval[]>()
-  classifySleepRecords(records, Date.now()).forEach((interval) => {
+  classifySleepRecords(records, nowMs).forEach((interval) => {
     if (interval.ongoing) return
     const key = interval.kind === 'night' ? `night:${interval.nightDate}` : `day:${getBeijingDate(interval.startMs)}`
     const bucket = buckets.get(key) ?? []
@@ -810,6 +812,15 @@ export function buildSleepCycleDays(
     const cycle = ensure(date)
     cycle.daytimeCount = merged.length
     cycle.daytimeMinutes = merged.reduce((sum, interval) => sum + intervalMinutes(interval), 0)
+    if (merged.some(interval => interval.ongoing)) {
+      const finished = merged.filter(interval => !interval.ongoing)
+      cycle.isDaytimeOngoing = true
+      cycle.isIncomplete = true
+      cycle.finishedNaps = {
+        count: finished.length,
+        minutes: finished.reduce((sum, interval) => sum + intervalMinutes(interval), 0),
+      }
+    }
   })
 
   // 2. 夜睡：整段归属到醒来的那一天（极端情况下一天出现两段「夜睡」时累加）
@@ -908,12 +919,53 @@ export function summarizeSleepCycleDays(days: readonly SleepCycleDay[]): SleepCy
   }
 }
 
+export function summarizeSleepCoverage(days: readonly SleepCycleDay[]) {
+  let napOnlyDays = 0
+  let nightOnlyDays = 0
+  let pairedDays = 0
+  let pairedMinutes = 0
+  let napCount = 0
+  let napMinutes = 0
+  let nightMinutes = 0
+  let ongoingSleep = false
+  for (const day of days) {
+    const naps = day.finishedNaps?.minutes ?? day.daytimeMinutes
+    const night = day.isNightOngoing && !day.nightWakeTime ? 0 : day.nightMinutes
+    ongoingSleep ||= day.isNightOngoing || !!day.isDaytimeOngoing
+    napCount += day.finishedNaps?.count ?? day.daytimeCount
+    napMinutes += Math.min(naps, day.daytimeMinutes)
+    nightMinutes += night
+    if (naps > 0 && night > 0) {
+      if (!day.isIncomplete) {
+        pairedDays++
+        pairedMinutes += day.totalMinutes
+      }
+    } else if (naps > 0) napOnlyDays++
+    else if (night > 0) nightOnlyDays++
+  }
+  const pairedAverageMinutes = pairedDays >= 3 ? Math.round(pairedMinutes / pairedDays) : null
+  const naps = `${napCount} 次小睡 ${formatDurationChinese(napMinutes)}`
+  const night = `夜间睡眠 ${formatDurationChinese(nightMinutes)}`
+  let sleepText = '暂无睡眠记录'
+  if (napMinutes && nightMinutes) sleepText = `已记录${night}、${naps}`
+  else if (napMinutes) sleepText = `仅记录 ${naps}，未记录夜间睡眠`
+  else if (nightMinutes) sleepText = `仅记录${night}，未记录小睡`
+  else if (ongoingSleep) sleepText = '睡眠进行中，暂无已结束的睡段'
+  if (ongoingSleep && (napMinutes || nightMinutes)) sleepText += '；另有睡眠进行中'
+  if (napMinutes || nightMinutes) {
+    sleepText += pairedAverageMinutes === null
+      ? '。夜睡和小睡都有记录的已结束日期不足 3 天，暂不算日均'
+      : `。${pairedDays} 天同时记录夜睡和小睡，平均记录 ${formatDurationChinese(pairedAverageMinutes)}`
+  }
+  return { napOnlyDays, nightOnlyDays, pairedDays, pairedAverageMinutes, napCount, napMinutes, nightMinutes, ongoingSleep, sleepText }
+}
+
 export function buildSleepTrend(
   records: readonly SleepRecordLike[],
   options: SleepTrendOptions = {},
 ): SleepTrendResult {
   return {
-    days: buildSleepDayParts(records),
+    days: buildSleepDayParts(records, options.nowMs),
     nights: buildNightSleepEntries(records, options),
     cycles: buildSleepCycleDays(records, options),
   }

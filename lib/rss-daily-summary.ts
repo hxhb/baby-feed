@@ -18,10 +18,10 @@ export function comparisonRows(date: string, report: FeedingReport): ComparisonR
   const feeding = report.days.get(date)
   if (feeding) {
     add('喂养次数', feeding.count, '次', priorFeeding.map(item => item.count))
-    if (feeding.breastCount) add('亲喂时长', feeding.breastMinutes, '分钟', priorFeeding.filter(item => item.breastCount > 0).map(item => item.breastMinutes))
-    if (feeding.bottleCount + feeding.formulaCount) add('瓶喂奶量', feeding.milkMl, 'ml', priorFeeding.filter(item => item.bottleCount + item.formulaCount > 0).map(item => item.milkMl))
-    if (feeding.solidCount || priorFeeding.some(item => item.solidCount)) add('辅食次数', feeding.solidCount, '次', priorFeeding.map(item => item.solidCount))
-    if (feeding.nightCount || priorFeeding.some(item => item.nightCount)) add('夜间喂奶', feeding.nightCount, '次', priorFeeding.map(item => item.nightCount))
+    if (feeding.breastMinutes) add('亲喂时长', feeding.breastMinutes, '分钟', priorFeeding.filter(item => item.breastMinutes > 0).map(item => item.breastMinutes))
+    if (feeding.milkMl > 0) add('瓶喂奶量', feeding.milkMl, 'ml', priorFeeding.filter(item => item.milkMl > 0).map(item => item.milkMl))
+    if (feeding.solidCount) add('辅食次数', feeding.solidCount, '次', priorFeeding.filter(item => item.solidCount > 0).map(item => item.solidCount))
+    if (feeding.nightCount) add('夜间喂奶', feeding.nightCount, '次', priorFeeding.filter(item => item.count > item.solidCount).map(item => item.nightCount))
   }
   const health = report.healthDays.get(date)
   if (health?.diaperCount) {
@@ -47,7 +47,7 @@ export function careOverviewRows(date: string, report: FeedingReport): [string, 
     diaper = `换尿布 ${health.diaperCount} 次；尿 ${health.peeCount} 次、便 ${health.poopCount} 次${health.mixedCount ? `（含 ${health.mixedCount} 次混合，换尿布不重复计数）` : ''}`
     if (health.diaperStatuses.length) diaper += `；状态：${repeats(health.diaperStatuses)}`
   }
-  let sleep = health?.sleepCount ? `${formatSleepMinutes(health.sleepMinutes)}，${health.sleepCount} 段（跨日拆分，重叠时段去重）` : '无已完成的睡眠记录'
+  let sleep = health?.sleepCount ? `已记录 ${formatSleepMinutes(health.sleepMinutes)}，${health.sleepCount} 段（自然日拆分，重叠时段去重，不代表整日睡眠）` : '无已完成的睡眠记录'
   if (health?.unfinishedSleeps.length) sleep += `；未计时长：${health.unfinishedSleeps.join('；')}`
   const readings = health?.temperatures ?? []
   const latest = readings[readings.length - 1]
@@ -86,7 +86,7 @@ export function renderReportHistory(date: string, report: FeedingReport) {
   let html = '<h3>近期喂养记录</h3><div class="table-scroll"><table><thead><tr><th>日期</th><th>喂养（次）</th><th>瓶喂（ml）</th><th>亲喂（分）</th></tr></thead><tbody>'
   for (const key of dates) {
     const item = report.days.get(key)
-    html += item ? `<tr><td>${link(key)}</td><td>${item.count}</td><td>${item.bottleCount + item.formulaCount ? formatNumber(item.milkMl) : '—'}</td><td>${item.breastCount ? formatNumber(item.breastMinutes) : '—'}</td></tr>` : `<tr><td>${link(key)}</td><td colspan="3">未记录</td></tr>`
+    html += item ? `<tr><td>${link(key)}</td><td>${item.count}</td><td>${item.milkMl > 0 ? formatNumber(item.milkMl) : '—'}</td><td>${item.breastMinutes ? formatNumber(item.breastMinutes) : '—'}</td></tr>` : `<tr><td>${link(key)}</td><td colspan="3">未记录</td></tr>`
   }
   html += '</tbody></table></div>'
   if (dates.some(key => {
@@ -112,9 +112,9 @@ export function renderCompactRssDay(date: string, report: FeedingReport) {
   const partial = date === report.range.today
   const rows: [string, string][] = []
   if (day) {
-    rows.push(['喂养', `${day.count} 次（含辅食）；亲喂 ${day.breastCount}、母乳瓶喂 ${day.bottleCount}、奶粉 ${day.formulaCount}、辅食 ${day.solidCount}；夜间喂奶 ${day.nightCount} 次`])
-    if (day.breastCount) rows.push(['亲喂', `${day.breastCount} 次 / ${formatNumber(day.breastMinutes)} 分钟（不估算亲喂奶量）`])
-    rows.push(['瓶喂奶量', day.bottleCount + day.formulaCount ? `${formatNumber(day.milkMl)} ml（母乳 ${formatNumber(day.breastMilkMl)} ml + 奶粉 ${formatNumber(day.formulaMl)} ml）` : '未记录瓶喂奶量；亲喂不换算为 ml'])
+    rows.push(['喂养', `${day.count} 次（含辅食）；亲喂 ${day.breastCount}、母乳瓶喂 ${day.bottleCount}、奶粉 ${day.formulaCount}、辅食 ${day.solidCount}；夜间喂奶 ${day.nightCount ? `${day.nightCount} 次` : '未记录'}`])
+    if (day.breastCount) rows.push(['亲喂', `${day.breastCount} 次 / ${day.breastMinutes ? `${formatNumber(day.breastMinutes)} 分钟` : '未记录时长'}（不估算亲喂奶量）`])
+    rows.push(['瓶喂奶量', day.milkMl > 0 ? `${formatNumber(day.milkMl)} ml（${day.measuredBottleCount}/${day.bottleCount + day.formulaCount} 次有量）` : '未记录瓶喂奶量；亲喂不换算为 ml'])
     if (day.solidCount) rows.push(['辅食', `${day.solidCount} 次${day.solidFoods.length ? `：${repeats(day.solidFoods)}` : ''}`])
   } else rows.push(['喂养', '当天暂无喂养记录；这不代表实际未喂养。'])
   rows.push(...careOverviewRows(date, report))

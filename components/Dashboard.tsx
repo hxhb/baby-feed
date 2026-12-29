@@ -8,11 +8,16 @@ import {
   calculateBeijingAge,
   formatDurationChinese,
 } from '@/lib/time'
-import { type ActiveOngoingSleep } from '@/lib/sleep-trend'
-import { summarizeDayMetrics } from '@/lib/daily-metrics'
+import { type ActiveOngoingSleep, type SleepCycleDay } from '@/lib/sleep-trend'
+import { summarizeDayMetrics, type HealthMetricRecord } from '@/lib/daily-metrics'
 import type { PrimaryToothCode } from '@/lib/tooth-eruptions'
 import { invalidateRequestCache } from '@/lib/client-request-cache'
 import Link from 'next/link'
+import GrowthSummary from './GrowthSummary'
+import BabyAccessBoundary from './BabyAccessBoundary'
+import { notifyAccessFailure } from './record-composer/composer-context'
+import { DAY_MS, getBeijingDateStartMs } from '@/lib/beijing-date'
+import { statsHref } from '@/lib/stats-navigation'
 import {
   Baby as BabyIcon,
   PlusCircle,
@@ -37,6 +42,8 @@ import { DEFAULT_QUICK_RECORD_KEYS, type QuickRecordKey } from '@/lib/quick-reco
 
 interface Baby {
   id: string
+  growthEnabled?: boolean
+  role?: 'OWNER' | 'EDITOR' | 'VIEWER'
   name: string
   birthDate: string
   gender: string
@@ -84,6 +91,9 @@ interface HealthRecord {
 }
 
 interface DailyStats {
+  bottleCount: number
+  measuredBottleCount: number
+  milkMl: number | null
   breastFeedingCount: number
   totalBreastDuration: number
   breastBottleCount: number
@@ -121,6 +131,7 @@ interface Props {
   initialBabies?: Baby[]
   initialTodayRecords?: FeedingRecord[]
   initialTodayHealthRecords?: HealthRecord[]
+  initialSleepSourceRecords?: HealthMetricRecord[]
   initialRecentMemos?: DashboardMemo[]
   initialQuickRecordKeys?: QuickRecordKey[]
 }
@@ -137,11 +148,23 @@ const quickRecordToneClasses: Record<RecordTypeMeta['tone'], { button: string; i
   indigo: { button: 'border-clay-100/60 from-clay-50 to-clay-100/80 focus-visible:ring-brand-500', icon: 'text-clay-500', text: 'text-clay-700' },
 }
 
-function buildDailyStats(feedingData: FeedingRecord[], healthData: HealthRecord[]): DailyStats {
+function buildDailyStats(
+  feedingData: FeedingRecord[],
+  healthData: HealthRecord[],
+  sleepSourceRecords?: HealthMetricRecord[],
+  precomputedSleepCycle?: {
+    cycle: SleepCycleDay | null
+    activeOngoingSleep: ActiveOngoingSleep | null
+  } | null,
+): DailyStats {
   const todayStr = getBeijingToday()
-  const summary = summarizeDayMetrics(feedingData, healthData, todayStr)
-
-  return {
+  const summary = sleepSourceRecords
+    ? summarizeDayMetrics(feedingData, healthData, todayStr, { sleepSourceRecords })
+    : summarizeDayMetrics(feedingData, healthData, todayStr)
+  const base: DailyStats = {
+    bottleCount: summary.bottleCount,
+    measuredBottleCount: summary.measuredBottleCount,
+    milkMl: summary.milkMl,
     breastFeedingCount: summary.breastFeedingCount,
     totalBreastDuration: summary.totalBreastDuration,
     breastBottleCount: summary.breastBottleCount,
@@ -164,6 +187,14 @@ function buildDailyStats(feedingData: FeedingRecord[], healthData: HealthRecord[
     ongoingSleep: summary.activeOngoingSleep,
     lastFeedingTime: summary.lastMilkFeedingTime,
   }
+  if (precomputedSleepCycle !== undefined) {
+    base.sleepDurationMinutes = precomputedSleepCycle?.cycle?.totalMinutes ?? 0
+    base.sleepCount = precomputedSleepCycle?.cycle?.sleepCount ?? 0
+    base.nightSleepMinutes = precomputedSleepCycle?.cycle?.nightMinutes ?? 0
+    base.daytimeSleepMinutes = precomputedSleepCycle?.cycle?.daytimeMinutes ?? 0
+    base.ongoingSleep = precomputedSleepCycle?.activeOngoingSleep ?? null
+  }
+  return base
 }
 
 function getDashboardSleepDisplayTime(record: HealthRecord, todayStr: string): string {
@@ -177,53 +208,62 @@ function getDashboardSleepDisplayTime(record: HealthRecord, todayStr: string): s
 }
 
 function getBeijingDateDiffDays(targetIso: string, todayStr: string): number {
-  const targetDateStr = extractDateStr(targetIso)
-  const [ty, tm, td] = targetDateStr.split('-').map(Number)
-  const [cy, cm, cd] = todayStr.split('-').map(Number)
-  if (!ty || !cy) return 0
-  const targetUtc = Date.UTC(ty, tm - 1, td)
-  const currentUtc = Date.UTC(cy, cm - 1, cd)
-  return Math.round((targetUtc - currentUtc) / (24 * 60 * 60 * 1000))
+  return (getBeijingDateStartMs(extractDateStr(targetIso)) - getBeijingDateStartMs(todayStr)) / DAY_MS
 }
 
-export default function Dashboard({
+export default function Dashboard(props: Props) {
+  const { onSelectBaby } = props
+  const initial = props.selectedBabyId ?? props.initialBabies?.[0]?.id ?? null
+  const [selection, select] = useState(initial)
+  const [switched, setSwitched] = useState(false)
+  const current = props.onSelectBaby ? props.selectedBabyId ?? null : selection
+  const preloaded = !switched && current === initial
+  const changeBaby = useCallback((babyId: string | null) => {
+    if (babyId && window.location.pathname === '/') window.history.replaceState(null, '', `/?babyId=${encodeURIComponent(babyId)}`)
+    setSwitched(true)
+    if (onSelectBaby) onSelectBaby(babyId)
+    else select(babyId)
+  }, [onSelectBaby])
+  return <BabyAccessBoundary key={current} babyId={current}>
+    <BabyDashboard {...props} selectedBabyId={current} onSelectBaby={changeBaby}
+      initialTodayRecords={preloaded ? props.initialTodayRecords : undefined}
+      initialTodayHealthRecords={preloaded ? props.initialTodayHealthRecords : undefined}
+      initialSleepSourceRecords={preloaded ? props.initialSleepSourceRecords : undefined}
+      initialRecentMemos={preloaded ? props.initialRecentMemos : undefined} />
+  </BabyAccessBoundary>
+}
+
+function BabyDashboard({
   selectedBabyId,
   onSelectBaby,
   initialBabies = [],
-  initialTodayRecords = [],
-  initialTodayHealthRecords = [],
+  initialTodayRecords,
+  initialTodayHealthRecords,
+  initialSleepSourceRecords,
   initialRecentMemos = [],
   initialQuickRecordKeys = [...DEFAULT_QUICK_RECORD_KEYS],
 }: Props) {
   const { openComposer, openFinishSleep } = useRecordComposer()
   const [babies, setBabies] = useState<Baby[]>(initialBabies)
-  const [internalSelectedBabyId, setInternalSelectedBabyId] = useState<string | null>(
-    selectedBabyId ?? initialBabies[0]?.id ?? null
-  )
-  const [todayRecords, setTodayRecords] = useState<FeedingRecord[]>(initialTodayRecords)
-  const [todayHealthRecords, setTodayHealthRecords] = useState<HealthRecord[]>(initialTodayHealthRecords)
+  const [recentMemos, setRecentMemos] = useState(initialRecentMemos)
+  const [loadError, setLoadError] = useState(false)
+  const [memoError, setMemoError] = useState(false)
+  const [revision, setRevision] = useState(0)
+  const [todayRecords, setTodayRecords] = useState<FeedingRecord[]>(initialTodayRecords ?? [])
+  const [todayHealthRecords, setTodayHealthRecords] = useState<HealthRecord[]>(initialTodayHealthRecords ?? [])
+  const hasServerTodaySnapshot = initialTodayRecords !== undefined && initialTodayHealthRecords !== undefined
   const [stats, setStats] = useState<DailyStats | null>(
-    initialTodayRecords.length > 0 || initialTodayHealthRecords.length > 0
-      ? buildDailyStats(initialTodayRecords, initialTodayHealthRecords)
+    hasServerTodaySnapshot
+      ? buildDailyStats(initialTodayRecords, initialTodayHealthRecords, initialSleepSourceRecords)
       : null,
   )
   const [loading, setLoading] = useState(initialBabies.length === 0)
   const [nowMs, setNowMs] = useState<number | null>(null)
-  const [freshFetch] = useState(() => {
-    if (typeof window !== 'undefined') {
-      const savedTs = window.sessionStorage.getItem('record_saved_ts')
-      if (savedTs && Date.now() - Number(savedTs) < 10000) {
-        return true
-      }
-    }
-    return false
-  })
-  const preloadedBabyIdRef = useRef<string | null>(selectedBabyId ?? initialBabies[0]?.id ?? null)
-
-  const resolvedSelectedBabyId = onSelectBaby
-    ? (selectedBabyId ?? internalSelectedBabyId)
-    : internalSelectedBabyId
-  const hasInitialTodayData = !freshFetch && (initialTodayRecords.length > 0 || initialTodayHealthRecords.length > 0)
+  const resolvedSelectedBabyId = selectedBabyId ?? null
+  const hasInitialTodayData = hasServerTodaySnapshot
+  const todayDateStr = getBeijingToday()
+  const loadedDate = useRef(todayDateStr)
+  const lastFetchedAt = useRef(Date.now())
 
   useEffect(() => {
     setNowMs(Date.now())
@@ -240,26 +280,21 @@ export default function Dashboard({
       openComposer(null, { scope: 'health' })
       return
     }
-    openComposer(key === 'GROUP_MEMO' ? 'MEMO' : key, { patch: { babyId: resolvedSelectedBabyId || '' } })
+    openComposer(key === 'GROUP_MEMO' ? 'MEMO' : key, resolvedSelectedBabyId ? { patch: { babyId: resolvedSelectedBabyId } } : undefined)
   }
 
-  // If a record was just saved, invalidate cache to ensure fresh API responses
+  // If a record was just saved, invalidate cache and trigger a client refresh after hydration
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const savedTs = window.sessionStorage.getItem('record_saved_ts')
       if (savedTs && Date.now() - Number(savedTs) < 10000) {
         invalidateRequestCache()
+        setRevision(value => value + 1)
       }
     }
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [])
 
-  const handleSelectBaby = useCallback((id: string | null) => {
-    if (onSelectBaby) {
-      onSelectBaby(id)
-      return
-    }
-    setInternalSelectedBabyId(id)
-  }, [onSelectBaby])
+  const handleSelectBaby = useCallback((id: string | null) => onSelectBaby?.(id), [onSelectBaby])
 
   const fetchBabies = useCallback(async () => {
     try {
@@ -286,41 +321,6 @@ export default function Dashboard({
     }
   }, [resolvedSelectedBabyId, handleSelectBaby])
 
-  const fetchTodayData = useCallback(async () => {
-    if (!resolvedSelectedBabyId) return
-
-    if (hasInitialTodayData && resolvedSelectedBabyId === preloadedBabyIdRef.current) {
-      setTodayRecords(initialTodayRecords)
-      setTodayHealthRecords(initialTodayHealthRecords)
-      setStats(buildDailyStats(initialTodayRecords, initialTodayHealthRecords))
-      return
-    }
-    
-    try {
-      const today = getBeijingToday()
-
-      const [feedingResponse, healthResponse] = await Promise.all([
-        fetch(`/api/feeding?babyId=${resolvedSelectedBabyId}&date=${today}`),
-        fetch(`/api/health?babyId=${resolvedSelectedBabyId}&date=${today}`),
-      ])
-
-      const feedingDataRaw = feedingResponse.ok ? await feedingResponse.json() : []
-      const feedingData: FeedingRecord[] = Array.isArray(feedingDataRaw)
-        ? feedingDataRaw.map(r => ({ ...r, recordType: 'feeding' as const }))
-        : []
-      const healthDataRaw = healthResponse.ok ? await healthResponse.json() : []
-      const healthData: HealthRecord[] = Array.isArray(healthDataRaw)
-        ? healthDataRaw.map(r => ({ ...r, recordType: 'health' as const }))
-        : []
-
-      setTodayRecords(feedingData)
-      setTodayHealthRecords(healthData)
-      setStats(buildDailyStats(feedingData, healthData))
-    } catch (error) {
-      console.error('获取今日数据失败:', error)
-    }
-  }, [resolvedSelectedBabyId, hasInitialTodayData, initialTodayHealthRecords, initialTodayRecords])
-
   useEffect(() => {
     if (initialBabies.length > 0) {
       setBabies(initialBabies)
@@ -335,36 +335,60 @@ export default function Dashboard({
   }, [fetchBabies, handleSelectBaby, initialBabies, resolvedSelectedBabyId])
 
   useEffect(() => {
-    fetchTodayData()
-  }, [fetchTodayData])
-
-  useEffect(() => {
-    if (!resolvedSelectedBabyId) return
-    const handleRecordsUpdated = async () => {
-      try {
-        const today = getBeijingToday()
-        const [feedingResponse, healthResponse] = await Promise.all([
-          fetch(`/api/feeding?babyId=${resolvedSelectedBabyId}&date=${today}`),
-          fetch(`/api/health?babyId=${resolvedSelectedBabyId}&date=${today}`),
-        ])
-        const feedingDataRaw = feedingResponse.ok ? await feedingResponse.json() : []
-        const feedingData: FeedingRecord[] = Array.isArray(feedingDataRaw)
-          ? feedingDataRaw.map(r => ({ ...r, recordType: 'feeding' as const }))
-          : []
-        const healthDataRaw = healthResponse.ok ? await healthResponse.json() : []
-        const healthData: HealthRecord[] = Array.isArray(healthDataRaw)
-          ? healthDataRaw.map(r => ({ ...r, recordType: 'health' as const }))
-          : []
-        setTodayRecords(feedingData)
-        setTodayHealthRecords(healthData)
-        setStats(buildDailyStats(feedingData, healthData))
-      } catch (error) {
-        console.error('刷新今日数据失败:', error)
+    const refresh = () => setRevision(value => value + 1)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastFetchedAt.current >= 15_000) {
+        refresh()
       }
     }
-    window.addEventListener('baby-feed:records-updated', handleRecordsUpdated)
-    return () => window.removeEventListener('baby-feed:records-updated', handleRecordsUpdated)
-  }, [resolvedSelectedBabyId])
+    window.addEventListener('baby-feed:records-updated', refresh)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.removeEventListener('baby-feed:records-updated', refresh)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!resolvedSelectedBabyId || (revision === 0 && hasInitialTodayData && loadedDate.current === todayDateStr)) return
+    const controller = new AbortController()
+    const { signal } = controller
+    if (todayDateStr !== loadedDate.current) {
+      loadedDate.current = todayDateStr
+      setTodayRecords([])
+      setTodayHealthRecords([])
+      setRecentMemos([])
+      setStats(null)
+    }
+    void fetch(`/api/stats/day?babyId=${encodeURIComponent(resolvedSelectedBabyId)}&date=${todayDateStr}&include=feeding,health,sleepCycle`, { signal, cache: 'no-store' })
+      .then(async response => {
+        if (signal.aborted || notifyAccessFailure(response, resolvedSelectedBabyId) || !response.ok) throw new Error()
+        const day = await response.json() as {
+          feeding?: FeedingRecord[]
+          health?: HealthRecord[]
+          sleepCycle?: { cycle: SleepCycleDay | null; activeOngoingSleep: ActiveOngoingSleep | null }
+        }
+        if (!Array.isArray(day.feeding) || !Array.isArray(day.health)) throw new Error()
+        if (signal.aborted) return
+        lastFetchedAt.current = Date.now()
+        const feedingData = day.feeding.map(record => ({ ...record, recordType: 'feeding' as const }))
+        const healthData = day.health.map(record => ({ ...record, recordType: 'health' as const }))
+        setTodayRecords(feedingData)
+        setTodayHealthRecords(healthData)
+        setStats(buildDailyStats(feedingData, healthData, undefined, day.sleepCycle ?? null))
+        setLoadError(false)
+      }).catch(() => { if (!signal.aborted) setLoadError(true) })
+    void fetch(`/api/memo?babyId=${encodeURIComponent(resolvedSelectedBabyId)}&date=${todayDateStr}&completed=false&rangeDays=3`, { signal, cache: 'no-store' })
+      .then(async response => {
+        if (signal.aborted || notifyAccessFailure(response, resolvedSelectedBabyId) || !response.ok) throw new Error()
+        const memos = await response.json()
+        if (!Array.isArray(memos)) throw new Error()
+        if (signal.aborted) return
+        setRecentMemos(memos)
+        setMemoError(false)
+      }).catch(() => { if (!signal.aborted) setMemoError(true) })
+    return () => controller.abort()
+  }, [resolvedSelectedBabyId, revision, hasInitialTodayData, todayDateStr])
 
   const sortedTodayRecords = useMemo(() => {
     const todayStr = getBeijingToday()
@@ -407,7 +431,7 @@ export default function Dashboard({
   }
 
   const selectedBaby = babies.find(b => b.id === resolvedSelectedBabyId)
-  const todayDateStr = getBeijingToday()
+  const writable = selectedBaby?.role === 'EDITOR' || selectedBaby?.role === 'OWNER'
 
   const ongoingSleepMinutes = stats?.ongoingSleep && nowMs
     ? Math.max(1, Math.floor((nowMs - new Date(stats.ongoingSleep.startTime).getTime()) / 60_000))
@@ -472,7 +496,7 @@ export default function Dashboard({
                     正在睡觉 · {formatBeijingTime(stats.ongoingSleep.startTime)}入睡
                     {ongoingSleepMinutes !== null && `（已睡${formatDurationChinese(ongoingSleepMinutes, true)}）`}
                   </span>
-                  <button
+                  {writable && <button
                     type="button"
                     onClick={() => openFinishSleep({
                       recordId: stats.ongoingSleep!.id,
@@ -482,7 +506,7 @@ export default function Dashboard({
                     className="ml-0.5 rounded-full bg-plum-600 px-2 py-0.5 text-[11px] font-semibold text-white transition hover:bg-plum-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-plum-500"
                   >
                     醒了
-                  </button>
+                  </button>}
                 </span>
               )}
               {stats.lastFeedingTime && (
@@ -501,43 +525,44 @@ export default function Dashboard({
         </div>
       )}
 
+      {(loadError || memoError) && <button type="button" onClick={() => setRevision(value => value + 1)}
+        className="min-h-11 w-full rounded-xl bg-surface px-3 text-left text-sm text-amber-800">
+        {[loadError && '今日记录', memoError && '近期备忘'].filter(Boolean).join('和')}更新失败，显示的内容可能已过期 · 重试
+      </button>}
+      {stats && <>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         <div className="bg-white rounded-card p-3 shadow-card border border-orange-100/80">
           <div className="flex items-center justify-between mb-1">
             <span className="inline-flex items-center gap-1 text-xs font-semibold text-pink-600">
               <Droplets size={15} className="text-pink-500" />
-              母乳
+              亲喂
             </span>
             <span className="text-[11px] text-stone-400">今日</span>
           </div>
           <p className="text-2xl font-extrabold text-foreground tracking-tight tabular-nums leading-tight">
-            {(stats?.breastFeedingCount || 0) + (stats?.breastBottleCount || 0)}
-            <span className="text-xs font-semibold text-stone-500 ml-0.5">次</span>
+            {stats.breastFeedingCount ? `${stats.breastFeedingCount} 次` : '—'}
           </p>
           <p className="text-[11px] text-stone-500 mt-1 truncate">
-            亲喂 {stats?.breastFeedingCount || 0}次 · {stats?.totalBreastDuration || 0}分钟
+            {stats.totalBreastDuration ? `${stats.totalBreastDuration} 分钟 · 不折算奶量` : stats.breastFeedingCount ? '未记录时长' : '暂无亲喂记录'}
           </p>
-          {(stats?.breastBottleCount || 0) > 0 && (
-            <p className="text-[11px] text-pink-600/80 truncate">
-              瓶喂 {stats?.breastBottleCount || 0}次 · {stats?.totalBreastMilkAmount || 0}ml
-            </p>
-          )}
         </div>
 
         <div className="bg-white rounded-card p-3 shadow-card border border-orange-100/80">
           <div className="flex items-center justify-between mb-1">
             <span className="inline-flex items-center gap-1 text-xs font-semibold text-sage-600">
               <Milk size={15} className="text-sage-500" />
-              奶粉
+              瓶喂
             </span>
-            <span className="text-[11px] text-stone-400">总量</span>
+            <span className="text-[11px] text-stone-400">{stats.bottleCount > stats.measuredBottleCount ? '部分未记量' : '今日'}</span>
           </div>
           <p className="text-2xl font-extrabold text-foreground tracking-tight tabular-nums leading-tight">
-            {stats?.totalFormulaAmount || 0}
-            <span className="text-xs font-semibold text-stone-500 ml-0.5">ml</span>
+            {stats.milkMl == null ? '—' : `${stats.milkMl} ml`}
           </p>
           <p className="text-[11px] text-stone-500 mt-1">
-            共喂 {stats?.formulaCount || 0}次
+            {stats.breastBottleCount || stats.formulaCount
+              ? [stats.breastBottleCount && `母乳 ${stats.breastBottleCount} 次（${stats.totalBreastMilkAmount ? `${stats.totalBreastMilkAmount} ml` : '未记量'}）`,
+                stats.formulaCount && `配方奶 ${stats.formulaCount} 次（${stats.totalFormulaAmount ? `${stats.totalFormulaAmount} ml` : '未记量'}）`].filter(Boolean).join(' · ')
+              : '未记录瓶喂量'}
           </p>
         </div>
 
@@ -545,15 +570,15 @@ export default function Dashboard({
           <div className="flex items-center justify-between mb-1">
             <span className="inline-flex items-center gap-1 text-xs font-semibold text-plum-600">
               <Moon size={15} className="text-plum-500" />
-              睡眠
+              睡眠记录
             </span>
             <span className="text-[11px] text-stone-400">{stats?.ongoingSleep ? '睡中' : '昨夜+今日'}</span>
           </div>
           <p className="text-xl sm:text-2xl font-extrabold text-foreground tracking-tight tabular-nums leading-tight">
-            {formatDurationChinese(stats?.sleepDurationMinutes || 0, true)}
+            {stats.sleepDurationMinutes ? formatDurationChinese(stats.sleepDurationMinutes, true) : '—'}
           </p>
           <p className="text-[11px] text-stone-500 mt-1 leading-tight">
-            共 {stats?.sleepCount || 0}段{stats?.ongoingSleep ? ' · 1次进行中' : ''}
+            {stats.ongoingSleep ? '睡眠进行中' : !stats.sleepCount ? '暂无睡眠记录' : !stats.nightSleepMinutes ? '仅记录小睡' : !stats.daytimeSleepMinutes ? '仅记录夜间睡眠' : `共 ${stats.sleepCount} 段`}
           </p>
           <p className="text-[10px] text-stone-400 mt-0.5 leading-tight tabular-nums">
             昨夜 {stats?.nightSleepMinutes ? formatDurationChinese(stats.nightSleepMinutes, true) : '—'}
@@ -581,7 +606,7 @@ export default function Dashboard({
               <span className="text-[11px] text-stone-500 ml-0.5">大便</span>
             </div>
           </div>
-          <p className="text-[11px] text-stone-500 mt-1">小便 / 大便次数</p>
+          <p className="text-[11px] text-stone-500 mt-1">{stats.peeCount || stats.poopCount ? '已记录次数' : '暂无尿布记录'}</p>
         </div>
       </div>
 
@@ -597,7 +622,7 @@ export default function Dashboard({
               : 'bg-stone-50 text-stone-500 border-stone-200/80'
           }`}
         >
-          AD {stats?.adGiven ? '已补' : '未补'}
+          维生素 AD {stats.adGiven ? '已记录' : '未记录'}
         </span>
         <span
           className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border ${
@@ -606,7 +631,7 @@ export default function Dashboard({
               : 'bg-stone-50 text-stone-500 border-stone-200/80'
           }`}
         >
-          维D {stats?.vitaminDGiven ? '已补' : '未补'}
+          维生素 D {stats.vitaminDGiven ? '已记录' : '未记录'}
         </span>
         {(stats?.solidFoodCount || 0) > 0 && (
           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200/80">
@@ -615,8 +640,8 @@ export default function Dashboard({
           </span>
         )}
         {stats?.temperature && (
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-50 text-red-700 border border-red-200/70">
-            <Thermometer size={12} className="text-red-500" />
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-surface-muted text-foreground-soft border border-border-soft">
+            <Thermometer size={12} />
             体温 {stats.temperature}°C
           </span>
         )}
@@ -634,20 +659,23 @@ export default function Dashboard({
         )}
       </div>
 
+      </>}
+      {resolvedSelectedBabyId && selectedBaby?.growthEnabled !== false && <GrowthSummary babyId={resolvedSelectedBabyId} />}
+
       {/* 近3天备忘提醒 - 紧凑控件 */}
-      {initialRecentMemos.length > 0 && (
+      {recentMemos.length > 0 && (
         <div className="bg-white rounded-card p-3 shadow-card border border-orange-100/80">
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-1.5">
               <ClipboardList size={14} className="text-brand-500" />
               <h3 className="text-xs font-semibold text-stone-600">近期备忘</h3>
             </div>
-            <Link href="/stats?tab=memos" className="text-[11px] font-medium text-brand-600 hover:text-brand-500 transition">
+            <Link href={statsHref('memos', resolvedSelectedBabyId)} className="text-[11px] font-medium text-brand-600 hover:text-brand-500 transition">
               查看全部
             </Link>
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {initialRecentMemos.map(memo => {
+            {recentMemos.map(memo => {
               const diffDays = getBeijingDateDiffDays(memo.scheduledAt, todayDateStr)
               const isOverdue = diffDays < 0
               const isToday = diffDays === 0
@@ -678,7 +706,7 @@ export default function Dashboard({
         </div>
       )}
 
-      <div className="bg-white rounded-card p-3.5 shadow-card border border-orange-100/80">
+      {writable && <div className="bg-white rounded-card p-3.5 shadow-card border border-orange-100/80">
         <div className="flex items-center justify-between mb-2.5">
           <h3 className="text-sm font-bold text-foreground">快捷记录</h3>
           <Link
@@ -708,25 +736,25 @@ export default function Dashboard({
             )
           })}
         </div>
-      </div>
+      </div>}
 
       <div className="bg-white rounded-card p-3.5 shadow-card border border-orange-100/80">
         <div className="flex items-center justify-between mb-2.5">
           <div className="flex items-center gap-2">
             <h3 className="text-sm font-bold text-foreground">今日记录</h3>
             <span className="text-[11px] font-medium text-stone-400 bg-orange-50/80 px-2 py-0.5 rounded-full">
-              共 {sortedTodayRecords.length} 条
+              {stats ? `共 ${sortedTodayRecords.length} 条` : '—'}
             </span>
           </div>
-          <Link href="/timeline" className="text-xs font-semibold text-brand-600 hover:text-brand-500 flex items-center">
+          <Link href={resolvedSelectedBabyId ? `/timeline?babyId=${encodeURIComponent(resolvedSelectedBabyId)}` : '/timeline'} className="text-xs font-semibold text-brand-600 hover:text-brand-500 flex items-center">
             时间轴 <ChevronRight size={15} />
           </Link>
         </div>
 
         {todayRecords.length === 0 && todayHealthRecords.length === 0 ? (
           <div className="text-center py-7 text-stone-500">
-            <p className="text-sm font-medium text-stone-600">今天还没有记录</p>
-            <p className="text-xs text-stone-400 mt-1">点击上方快捷按钮，3秒完成一次记录</p>
+            <p className="text-sm font-medium text-stone-600">{loadError ? '今日记录暂时无法读取' : stats ? '今天还没有记录' : '正在读取今日记录…'}</p>
+            {writable && stats && <p className="text-xs text-stone-400 mt-1">可以用上方快捷按钮添加第一条记录</p>}
           </div>
         ) : (
           <div className="divide-y divide-orange-100/60">

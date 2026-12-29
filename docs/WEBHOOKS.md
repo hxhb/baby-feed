@@ -203,6 +203,8 @@ All webhook payloads have this structure:
 
 ### health.created
 
+Checkup measurements use the same `health.created` / `health.updated` events as ordinary health entries. A `CUSTOM` head measurement includes `data.headCircumference` in cm; updates also identify changed fields in `data.changes`. Re-saving unchanged measurements emits nothing. A removed visit retains its measurements. For growth and automatic post-vaccination temperature reminders, `babyName` is a per-member alias; use `babyId`, not the label, for association. A scheduled item is not evidence of administration. Before delivery and retry, feeding, health, memo and reminder events require current membership in the corresponding family. Pending deliveries for a removed member are cancelled; already delivered messages cannot be recalled.
+
 ```json
 {
   "id": "evt_abc126",

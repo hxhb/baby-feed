@@ -1,6 +1,8 @@
 import { prisma } from '@/lib/prisma'
 import { getBeijingToday } from '@/lib/time'
-import { getBeijingDayRange, buildSleepAwareOrClause } from '@/lib/api-helpers'
+import { shiftBeijingDate } from '@/lib/beijing-date'
+import { selectStatsBaby } from '@/lib/stats-navigation'
+import { getBeijingDayRange, buildSleepAwareOrClause, SLEEP_QUERY_PADDING_MS } from '@/lib/api-helpers'
 import type { PrimaryToothCode } from '@/lib/tooth-eruptions'
 import { getPreloadedBabies, type PreloadedBaby } from '@/lib/server-babies'
 import { getServerSession } from '@/lib/server-auth'
@@ -26,6 +28,7 @@ export interface PreloadedDashboardHealthRecord {
   type: string
   recordedAt: string
   weight: number | null
+  headCircumference: number | null
   height: number | null
   temperature: number | null
   medicationName: string | null
@@ -56,16 +59,28 @@ export interface PreloadedDashboardMemo {
   completedAt: string | null
 }
 
+export interface PreloadedDashboardSleepSource {
+  id: string
+  type: string
+  recordedAt: string
+  sleepStartTime: string | null
+  sleepEndTime: string | null
+  sleepQuality: string | null
+  notes: string | null
+}
+
 export interface PreloadedDashboardData {
+  invalidBabySelection?: boolean
   initialBabies: PreloadedBaby[]
   initialSelectedBabyId: string | null
   initialTodayRecords: PreloadedDashboardFeedingRecord[]
   initialTodayHealthRecords: PreloadedDashboardHealthRecord[]
+  initialSleepSourceRecords: PreloadedDashboardSleepSource[]
   initialRecentMemos: PreloadedDashboardMemo[]
   initialQuickRecordKeys: QuickRecordKey[]
 }
 
-export async function getPreloadedDashboardData(): Promise<PreloadedDashboardData> {
+export async function getPreloadedDashboardData(requestedBabyId?: string | string[]): Promise<PreloadedDashboardData> {
   const session = await getServerSession()
   if (!session?.user?.id) {
     return {
@@ -73,6 +88,7 @@ export async function getPreloadedDashboardData(): Promise<PreloadedDashboardDat
       initialSelectedBabyId: null,
       initialTodayRecords: [],
       initialTodayHealthRecords: [],
+      initialSleepSourceRecords: [],
       initialRecentMemos: [],
       initialQuickRecordKeys: [...DEFAULT_QUICK_RECORD_KEYS],
     }
@@ -85,15 +101,17 @@ export async function getPreloadedDashboardData(): Promise<PreloadedDashboardDat
       select: { quickRecordSettings: true },
     }),
   ])
-  const initialSelectedBabyId = initialBabies.activeBabyId || initialBabies.babies[0]?.id || null
+  const { selected: initialSelectedBabyId, invalid } = selectStatsBaby(initialBabies.babies, initialBabies.activeBabyId, requestedBabyId)
   const initialQuickRecordKeys = parseQuickRecordSettings(user?.quickRecordSettings)
 
   if (!initialSelectedBabyId) {
     return {
+      invalidBabySelection: invalid,
       initialBabies: initialBabies.babies,
       initialSelectedBabyId: null,
       initialTodayRecords: [],
       initialTodayHealthRecords: [],
+      initialSleepSourceRecords: [],
       initialRecentMemos: [],
       initialQuickRecordKeys,
     }
@@ -102,12 +120,10 @@ export async function getPreloadedDashboardData(): Promise<PreloadedDashboardDat
   const today = getBeijingToday()
   const { start, end } = getBeijingDayRange(today)
 
-  // 近3天窗口：统一使用同一个时间基准，避免多次 new Date() 导致边界遗漏
-  const now = new Date()
-  const threeDaysAgo = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000)
-  const threeDaysFromNow = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000)
+  const threeDaysAgo = getBeijingDayRange(shiftBeijingDate(today, -3)).start
+  const threeDaysFromNow = getBeijingDayRange(shiftBeijingDate(today, 3)).end
 
-  const [feedingRecords, healthRecords, recentMemos] = await Promise.all([
+  const [feedingRecords, healthRecords, sleepSourceRecords, recentMemos] = await Promise.all([
     prisma.feedingRecord.findMany({
       where: {
         babyId: initialSelectedBabyId,
@@ -139,6 +155,7 @@ export async function getPreloadedDashboardData(): Promise<PreloadedDashboardDat
         type: true,
         recordedAt: true,
         weight: true,
+        headCircumference: true,
         height: true,
         temperature: true,
         medicationName: true,
@@ -156,6 +173,23 @@ export async function getPreloadedDashboardData(): Promise<PreloadedDashboardDat
         sleepEndTime: true,
         sleepQuality: true,
         toothEruptions: { select: { toothCode: true } },
+        notes: true,
+      },
+    }),
+    prisma.healthRecord.findMany({
+      where: {
+        babyId: initialSelectedBabyId,
+        type: 'SLEEP',
+        OR: buildSleepAwareOrClause(start, end, SLEEP_QUERY_PADDING_MS),
+      },
+      orderBy: { sleepStartTime: 'asc' },
+      select: {
+        id: true,
+        type: true,
+        recordedAt: true,
+        sleepStartTime: true,
+        sleepEndTime: true,
+        sleepQuality: true,
         notes: true,
       },
     }),
@@ -203,6 +237,7 @@ export async function getPreloadedDashboardData(): Promise<PreloadedDashboardDat
       type: record.type,
       recordedAt: record.recordedAt.toISOString(),
       weight: record.weight,
+      headCircumference: record.headCircumference,
       height: record.height,
       temperature: record.temperature,
       medicationName: record.medicationName,
@@ -224,6 +259,15 @@ export async function getPreloadedDashboardData(): Promise<PreloadedDashboardDat
       })),
       notes: record.notes,
       recordType: 'health',
+    })),
+    initialSleepSourceRecords: sleepSourceRecords.map((record) => ({
+      id: record.id,
+      type: record.type,
+      recordedAt: record.recordedAt.toISOString(),
+      sleepStartTime: record.sleepStartTime?.toISOString() ?? null,
+      sleepEndTime: record.sleepEndTime?.toISOString() ?? null,
+      sleepQuality: record.sleepQuality,
+      notes: record.notes,
     })),
     initialRecentMemos: recentMemos.map((memo) => ({
       id: memo.id,

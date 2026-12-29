@@ -3,6 +3,8 @@
 import { useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import dynamic from 'next/dynamic'
+import BabyAccessBoundary from '@/components/BabyAccessBoundary'
+import { GrowthVisibility, useGrowthVisibility } from '@/components/GrowthVisibility'
 import type { PreloadedBaby } from '@/lib/server-babies'
 import type { PreloadedStatsData } from '@/lib/server-stats'
 
@@ -34,14 +36,19 @@ export default function StatsPageClient({
   const defaultTab = (tabParam === 'memos' || tabParam === 'insights') ? tabParam : 'dashboard'
 
   const [selectedBabyId, setSelectedBabyId] = useState<string | null>(initialSelectedBabyId)
+  const growthVisible = useGrowthVisibility() && initialBabies.some(baby => baby.id === selectedBabyId && baby.growthEnabled !== false)
 
   return (
-    <Stats
-      selectedBabyId={selectedBabyId}
-      onSelectBaby={setSelectedBabyId}
-      initialBabies={initialBabies}
-      initialStats={initialStats}
-      defaultTab={defaultTab}
-    />
+    <BabyAccessBoundary key={selectedBabyId} babyId={selectedBabyId}>
+      <GrowthVisibility.Provider value={growthVisible}>
+        <Stats
+          selectedBabyId={selectedBabyId}
+          onSelectBaby={setSelectedBabyId}
+          initialBabies={initialBabies}
+          initialStats={selectedBabyId === initialSelectedBabyId ? initialStats : null}
+          defaultTab={defaultTab}
+        />
+      </GrowthVisibility.Provider>
+    </BabyAccessBoundary>
   )
 }

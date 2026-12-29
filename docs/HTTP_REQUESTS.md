@@ -2,6 +2,58 @@
 
 本文档列出了 Baby Feed 应用所有支持的 HTTP API 接口，包括请求方式、参数、作用及返回结构。
 
+## 成长日历与疫苗计划
+
+### 家庭协作与兼容约定
+
+- `PUT /api/feeding/ID`、`PUT /api/memo/ID`（带 `babyId`）和普通健康记录一样支持可选 `expectedUpdatedAt`，原样回传对应行版本（非 null），错误格式 400，旧版本冲突 409。`memoRecords[]`、`agenda[]` 提供 `updatedAt` 供核对；省略版本保留原行为。
+
+- `GET /api/milestones` 返回每条观察的 `updatedAt` 与 `updatedByLabel`。更新或删除已有观察时可原样传 `expectedUpdatedAt`，冲突返回 409；新建不传，不接受 null。`GET /api/growth` 与 `/api/vaccine-plan` 的 `history[].updatedAt` 可用于普通健康记录的版本核对；`reminderAlias` 为当前成员看到的宝宝提醒代号，不用于鉴权。所有宝宝级喂养、健康、备忘与提醒外发在投递前复核成员身份。
+
+- `GET /api/checkups` 的 `profileRecorded=false` 表示没有保存过照护资料。为兼容仍返回 `profile.premature=false`，不能据此断定足月。`GET /api/age-guide` 的 `guide.guidanceType` 为 `general`（通用）、`term`、`premature` 或 `age`（按实际年龄）；`guide.policy` 标明地区、年龄、版本、资料核对日期、临床复核状态及适用范围。来源核对不等于临床审核。
+- `notes[]`、`nodes[].visit`、`nodes[].items[].result` 提供 `updatedAt` 与 `updatedByLabel`（家庭称谓，非账号资料）。`readings[]` 有单独的 `updatedAt`。`PUT /api/checkups` 的 `note`、`visit`、`result` 和撤销操作可传 `expectedUpdatedAt`：原样回传相应对象的 UTC ISO 毫秒串，`null` 表示预期不存在。`visit` 可另传 `expectedReadingUpdatedAt: {"weight":"2026-12-26T01:00:00.000Z","height":null,"headCircumference":null}`，按字段校验保留的测量。未提交的测量不清除，改到访日时关联测量同步移动。非法版本 400，冲突 409；保留草稿、重新获取并确认合并，不要盲目重试。旧客户端可省略版本，旧写入不享受跨请求冲突保护。
+- `PUT /api/health/ID` 可带该健康记录自身的 `expectedUpdatedAt`，不接受 null。有 `visitKey` 的测量不能通过普通健康入口改类型或时间（409），头围从儿保修改。更正或删除测量后应重新获取到访版本。儿保测量与普通录入共享健康变更通知，头围事件可含 `data.headCircumference`（cm）。同值保存不产生重复事件。
+- `GET /api/growth` 与 `GET /api/vaccine-plan` 的 `history[].productConflict=true` 表示原名称与产品码冲突，保留 `vaccineProduct`，`product=null`，不作为已接种依据或自动完成关联待办。旧记录缺针次可在核实表单补录，不猜填。`items[].date` 仍是程序参考或已登记日期。已接种不再提醒；未完成的关联待办优先，另有医生日期时同时核对；否则个人 `due` 开启后按 `override.date` 在北京 9 点时段合并核对，未调整的项目沿用程序参考日。成长和自动测温提醒的 `babyName` 为成员专属代号，`triggerConfig.snapshot` 是测温规则的内部时效标记，不供客户端构造。
+
+### 月龄指南与儿保
+
+以下资源均按 `babyId` 鉴权，要求 VIEWER 及以上，使用北京日期和 `no-store`。写入均为 PUT JSON，Cookie 请求需同源。保存成功返回 `{"ok":true}`。参数错误返回 400，无权限返回 403 或 404，超出频率返回 429。
+
+- `GET /api/age-guide?babyId=ID&month=6` 的 `month` 可选 0～83，默认实际满月龄。超龄默认返回 `guide=null`，显式传 84 返回 400。`guide.issues` 为阶段常见问题与注意事项（字符串，非诊断；早产宝宝遵循随访团队评估），旧服务可能没有；`guide.references` 为依据，`states` 仅返回当前成员在当前版本的偏好。仅当前月龄有 `recent`，复用近 7 天的 `summary`（见第 8 节）；`lastSolid` 和 `hasTooth` 查询截至当前的历史。
+- `PUT /api/age-guide?babyId=ID` 使用 `{"guideKey":"2026-12-22:6","field":"starred","value":true}`。从读取结果取键，字段仅允许 `starred`、`read`、`deferred`，值为布尔型。VIEWER 可修改本人偏好。
+- `GET /api/checkups?babyId=ID` 返回 `profile` 与 `nodes`。节点含 `visitKey`、`start`、`end`、`focus`、`visit` 和 `items`。项目含 `itemKey`、`result` 及 `outside`。未记录为 null，检查和到访独立，`blood:6-8` 为两个随访节点共享的同一检查。
+- `PUT /api/checkups?babyId=ID` 至少 EDITOR。`{"action":"profile","premature":true,"dueDate":"2026-07-01","dischargeDate":"2026-06-12"}` 整体更新。日期均为 `YYYY-MM-DD` 或 null，出院日在出生日至今天之间，预产期仅在早产标记开启时填写，须晚于生日且在出生后六个自然月内。
+- 到访传 `{"action":"visit","key":"month:6","date":"2026-12-11"}`，检查传 `{"action":"result","key":"blood:6-8","date":"2026-12-11","pending":true}`。按返回的对应键写入，`pending` 默认 false，同键更新，日期传 null 撤销。只登记已发生事实，阶段血检须位于满 6 至未满 9 个月的窗口内。
+- `PUT /api/growth?babyId=ID` 的 `alerts` 支持可选布尔 `checkupAlert`、`monthAlert`、`followupAlert`，省略保留原值。仍须提供 `due` 和 `booking`。三类提醒默认关闭，分别在随访起始日、满 1～83 月龄及未完成的复查当天北京 9 点时段触发。
+
+### 就诊与发育
+
+- `GET /api/visit-summary?babyId=ID` 至少 VIEWER。`start` 至 `today` 共七个北京自然日，`metrics` 复用指南统计并增加喂养记录日 `feedingDays`、有量化奶量日 `bottleDays`、瓶喂母乳及配方合计 `milkMl`、亲喂次数 `nursingCount` 和夜奶次数 `nightCount`。`trends` 按指标返回最近三条有效正值及单位，`vaccines` 为实际接种史。
+- `GET /api/checkups?babyId=ID` 增加 `notes` 与 `readings`。EDITOR 可在 `visit` 同时提交正数 `weight`（kg，最多 100）、`height`（cm，最多 200）、`headCircumference`（cm，最多 100）。同宝宝、节点和类型只保存一条健康记录，日期按北京零时落库，留空保留。头围沿用 `CUSTOM` 类型，须通过儿保编辑。撤销到访保留健康测量。
+- `result` 支持 `resultValue`（字符串，最多 100 字）、`unit`（最多 30 字）。传 null 清空，`pending=true` 时两者应留空。`{"action":"note","key":"month:6","questions":"想咨询辅食","facility":"儿保门诊","advice":"按期复查","followup":"2027-01-08","reviewedOn":null}` 可在到访前后单独保存。问题和建议各 1000 字，机构 100 字，复查与实际复查日用北京日期，实际日期不得晚于今天。省略字段保留原值。
+- `GET /api/milestones?babyId=ID` 至少 VIEWER，返回 `records`，按日期倒序，`first` 标记同能力最早有效观察，`age` 用当前生日重算。`PUT` 至少 EDITOR，`{"action":"save","skill":"move","date":"2026-12-10","description":"向前爬了一小段"}` 返回 `id`，带原 `id` 可更新。描述最多 500 字，观察日期为出生日至今天。项目枚举为 `roll/sit/move/walk/reach/transfer/draw/find/sort/sound/word/story/smile/share/feelings`。传 `{"action":"remove","id":"记录ID"}` 删除对应宝宝记录。观察日包含在 `/api/timeline-dates`。
+
+`GET /api/growth?babyId=ID&fromMonth=0&months=12` 与 `GET /api/vaccine-plan?babyId=ID` 共用读取契约，至少 VIEWER。北京自然月 `fromMonth` 可选 0～83，默认当前月龄，`months` 可选 1～12，默认 12。范围只裁剪 `groups` 月组，`items`、`history` 和 `links` 始终覆盖完整计划与历史。`membership` 只包含当前用户角色与开关。`age` 为空时仅核实生日和历史。响应禁止缓存。
+
+`items` 含 `itemKey`、`title`、`month`、`displayMonth`、`date`、`earliest`、`end`、`status`、`reason`、`version`、`section`、`fact`、`override` 和 `memo`。`covered` 表示有可计入证据，`projected` 依赖前序，`review` 需门诊核实，`check` 提示核对记录，`upcoming` 为未来参考。`date` 用于日历排序，`earliest` 为空时不得作为确定接种日。
+
+`PUT /api/growth?babyId=ID` 发送 JSON，成功返回 `{"ok":true}`。Cookie 请求须同源。非法参数 400，无权限 403/404，关联冲突 409，限流 429。
+
+| action | 字段 | 权限 |
+| --- | --- | --- |
+| alerts | `due`、`booking` 均为布尔值，仅修改本人 | VIEWER |
+| region | 兼容旧客户端写入，最多 40 字，不影响全国通用程序 | EDITOR |
+| choice | `product` 取 PCV13CRM、RV5、Hib、VarV、IIV、EV71，`preference` 取未决定、有意接种、已开始、暂不考虑、需咨询、已完成 | EDITOR |
+| override | `itemKeys` 单项，`date` 北京日期 YYYY-MM-DD，`reason` 1～200 字。日期传 null 清除 | EDITOR |
+| book | `itemKeys` 和未来五年内的 `scheduledAt` 带时区时间 | EDITOR |
+| link / unlink | `itemKeys` 和同宝宝 `memoId` | EDITOR |
+
+预约与关联的 `itemKeys` 为 1～20 个不重复的目标键，取自 `items` 或 `optionalTargets`。自选项目使用 `optional[].bookingKey` 关联下一次核对，不作为接种许可。已有未完成预约会拒绝重复占用，已处理且尚无接种证据的目标可重新预约，保留旧备忘。改期及结束预约复用 `PUT /api/memo/ID?babyId=ID`，分别传 `scheduledAt` 或 `completed`，不写接种事实。提醒使用 `reminder.fired`，`triggerType` 为 `growth`，仅发送给开启提醒的成员。`items[].quad` 表示适用民海 DTaP-Hib 四联说明书的剂次，前三剂至少间隔一个自然月。`history[].candidate` 只是候选，不能据此确认剂次。
+
+`POST /api/health` 和 `PUT /api/health/ID?babyId=ID` 的 VACCINE 支持 `vaccineProduct`（HepB、BCG、IPV、bOPV、DTaP、Penta、Quad、Hib、MMR、JEL、JEI、MenA、MenAC、HepAL、HepAI、PCV13CRM、RV5、VarV、IIV、EV71）和 `vaccineKind`（routine、emergency）。产品须经核实，传 null 撤销确认，`vaccineConfirmedBy` 由服务端记录。更换名称或厂家时须重新确认。原名称、针次、总针次仍按原契约填写。`optional` 返回自选产品记录、来源与参考窗口，`regionalIPV` 恒为 false，`region` 恒为 null。
+
+成长计划返回 `agenda`，包含当前宝宝明确关联或按明确疫苗标题、接种意向内容识别的疫苗待办。儿保、访视及养育指南备忘仅在正文提到接种证或接种史时不归类为疫苗待办；显式关联优先。`id` 为原待办 ID，`scheduledAt` 为原时间，`date` 为北京时间日期，`completed` 为处理状态，`keys` 为手动关联的目标，`topics` 仅供说明与回顾。`consultation` 表示咨询，`conflict` 表示前后 14 天内有其他同类未处理接种安排。此提示不影响剂次、不自动合并、不产生新通知。家庭待办不是医院预约成功或接种事实。详见 [使用说明](GROWTH_CALENDAR.md)。
+
 ## 目录
 
 - [认证方式](#认证方式)
@@ -1072,6 +1124,23 @@ GET /api/memo?babyId=cxxx&date=2024-02-01&rangeDays=14
 ---
 
 ## 8. 统计数据
+
+`/api/stats/day` 增加 `bottleCount`（含母乳瓶喂及配方奶）、`measuredBottleCount`（填写了正数奶量的次数）、`milkMl`（仅合计正数，缺量为 null）和 `nightFeedingCount`（北京 22:00 至次日 06:00 前的奶类记录）。`lastDays` 和 `todayStats` 同样增加 `measuredBottleCount`。原有自然日睡眠字段与历史总计保持兼容。
+
+多日 `/api/stats` 的 `summary`、`/api/age-guide` 的 `recent`、`/api/visit-summary` 的 `metrics` 使用相同口径。以下是记录统计，不是实际摄入或诊断：
+
+| 字段 | 分母和缺失处理 |
+| --- | --- |
+| `feedingCount`, `feedingDays`, `averageFeedingCount` | 所有喂养含辅食，按有喂养记录日平均 |
+| `milkMl`, `bottleCount`, `measuredBottleCount`, `bottleDays`, `averageBottleMl` | 仅瓶喂正量，按有量日平均，无量时合计及平均均为 null；亲喂不换算 |
+| `milkDays`, `nightDays`, `nightCount`, `averageNightCount` | 分别为有奶日、有夜奶日、夜奶次数、按有奶日平均；只有辅食时历史 `nightCount` 可为 0，平均为 null |
+| `nursingDays`, `nursingCount`, `leftMinutes`, `rightMinutes`, `breastBottleCount`, `formulaCount`, `solidDays`, `solidMeals` | 分别记录亲喂、母乳瓶喂、配方奶和辅食；无亲喂次数为 null |
+| `diaperDays`, `peeCount`, `poopCount`, `adDays`, `vitaminDDays`, `temperatureDays`, `latestTemperature` | 有记录的日数或次数，AD 和 D 独立；最新体温含日期，没有为 null |
+| `averageIntervalMinutes`, `maxIntervalMinutes` | 仅所选区间相邻喂养记录间隔，取整后大于 0 且小于 720 分钟，无样本为 null |
+| `recordedSleepDays`, `nightOnlyDays`, `napOnlyDays`, `pairedDays`, `pairedAverageMinutes`, `sleepText` | 醒来日口径；至少 3 个已结束且同时记录夜睡与小睡的日期才给出配对均值。旧 `sleepDays`、`sleepMinutes` 仅表示已结束且有记录的日数和均值，不证明全天记录完整 |
+| `napCount`, `napMinutes`, `nightMinutes`, `ongoingSleep` | 已结束睡段与进行中状态分开，`sleepCycleTrend` 可含 `isDaytimeOngoing`、`finishedNaps` |
+
+`/api/stats` 另返回 `comparison`：`recent`、`previous` 分别含 `start`/`end`，以所选截止日与昨天较早者为准，比较连续两个 7 日窗口，可能早于查询起点。`feeding`、`bottle`、`night`、`sleep` 各有 `recentDays`、`previousDays`、`change`（日均记录差，单位分别为次、ml、次、分钟；两段各至少 4 个对应样本日，否则 null）。这些门槛仅用于避免小样本误读，不是医学判断标准。
 
 ### 8.1 获取多日统计数据
 

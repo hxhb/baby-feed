@@ -9,6 +9,8 @@ import { prisma } from './prisma'
 import { activityLogger } from './activity-logger'
 import { emitWebhookEvent } from './webhook-service'
 import { logError } from './logger'
+import { growthBabyLabel } from './growth-event'
+import { getBeijingDateStr, getBeijingTimeStr } from './beijing-date'
 
 interface FireReminderParams {
   rule: {
@@ -20,6 +22,7 @@ interface FireReminderParams {
     notifyTitle: string
     notifyBody: string | null
     advanceMinutes: number
+    sourceKey?: string | null
   }
   context: Record<string, unknown>
   now: Date
@@ -49,12 +52,7 @@ function formatElapsed(minutes: number | null): string {
  * Format a Date as Beijing time string
  */
 function formatBeijingNow(date: Date): string {
-  const beijing = new Date(date.getTime() + 8 * 60 * 60 * 1000)
-  const month = String(beijing.getUTCMonth() + 1).padStart(2, '0')
-  const day = String(beijing.getUTCDate()).padStart(2, '0')
-  const hour = String(beijing.getUTCHours()).padStart(2, '0')
-  const minute = String(beijing.getUTCMinutes()).padStart(2, '0')
-  return `${month}-${day} ${hour}:${minute}`
+  return `${getBeijingDateStr(date).slice(5)} ${getBeijingTimeStr(date)}`
 }
 
 /**
@@ -66,12 +64,12 @@ export async function fireReminder({ rule, context, now, eventId }: FireReminder
   eventId: string | null
 }> {
   try {
-    // Get baby name for template
-    const baby = await prisma.baby.findFirst({
+    const personal = rule.sourceKey?.startsWith('auto-vaccine:')
+    const baby = personal ? null : await prisma.baby.findFirst({
       where: { id: rule.babyId },
       select: { name: true },
     })
-    const babyName = baby?.name ?? '宝宝'
+    const babyName = personal ? growthBabyLabel(rule.userId, rule.babyId) : baby?.name ?? '宝宝'
 
     // Build template variables
     const vars: Record<string, string> = {
@@ -100,7 +98,7 @@ export async function fireReminder({ rule, context, now, eventId }: FireReminder
           context,
         },
       },
-      { eventId },
+      { eventId, skipFanout: rule.sourceKey?.startsWith('auto-vaccine:') },
     )
 
     // Log to activity-logger

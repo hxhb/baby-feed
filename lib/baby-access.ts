@@ -7,6 +7,7 @@
  */
 
 import { prisma } from '@/lib/prisma'
+import { inGrowthPilot } from '@/lib/growth-rollout'
 
 export const BABY_ROLES = ['OWNER', 'EDITOR', 'VIEWER'] as const
 export type BabyRole = (typeof BABY_ROLES)[number]
@@ -95,6 +96,39 @@ export interface AccessibleBaby {
   role: BabyRole
   relationLabel: string | null
   memberCount: number
+  growthEnabled: boolean
+}
+
+export async function getBabyForUser(userId: string, babyId: string): Promise<AccessibleBaby | null> {
+  const access = await getBabyAccess(userId, babyId)
+  if (!access) return null
+  const baby = await prisma.baby.findUnique({
+    where: { id: babyId },
+    select: {
+      id: true,
+      name: true,
+      birthDate: true,
+      gender: true,
+      createdAt: true,
+      updatedAt: true,
+      createdBy: true,
+      _count: { select: { members: true } },
+    },
+  })
+  if (!baby) return null
+  return {
+    id: baby.id,
+    name: baby.name,
+    birthDate: baby.birthDate,
+    gender: baby.gender,
+    createdAt: baby.createdAt,
+    updatedAt: baby.updatedAt,
+    createdBy: baby.createdBy,
+    role: access.role,
+    relationLabel: access.relationLabel,
+    memberCount: baby._count.members,
+    growthEnabled: inGrowthPilot(baby.id),
+  }
 }
 
 export async function getBabiesForUser(userId: string): Promise<AccessibleBaby[]> {
@@ -141,6 +175,7 @@ export async function getBabiesForUser(userId: string): Promise<AccessibleBaby[]
       role: normalizeBabyRole(membership?.role ?? 'OWNER'),
       relationLabel: membership?.relationLabel ?? null,
       memberCount: baby._count.members + (membership ? 0 : 1),
+      growthEnabled: inGrowthPilot(baby.id),
     }
   })
 }

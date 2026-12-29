@@ -10,6 +10,7 @@ import {
   Ruler,
   Scale,
   SmilePlus,
+  Sprout,
   Syringe,
   Thermometer,
   UtensilsCrossed,
@@ -19,12 +20,13 @@ import type { DiaperType, HealthType } from '@/lib/health-records'
 import type { QuickRecordKey } from '@/lib/quick-records'
 import type { PrimaryToothCode } from '@/lib/tooth-eruptions'
 
-export type ComposerRecordType = FeedingType | HealthType | 'MEMO'
-export type ComposerRecordKind = 'feeding' | 'health' | 'memo'
+export type ComposerRecordType = FeedingType | HealthType | 'MEMO' | 'MILESTONE'
+export type ComposerRecordKind = 'feeding' | 'health' | 'memo' | 'milestones'
 
 export interface BabyOption {
   id: string
   name: string
+  role: 'OWNER' | 'EDITOR' | 'VIEWER'
 }
 
 export interface ComposerDraft {
@@ -43,6 +45,8 @@ export interface ComposerDraft {
   medicationName: string
   medicationDose: string
   vaccineName: string
+  vaccineProduct?: string
+  vaccineKind?: string
   vaccineManufacturer: string
   vaccineDoseNumber: string
   vaccineTotalDoses: string
@@ -58,6 +62,7 @@ export interface ComposerDraft {
   toothCodes: PrimaryToothCode[]
   memoTitle: string
   memoContent: string
+  skill?: string
   dirty: boolean
 }
 
@@ -133,6 +138,7 @@ export const recordTypeGroups: RecordTypeGroup[] = [
       { type: 'MEDICATION', label: '服药', description: '记录药物和剂量', icon: Pill, tone: 'indigo' },
       { type: 'VACCINE', label: '疫苗', description: '记录疫苗和针次', icon: Syringe, tone: 'teal' },
       { type: 'TOOTH_ERUPTION', label: '长牙', description: '选择牙位并记录萌出时间', icon: SmilePlus, tone: 'emerald' },
+      { type: 'MILESTONE', label: '发育观察', description: '记下宝宝学会的新本领', icon: Sprout, tone: 'teal' },
       { type: 'CUSTOM', label: '自定义', description: '记录其他健康事项', icon: FilePenLine, tone: 'indigo' },
     ],
   },
@@ -171,6 +177,7 @@ export function getQuickRecordMeta(key: QuickRecordKey): QuickRecordMeta {
 }
 
 export function getRecordKind(type: ComposerRecordType): ComposerRecordKind {
+  if (type === 'MILESTONE') return 'milestones'
   if (type === 'MEMO') return 'memo'
   if (['BREAST_MILK', 'BREAST_MILK_BOTTLE', 'FORMULA', 'SOLID_FOOD'].includes(type)) return 'feeding'
   return 'health'
@@ -193,6 +200,7 @@ export function getComposerTypeFromQuery(value: string | null): ComposerRecordTy
     case 'teething': return 'TOOTH_ERUPTION'
     case 'custom': return 'CUSTOM'
     case 'memo': return 'MEMO'
+    case 'milestone': return 'MILESTONE'
     default: return null
   }
 }

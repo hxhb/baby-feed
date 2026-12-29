@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getBeijingNow, toBeijingISO } from '@/lib/time'
 import { invalidateRecordRelatedCaches } from '@/lib/cache-helpers'
-import { buildHealthRecordPayload, buildVaccineSuggestions, findSelectedVaccineSuggestion, type HealthFieldValues, type HealthType, type VaccineSuggestion } from '@/lib/health-records'
+import { buildHealthRecordPayload, findSelectedVaccineSuggestion, type HealthFieldValues, type HealthType, type VaccineSuggestion } from '@/lib/health-records'
+import { plannedSuggestions } from '@/lib/vaccine-suggestions'
 import HealthRecordFields, { getHealthFieldValidationMessage } from '@/components/HealthRecordFields'
 import RecordActionBar from '@/components/RecordActionBar'
 import RecordTabBar, { type ActiveTab } from '@/components/RecordTabBar'
@@ -43,6 +44,8 @@ interface HealthDraft {
   medicationName: string
   medicationDose: string
   vaccineName: string
+  vaccineProduct?: string
+  vaccineKind?: string
   vaccineManufacturer: string
   vaccineDoseNumber: string
   vaccineTotalDoses: string
@@ -113,6 +116,8 @@ export default function HealthForm({
   const [medicationName, setMedicationName] = useState('')
   const [medicationDose, setMedicationDose] = useState('')
   const [vaccineName, setVaccineName] = useState('')
+  const [vaccineProduct, setProduct] = useState('')
+  const [vaccineKind, setKind] = useState('routine')
   const [vaccineManufacturer, setVaccineManufacturer] = useState('')
   const [vaccineDoseNumber, setVaccineDoseNumber] = useState('')
   const [vaccineTotalDoses, setVaccineTotalDoses] = useState('')
@@ -216,6 +221,8 @@ export default function HealthForm({
       }
       if (typeof parsedDraft.vaccineName === 'string') {
         setVaccineName(parsedDraft.vaccineName)
+        setProduct(parsedDraft.vaccineProduct || '')
+        setKind(parsedDraft.vaccineKind || 'routine')
       }
       if (typeof parsedDraft.vaccineManufacturer === 'string') {
         setVaccineManufacturer(parsedDraft.vaccineManufacturer)
@@ -271,6 +278,8 @@ export default function HealthForm({
         medicationName,
         medicationDose,
         vaccineName,
+        vaccineProduct,
+        vaccineKind,
         vaccineManufacturer,
         vaccineDoseNumber,
         vaccineTotalDoses,
@@ -315,7 +324,7 @@ export default function HealthForm({
     } catch (error) {
       console.error('保存健康草稿失败:', error)
     }
-  }, [type, weight, height, temperature, medicationName, medicationDose, vaccineName, vaccineManufacturer, vaccineDoseNumber, vaccineTotalDoses, diaperType, diaperStatus, adGiven, vitaminDGiven, customName, sleepStartTime, sleepEndTime, sleepQuality, toothCodes])
+  }, [type, weight, height, temperature, medicationName, medicationDose, vaccineName, vaccineProduct, vaccineKind, vaccineManufacturer, vaccineDoseNumber, vaccineTotalDoses, diaperType, diaperStatus, adGiven, vitaminDGiven, customName, sleepStartTime, sleepEndTime, sleepQuality, toothCodes])
 
   useEffect(() => {
     if (!submitError) {
@@ -339,17 +348,17 @@ export default function HealthForm({
       setVaccineSuggestionsLoading(true)
 
       try {
-        const response = await fetch(`/api/health?babyId=${babyId}&type=VACCINE`)
+        const response = await fetch(`/api/vaccine-plan?babyId=${babyId}`)
         if (!response.ok) {
           throw new Error('获取疫苗记录失败')
         }
 
         const data = await response.json()
-        if (!Array.isArray(data) || cancelled) {
+        if (data.babyId !== babyId || cancelled) {
           return
         }
 
-        setVaccineSuggestions(buildVaccineSuggestions(data))
+        setVaccineSuggestions(plannedSuggestions(data))
       } catch (error) {
         console.error('获取疫苗快捷候选失败:', error)
         if (!cancelled) {
@@ -425,6 +434,8 @@ export default function HealthForm({
   }
 
   const fieldValues: HealthFieldValues = {
+    vaccineProduct,
+    vaccineKind,
     weight,
     height,
     temperature,
@@ -447,6 +458,7 @@ export default function HealthForm({
 
   const handleApplyVaccineSuggestion = (suggestion: VaccineSuggestion) => {
     setVaccineName(suggestion.vaccineName)
+    setProduct('')
     setVaccineManufacturer(suggestion.vaccineManufacturer)
     setVaccineDoseNumber(String(suggestion.nextDoseNumber))
     setVaccineTotalDoses(String(suggestion.totalDoses))
@@ -598,7 +610,9 @@ export default function HealthForm({
             setTemperature,
             setMedicationName,
             setMedicationDose,
-            setVaccineName,
+            setVaccineName: name => { setProduct(''); setVaccineName(name) },
+            setVaccineProduct: (code, name) => { setProduct(code); if (name) setVaccineName(name) },
+            setVaccineKind: setKind,
             setVaccineManufacturer,
             setVaccineDoseNumber,
             setVaccineTotalDoses,

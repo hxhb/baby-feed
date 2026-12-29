@@ -91,6 +91,15 @@ model RefreshToken {
 }
 
 model Baby {
+  visitNotes VisitNote[]
+  milestones DevelopmentMilestone[]
+  vaccineChoices VaccineChoice[]
+  careProfile CareProfile?
+  checkups CheckupRecord[]
+  checkupResults CheckupItemResult[]
+  vaccineRegion String?
+  vaccineOverrides VaccineOverride[]
+  growthLinks GrowthMemoLink[]
   id               String            @id @default(cuid())
   name             String
   birthDate        DateTime
@@ -113,6 +122,12 @@ model Baby {
 
 /// Family sharing: which users can access a baby, and with what role.
 model BabyMember {
+  followupAlert Boolean @default(false)
+  guideStates GrowthGuideState[]
+  checkupAlert Boolean @default(false)
+  monthAlert Boolean @default(false)
+  growthDue Boolean @default(false)
+  growthBooking Boolean @default(false)
   id            String   @id @default(cuid())
   babyId        String
   userId        String
@@ -192,6 +207,12 @@ model FeedingRecord {
 }
 
 model HealthRecord {
+  visitKey String?
+  headCircumference Float?
+  @@unique([babyId, visitKey, type])
+  vaccineProduct String?
+  vaccineKind String?
+  vaccineConfirmedBy String?
   id                  String          @id @default(cuid())
   babyId              String
   type                String
@@ -242,6 +263,7 @@ model ToothEruption {
 }
 
 model Memo {
+  growthLinks GrowthMemoLink[]
   id          String    @id @default(cuid())
   babyId      String
   title       String // 备忘标题
@@ -257,6 +279,105 @@ model Memo {
 
   @@index([babyId, scheduledAt])
   @@index([babyId, completed, scheduledAt])
+}
+
+model CareProfile {
+  babyId String @id
+  dischargeDate String?
+  dueDate String?
+  premature Boolean @default(false)
+  baby Baby @relation(fields: [babyId], references: [id], onDelete: Cascade)
+}
+
+model GrowthGuideState {
+  memberId String
+  guideKey String
+  starred Boolean @default(false)
+  read Boolean @default(false)
+  deferred Boolean @default(false)
+  member BabyMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@id([memberId, guideKey])
+}
+
+model CheckupRecord {
+  babyId String
+  visitKey String
+  date String
+  updatedBy String
+  updatedAt DateTime @updatedAt
+  baby Baby @relation(fields: [babyId], references: [id], onDelete: Cascade)
+
+  @@id([babyId, visitKey])
+}
+
+model CheckupItemResult {
+  resultValue String?
+  unit String?
+  babyId String
+  itemKey String
+  date String
+  pending Boolean @default(false)
+  updatedBy String
+  updatedAt DateTime @updatedAt
+  baby Baby @relation(fields: [babyId], references: [id], onDelete: Cascade)
+
+  @@id([babyId, itemKey])
+}
+
+model VisitNote {
+  babyId String
+  visitKey String
+  questions String?
+  facility String?
+  advice String?
+  followup String?
+  reviewedOn String?
+  updatedAt DateTime @updatedAt
+  updatedBy String
+  baby Baby @relation(fields: [babyId], references: [id], onDelete: Cascade)
+  @@id([babyId, visitKey])
+}
+
+model DevelopmentMilestone {
+  id String @id @default(cuid())
+  babyId String
+  skill String
+  date String
+  description String
+  updatedBy String
+  updatedAt DateTime @updatedAt
+  baby Baby @relation(fields: [babyId], references: [id], onDelete: Cascade)
+  @@index([babyId, date])
+}
+
+model VaccineChoice {
+  babyId String
+  product String
+  preference String
+  baby Baby @relation(fields: [babyId], references: [id], onDelete: Cascade)
+  @@id([babyId, product])
+}
+
+model GrowthMemoLink {
+  babyId String
+  itemKey String
+  memoId String
+  baby Baby @relation(fields: [babyId], references: [id], onDelete: Cascade)
+  memo Memo @relation(fields: [memoId], references: [id], onDelete: Cascade)
+  @@id([babyId, itemKey])
+  @@index([memoId])
+}
+
+model VaccineOverride {
+  babyId String
+  itemKey String
+  date String
+  reason String
+  updatedBy String
+  updatedAt DateTime @updatedAt
+  baby Baby @relation(fields: [babyId], references: [id], onDelete: Cascade)
+  @@id([babyId, itemKey])
 }
 
 model WebhookEndpoint {

@@ -17,6 +17,7 @@ next-env.d.ts
 .vscode
 .idea
 .agents
+.ai
 .claude
 .codebuddy
 CLAUDE.md

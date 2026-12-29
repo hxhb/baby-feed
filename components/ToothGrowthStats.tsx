@@ -17,6 +17,7 @@ import {
   type PrimaryToothCode,
 } from '@/lib/tooth-eruptions'
 import { formatBeijingDateTimeLabel } from '@/lib/time'
+import { notifyAccessFailure } from '@/components/record-composer/composer-context'
 
 interface ToothEruptionRecord {
   id: string
@@ -30,6 +31,7 @@ interface ToothEruptionRecord {
 interface Props {
   records: ToothEruptionRecord[]
   babyId: string
+  canEdit?: boolean
   onRecordsChanged: () => void | Promise<void>
 }
 
@@ -38,7 +40,7 @@ async function getActionError(response: Response, fallback: string) {
   return typeof result?.error === 'string' ? result.error : fallback
 }
 
-export default function ToothGrowthStats({ records, babyId, onRecordsChanged }: Props) {
+export default function ToothGrowthStats({ records, babyId, canEdit = true, onRecordsChanged }: Props) {
   const [showAll, setShowAll] = useState(false)
   const [selectedTooth, setSelectedTooth] = useState<EruptedToothState | null>(null)
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null)
@@ -142,6 +144,7 @@ export default function ToothGrowthStats({ records, babyId, onRecordsChanged }: 
       const response = await fetch(`/api/health/${targetRecord.id}?babyId=${encodeURIComponent(targetBabyId)}`, {
         method: 'DELETE',
       })
+      if (notifyAccessFailure(response, targetBabyId)) return
       if (!response.ok) throw new Error(await getActionError(response, '删除失败，请重试'))
 
       if (babyIdRef.current !== targetBabyId || mutationIdRef.current !== mutationId) return
@@ -210,19 +213,21 @@ export default function ToothGrowthStats({ records, babyId, onRecordsChanged }: 
                   <time dateTime={item.event.recordedAt} className="pt-2 text-right text-[11px] leading-5 text-foreground-muted">
                     {formatBeijingDateTimeLabel(item.event.recordedAt)}
                   </time>
-                  <RecordActionMenu
-                    open={menuOpenId === item.event.id}
-                    onOpenChange={(open) => setMenuOpenId(open ? item.event.id : null)}
-                    onEdit={() => {
-                      setMutationError('')
-                      setEditingRecord(item.event)
-                    }}
-                    onDelete={() => {
-                      setMutationError('')
-                      setDeleteTarget(item.event)
-                    }}
-                    ariaLabel={`${formatEruptionOrder(item.orderStart, item.orderEnd)}萌出记录操作`}
-                  />
+                  {canEdit ? (
+                    <RecordActionMenu
+                      open={menuOpenId === item.event.id}
+                      onOpenChange={(open) => setMenuOpenId(open ? item.event.id : null)}
+                      onEdit={() => {
+                        setMutationError('')
+                        setEditingRecord(item.event)
+                      }}
+                      onDelete={() => {
+                        setMutationError('')
+                        setDeleteTarget(item.event)
+                      }}
+                      ariaLabel={`${formatEruptionOrder(item.orderStart, item.orderEnd)}萌出记录操作`}
+                    />
+                  ) : null}
                 </div>
               </div>
             ))}
@@ -243,12 +248,14 @@ export default function ToothGrowthStats({ records, babyId, onRecordsChanged }: 
         <div className="mt-3 flex flex-col items-center border-t border-border-soft px-4 py-5 text-center">
           <p className="text-sm font-semibold text-foreground">暂无长牙记录</p>
           <p className="mt-1 text-xs text-foreground-muted">记录后会在牙位图中显示萌出顺序和时间。</p>
-          <Link
-            href="/add?type=teething"
-            className="mt-3 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-sm font-semibold text-emerald-800 transition-colors hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
-          >
-            <Plus size={16} />添加长牙记录
-          </Link>
+          {canEdit ? (
+            <Link
+              href="/add?type=teething"
+              className="mt-3 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-sm font-semibold text-emerald-800 transition-colors hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
+            >
+              <Plus size={16} />添加长牙记录
+            </Link>
+          ) : null}
         </div>
       )}
 

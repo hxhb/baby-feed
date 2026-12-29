@@ -3,6 +3,23 @@ import {
   buildVaccineProgressKey,
   type VaccineProgressRecordLike,
 } from './vaccine-progress.ts'
+import type { GrowthReport } from './growth-service'
+import { componentsFor, programFamily } from './vaccine-rules.ts'
+
+export function plannedSuggestions(plan: GrowthReport) {
+  return buildVaccineSuggestions(plan.history).filter(suggestion => {
+    const last = plan.history.findLast(row => row.vaccineName?.trim().toLowerCase() === suggestion.key)
+    if (!last || !last.product || last.issue) return false
+    const components = componentsFor(last.product).filter(component => component !== 'Hib')
+    return components.length > 0 && components.every(component => {
+      const family = programFamily(component)
+      const exact = plan.items.find(entry => entry.itemKey === `${family}:${suggestion.nextDoseNumber}`)
+      if (exact && ['check', 'upcoming'].includes(exact.status)) return true
+      const nextUncovered = plan.items.find(entry => entry.itemKey.startsWith(`${family}:`) && !entry.fact)
+      return !!nextUncovered && ['check', 'upcoming'].includes(nextUncovered.status)
+    })
+  })
+}
 
 export interface VaccineSuggestion {
   key: string

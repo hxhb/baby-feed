@@ -10,6 +10,7 @@ import { logError } from '@/lib/logger'
 import { requireBabyAccess } from '@/lib/baby-access'
 import { checkTextContent } from '@/lib/wechat-security'
 import { emitMemoUpdated, emitMemoDeleted } from '@/lib/webhook-service'
+import { assertCurrentVersion, isWriteVersion, nextWriteVersion } from '@/lib/write-version'
 
 export async function PUT(
   request: NextRequest,
@@ -73,6 +74,13 @@ export async function PUT(
 
     if (!existingMemo) {
       return NextResponse.json({ error: '备忘不存在' }, { status: 404, headers: noStoreHeaders })
+    }
+
+    if (body.expectedUpdatedAt !== undefined) {
+      if (!isWriteVersion(body.expectedUpdatedAt)) return NextResponse.json({ error: '备忘版本格式不正确' }, { status: 400, headers: noStoreHeaders })
+      if (body.expectedUpdatedAt !== existingMemo.updatedAt.toISOString()) {
+        return NextResponse.json({ error: '其他成员已修改这条备忘，请核对后再保存' }, { status: 409, headers: noStoreHeaders })
+      }
     }
 
     // Check if there's anything to update
@@ -156,9 +164,10 @@ export async function PUT(
     }
 
     const record = await prisma.$transaction(async tx => {
+      await assertCurrentVersion(tx.memo.findFirst({ where: { id, babyId }, select: { updatedAt: true } }), existingMemo.updatedAt)
       const claimed = await tx.memo.updateMany({
-        where: { id, babyId, updatedAt: existingMemo.updatedAt },
-        data: updateData,
+        where: { id, babyId },
+        data: { ...updateData, updatedAt: nextWriteVersion(existingMemo.updatedAt) },
       })
       if (claimed.count !== 1) throw new Error('RECORD_UPDATE_CONFLICT')
       const updated = await tx.memo.findFirst({
@@ -175,6 +184,7 @@ export async function PUT(
 
     revalidatePath('/')
     revalidatePath('/stats')
+    revalidatePath('/growth')
 
     return NextResponse.json(record, { headers: noStoreHeaders })
   } catch (error) {
@@ -229,6 +239,11 @@ export async function DELETE(
       return NextResponse.json({ error: babyIdCheck.error }, { status: 400, headers: noStoreHeaders })
     }
 
+    const access = await requireBabyAccess(session.user.id, babyId, 'EDITOR')
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status, headers: noStoreHeaders })
+    }
+
     const existingMemo = await prisma.memo.findFirst({
       where: {
         id,
@@ -240,13 +255,9 @@ export async function DELETE(
       return NextResponse.json({ error: '备忘不存在' }, { status: 404, headers: noStoreHeaders })
     }
 
-    const access = await requireBabyAccess(session.user.id, babyId, 'EDITOR')
-    if (!access.ok) {
-      return NextResponse.json({ error: access.error }, { status: access.status, headers: noStoreHeaders })
-    }
-
-    const deleted = await prisma.memo.deleteMany({
-      where: { id, babyId, updatedAt: existingMemo.updatedAt },
+    const deleted = await prisma.$transaction(async tx => {
+      await assertCurrentVersion(tx.memo.findFirst({ where: { id, babyId }, select: { updatedAt: true } }), existingMemo.updatedAt)
+      return tx.memo.deleteMany({ where: { id, babyId } })
     })
     if (deleted.count !== 1) throw new Error('RECORD_UPDATE_CONFLICT')
 
@@ -256,6 +267,7 @@ export async function DELETE(
 
     revalidatePath('/')
     revalidatePath('/stats')
+    revalidatePath('/growth')
 
     return NextResponse.json({ success: true }, { headers: noStoreHeaders })
   } catch (error) {

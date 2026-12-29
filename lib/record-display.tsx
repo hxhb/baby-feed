@@ -32,6 +32,7 @@ export interface FeedingRecordDisplay {
 }
 
 export interface HealthRecordDisplay {
+  headCircumference?: number | null
   id: string
   type: string
   recordedAt: string
@@ -123,11 +124,11 @@ export function getRecordTitle(record: DisplayRecord): string {
     }
     case 'BREAST_MILK_BOTTLE': {
       const feeding = record as FeedingRecordDisplay
-      return `母乳瓶喂 ${feeding.breastMilkAmount}ml`
+      return feeding.breastMilkAmount && feeding.breastMilkAmount > 0 ? `母乳瓶喂 ${feeding.breastMilkAmount}ml` : '母乳瓶喂 · 未记录奶量'
     }
     case 'FORMULA': {
       const feeding = record as FeedingRecordDisplay
-      return `奶粉喂养 ${feeding.formulaAmount}ml`
+      return feeding.formulaAmount && feeding.formulaAmount > 0 ? `奶粉喂养 ${feeding.formulaAmount}ml` : '奶粉喂养 · 未记录奶量'
     }
     case 'AD_VITAMIN': {
       const health = record as HealthRecordDisplay
@@ -198,6 +199,7 @@ export function getRecordTitle(record: DisplayRecord): string {
     }
     case 'CUSTOM': {
       const health = record as HealthRecordDisplay
+      if (health.headCircumference != null) return `头围 ${health.headCircumference} cm`
       return health.customName?.trim() || '自定义健康记录'
     }
     default:

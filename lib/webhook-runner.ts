@@ -5,6 +5,8 @@ import { buildReminderConfigFingerprint, calculateRetryDelayMs } from './reminde
 import { getIntervalSourceSnapshot } from './reminder-rescheduler'
 import crypto from 'crypto'
 import { validateUrl } from './validation'
+import { vaccineReminderIsCurrent } from './reminder-auto-vaccine'
+import { inGrowthPilot } from './growth-rollout'
 
 interface DeliveryResult {
   success: boolean
@@ -77,13 +79,14 @@ export async function sendWebhookDelivery(
   }
 }
 
-async function reminderEventIsCurrent(payloadText: string, userId: string): Promise<boolean> {
+async function eventIsCurrent(payloadText: string, userId: string): Promise<boolean> {
   try {
     const payload = JSON.parse(payloadText) as {
       userId?: string
       type?: string
       data?: {
         ruleId?: string
+        babyId?: string
         triggerType?: string
         context?: {
           sourceRecordId?: string | null
@@ -94,6 +97,12 @@ async function reminderEventIsCurrent(payloadText: string, userId: string): Prom
       }
     }
     if (payload.userId !== userId) return false
+    if (/^(feeding|health|memo|reminder)\./.test(payload.type ?? '')) {
+      const babyId = payload.data?.babyId
+      if (!babyId || !await prisma.babyMember.findUnique({
+        where: { babyId_userId: { babyId, userId } }, select: { id: true },
+      })) return false
+    }
     if (payload.type !== 'reminder.fired') return true
 
     const data = payload.data
@@ -101,6 +110,15 @@ async function reminderEventIsCurrent(payloadText: string, userId: string): Prom
     const ruleId = data.ruleId
     const context = data.context
     if (!ruleId) return false
+    if (data.triggerType === 'growth') {
+      if (process.env.GROWTH_ALERTS_ENABLED === 'false') return false
+      const babyId = data.babyId
+      if (!babyId || !inGrowthPilot(babyId)) return false
+      const { reminderReport } = await import('./growth-service')
+      const { growthEvents } = await import('./growth-event')
+      const now = new Date()
+      return growthEvents(await reminderReport(prisma, babyId, userId, now), userId, now, { ignoreTimeWindow: true }).has(ruleId)
+    }
 
     const rule = await prisma.reminderRule.findFirst({
       where: { id: ruleId, userId },
@@ -110,12 +128,22 @@ async function reminderEventIsCurrent(payloadText: string, userId: string): Prom
         babyId: true,
         triggerType: true,
         triggerConfig: true,
+        activeSchedule: true,
+        name: true,
+        notifyBody: true,
         advanceMinutes: true,
         enabled: true,
+        sourceKey: true,
+        expiresAt: true,
         lastFiredAt: true,
       },
     })
-    if (!rule?.enabled) return false
+    if (!rule?.enabled || rule.babyId !== data.babyId) return false
+    if (!rule.sourceKey && rule.triggerType === 'event_window' && rule.name.startsWith('疫苗后测体温')) return false
+    if (rule.sourceKey?.startsWith('auto-vaccine:') && (
+      data.babyId !== rule.babyId || !context?.evaluatedAt || !context.configFingerprint ||
+      !await vaccineReminderIsCurrent(prisma, rule, new Date())
+    )) return false
     if (data.triggerType !== rule.triggerType) return false
     if (context?.evaluatedAt && rule.lastFiredAt?.toISOString() !== context.evaluatedAt) return false
 
@@ -131,7 +159,7 @@ async function reminderEventIsCurrent(payloadText: string, userId: string): Prom
     return snapshot.sourceRecordId === context.sourceRecordId
       && (snapshot.sourceRecordTime?.toISOString() ?? null) === (context.lastRecordTime ?? null)
   } catch (error) {
-    logError('Failed to revalidate reminder webhook; keeping delivery pending', error)
+    logError('Failed to revalidate webhook; keeping delivery pending', error)
     throw error
   }
 }
@@ -208,7 +236,7 @@ export async function attemptWebhookDelivery(deliveryId: string): Promise<'proce
     if (
       ownershipMismatch
       || !delivery.endpoint.active
-      || !(await reminderEventIsCurrent(delivery.event.payload, delivery.userId))
+      || !(await eventIsCurrent(delivery.event.payload, delivery.userId))
     ) {
       const cancelled = await prisma.webhookDelivery.updateMany({
         where: { id: delivery.id, userId: delivery.userId, status: 'PROCESSING', leaseToken },

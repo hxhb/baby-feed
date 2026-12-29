@@ -1,8 +1,10 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { notifyAccessFailure } from './record-composer/composer-context'
+import { DAY_MS, getBeijingDateStartMs, getBeijingDateStr } from '@/lib/beijing-date'
 import { AlertCircle, CalendarClock, Check, CheckCircle2, ClipboardList, Clock3, Plus } from 'lucide-react'
-import { formatBeijingDateTimeLabel, toBeijingDatetimeLocal } from '@/lib/time'
+import { formatBeijingDateTimeLabel } from '@/lib/time'
 import { invalidateRequestCache } from '@/lib/client-request-cache'
 import { StatsPanel, StatsEmptyState } from '@/components/StatsUi'
 import MemoFormModal, { type MemoRecord } from '@/components/MemoFormModal'
@@ -12,6 +14,7 @@ import RecordActionMenu from '@/components/RecordActionMenu'
 interface Props {
   memoRecords: MemoRecord[]
   babyId: string
+  canEdit?: boolean
 }
 
 type MemoFeedback = { tone: 'success' | 'error'; message: string }
@@ -37,6 +40,7 @@ function parseMemoRecord(value: unknown): MemoRecord {
 
   return {
     id: record.id,
+    updatedAt: typeof record.updatedAt === 'string' ? record.updatedAt : undefined,
     title: record.title,
     content: typeof record.content === 'string' ? record.content : null,
     scheduledAt: record.scheduledAt,
@@ -45,11 +49,13 @@ function parseMemoRecord(value: unknown): MemoRecord {
   }
 }
 
-async function requestJson(url: string, init: RequestInit, fallbackError: string): Promise<unknown> {
+async function requestJson(url: string, init: RequestInit, fallbackError: string, babyId: string, denyWrite: () => void): Promise<unknown> {
   const response = await fetch(url, init)
+  if (notifyAccessFailure(response, babyId, denyWrite)) throw new Error('无法修改备忘，请检查权限或刷新页面')
   const payload = await response.json().catch(() => null) as { error?: unknown } | null
 
   if (!response.ok) {
+    if (response.status === 409) window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))
     const message = typeof payload?.error === 'string' ? payload.error : fallbackError
     throw new Error(message)
   }
@@ -59,7 +65,7 @@ async function requestJson(url: string, init: RequestInit, fallbackError: string
 
 function formatActionError(error: unknown, fallback: string) {
   const message = error instanceof Error ? error.message : fallback
-  return /重试|稍后再试/.test(message) ? message : `${message}，请重试`
+  return /重试|稍后再试|其他成员/.test(message) ? message : `${message}，请重试`
 }
 
 function isOverdue(scheduledAt: string): boolean {
@@ -74,11 +80,11 @@ function isOverdue(scheduledAt: string): boolean {
  */
 function getMemoDayLabel(memo: MemoRecord): { text: string; tone: 'completed' | 'overdue' | 'today' | 'upcoming' } | null {
   const now = Date.now()
-  const nowDate = toBeijingDatetimeLocal(new Date(now).toISOString()).split('T')[0]
+  const nowDate = getBeijingDateStr(now)
 
   const calendarDayDifference = (isoString: string) => {
-    const targetDate = toBeijingDatetimeLocal(isoString).split('T')[0]
-    return Math.round((new Date(`${targetDate}T00:00:00Z`).getTime() - new Date(`${nowDate}T00:00:00Z`).getTime()) / (24 * 60 * 60 * 1000))
+    const targetDate = getBeijingDateStr(isoString)
+    return (getBeijingDateStartMs(targetDate) - getBeijingDateStartMs(nowDate)) / DAY_MS
   }
 
   if (memo.completed && memo.completedAt) {
@@ -107,7 +113,13 @@ function getMemoDayLabel(memo: MemoRecord): { text: string; tone: 'completed' | 
   return null
 }
 
-export default function MemoSection({ memoRecords: initialMemos, babyId }: Props) {
+export default function MemoSection(props: Props) {
+  return <BabyMemos key={props.babyId} {...props} />
+}
+
+function BabyMemos({ memoRecords: initialMemos, babyId, canEdit = false }: Props) {
+  const [writeDenied, setWriteDenied] = useState(false)
+  const writable = canEdit && !writeDenied
   const [memos, setMemos] = useState<MemoRecord[]>(initialMemos)
   const [showForm, setShowForm] = useState(false)
   const [editingMemo, setEditingMemo] = useState<MemoRecord | null>(null)
@@ -119,12 +131,19 @@ export default function MemoSection({ memoRecords: initialMemos, babyId }: Props
   const [memoMenuOpenId, setMemoMenuOpenId] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<MemoFeedback | null>(null)
   const activeBabyIdRef = useRef(babyId)
-  const previousBabyIdRef = useRef(babyId)
   const saveRequestIdRef = useRef(0)
-  activeBabyIdRef.current = babyId
+  useLayoutEffect(() => {
+    activeBabyIdRef.current = babyId
+    return () => { activeBabyIdRef.current = '' }
+  }, [babyId])
+
+  const writeMemo = (url: string, init: RequestInit, fallbackError: string) => {
+    if (!writable) throw new Error('当前宝宝仅可查看')
+    return requestJson(url, init, fallbackError, babyId, () => setWriteDenied(true))
+  }
 
   const now = Date.now()
-  const nextWeek = now + 7 * 24 * 60 * 60 * 1000
+  const nextWeek = now + 7 * DAY_MS
   const pendingMemos = memos
     .filter(memo => !memo.completed)
     .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime())
@@ -144,21 +163,17 @@ export default function MemoSection({ memoRecords: initialMemos, babyId }: Props
   ].filter(group => group.memos.length > 0)
 
   useEffect(() => {
-    if (previousBabyIdRef.current !== babyId) {
-      previousBabyIdRef.current = babyId
-      saveRequestIdRef.current += 1
-      setMemos(initialMemos)
-      setActiveView(getDefaultMemoView(initialMemos))
+    setMemos(initialMemos)
+  }, [initialMemos])
+
+  useEffect(() => {
+    if (!writable) {
       setShowForm(false)
       setEditingMemo(null)
-      setSaving(false)
-      setDeletingIds(new Set())
-      setTogglingIds(new Set())
       setConfirmTarget(null)
       setMemoMenuOpenId(null)
-      setFeedback(null)
     }
-  }, [babyId, initialMemos])
+  }, [writable])
 
   useEffect(() => {
     if (!feedback) return
@@ -183,13 +198,19 @@ export default function MemoSection({ memoRecords: initialMemos, babyId }: Props
     setMemos(previous => previous.map(memo => memo.id === updatedMemo.id ? updatedMemo : memo))
   }
 
+  const notifyMemoUpdated = () => {
+    invalidateRequestCache()
+    window.sessionStorage.setItem('record_saved_ts', String(Date.now()))
+    window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))
+  }
+
   const handleCreate = async (data: { title: string; content: string | null; scheduledAt: string }) => {
     const requestBabyId = babyId
     const requestId = ++saveRequestIdRef.current
     setSaving(true)
     setFeedback(null)
     try {
-      const createdMemo = parseMemoRecord(await requestJson('/api/memo', {
+      const createdMemo = parseMemoRecord(await writeMemo('/api/memo', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ babyId, ...data }),
@@ -199,7 +220,7 @@ export default function MemoSection({ memoRecords: initialMemos, babyId }: Props
         setShowForm(false)
         setActiveView('pending')
         setFeedback({ tone: 'success', message: '备忘已添加' })
-        invalidateRequestCache()
+        notifyMemoUpdated()
       }
     } catch (error) {
       if (activeBabyIdRef.current === requestBabyId) {
@@ -218,16 +239,16 @@ export default function MemoSection({ memoRecords: initialMemos, babyId }: Props
     setSaving(true)
     setFeedback(null)
     try {
-      const updatedMemo = parseMemoRecord(await requestJson(`/api/memo/${editingId}?babyId=${encodeURIComponent(requestBabyId)}`, {
+      const updatedMemo = parseMemoRecord(await writeMemo(`/api/memo/${editingId}?babyId=${encodeURIComponent(requestBabyId)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
+        body: JSON.stringify({ ...data, expectedUpdatedAt: editingMemo.updatedAt }),
       }, '更新备忘失败'))
       if (activeBabyIdRef.current === requestBabyId) {
         replaceMemo(updatedMemo)
         setEditingMemo(null)
         setFeedback({ tone: 'success', message: '备忘已更新' })
-        invalidateRequestCache()
+        notifyMemoUpdated()
       }
     } catch (error) {
       if (activeBabyIdRef.current === requestBabyId) {
@@ -249,15 +270,15 @@ export default function MemoSection({ memoRecords: initialMemos, babyId }: Props
     setItemBusy(setTogglingIds, memo.id, true)
     setFeedback(null)
     try {
-      const updatedMemo = parseMemoRecord(await requestJson(`/api/memo/${memo.id}?babyId=${encodeURIComponent(requestBabyId)}`, {
+      const updatedMemo = parseMemoRecord(await writeMemo(`/api/memo/${memo.id}?babyId=${encodeURIComponent(requestBabyId)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ completed: !memo.completed }),
+        body: JSON.stringify({ completed: !memo.completed, expectedUpdatedAt: memo.updatedAt }),
       }, '更新备忘状态失败'))
       if (activeBabyIdRef.current === requestBabyId) {
         replaceMemo(updatedMemo)
         setFeedback({ tone: 'success', message: '备忘已恢复为待办' })
-        invalidateRequestCache()
+        notifyMemoUpdated()
       }
     } catch (error) {
       if (activeBabyIdRef.current === requestBabyId) {
@@ -277,15 +298,15 @@ export default function MemoSection({ memoRecords: initialMemos, babyId }: Props
     setItemBusy(setTogglingIds, memo.id, true)
     setFeedback(null)
     try {
-      const updatedMemo = parseMemoRecord(await requestJson(`/api/memo/${memo.id}?babyId=${encodeURIComponent(requestBabyId)}`, {
+      const updatedMemo = parseMemoRecord(await writeMemo(`/api/memo/${memo.id}?babyId=${encodeURIComponent(requestBabyId)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ completed: true }),
+        body: JSON.stringify({ completed: true, expectedUpdatedAt: memo.updatedAt }),
       }, '完成备忘失败'))
       if (activeBabyIdRef.current === requestBabyId) {
         replaceMemo(updatedMemo)
         setFeedback({ tone: 'success', message: '备忘已完成' })
-        invalidateRequestCache()
+        notifyMemoUpdated()
       }
     } catch (error) {
       if (activeBabyIdRef.current === requestBabyId) {
@@ -309,13 +330,13 @@ export default function MemoSection({ memoRecords: initialMemos, babyId }: Props
     setItemBusy(setDeletingIds, id, true)
     setFeedback(null)
     try {
-      await requestJson(`/api/memo/${id}?babyId=${encodeURIComponent(requestBabyId)}`, {
+      await writeMemo(`/api/memo/${id}?babyId=${encodeURIComponent(requestBabyId)}`, {
         method: 'DELETE',
       }, '删除备忘失败')
       if (activeBabyIdRef.current === requestBabyId) {
         setMemos(prev => prev.filter(m => m.id !== id))
         setFeedback({ tone: 'success', message: '备忘已删除' })
-        invalidateRequestCache()
+        notifyMemoUpdated()
       }
     } catch (error) {
       if (activeBabyIdRef.current === requestBabyId) {
@@ -330,6 +351,7 @@ export default function MemoSection({ memoRecords: initialMemos, babyId }: Props
     <MemoItem
       key={memo.id}
       memo={memo}
+      writable={writable}
       onToggle={() => handleToggleComplete(memo)}
       onEdit={() => setEditingMemo(memo)}
       onDelete={() => handleDelete(memo)}
@@ -380,14 +402,14 @@ export default function MemoSection({ memoRecords: initialMemos, babyId }: Props
                 <p className="mt-0.5 text-xs leading-5 text-foreground-muted">按到期时间整理，重要事项更容易找到</p>
               </div>
             </div>
-            <button
+            {writable ? <button
               type="button"
               onClick={() => setShowForm(true)}
               className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-button bg-brand-600 px-3.5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
             >
               <Plus size={17} aria-hidden="true" />
               添加备忘
-            </button>
+            </button> : <span className="text-xs text-foreground-muted">只读</span>}
           </div>
 
           <div className="mt-4 grid grid-cols-3 divide-x divide-border-strong rounded-lg border border-border-strong bg-surface-muted py-2.5">
@@ -453,7 +475,7 @@ export default function MemoSection({ memoRecords: initialMemos, babyId }: Props
               <StatsEmptyState
                 icon={ClipboardList}
                 title="暂无备忘"
-                description="添加备忘来记录疫苗、体检等待办事项"
+                description={writable ? '添加备忘来记录疫苗、体检等待办事项' : '暂无待办事项'}
               />
             ) : pendingGroups.length > 0 ? (
               <div>
@@ -497,7 +519,7 @@ export default function MemoSection({ memoRecords: initialMemos, babyId }: Props
               <StatsEmptyState
                 icon={ClipboardList}
                 title="暂无备忘"
-                description="添加备忘来记录疫苗、体检等待办事项"
+                description={writable ? '添加备忘来记录疫苗、体检等待办事项' : '暂无已完成事项'}
               />
             ) : completedMemos.length > 0 ? (
               <div>
@@ -522,7 +544,7 @@ export default function MemoSection({ memoRecords: initialMemos, babyId }: Props
       </section>
 
       {/* Create modal */}
-      {showForm && (
+      {writable && showForm && (
         <MemoFormModal
           onSave={handleCreate}
           onCancel={() => setShowForm(false)}
@@ -531,7 +553,7 @@ export default function MemoSection({ memoRecords: initialMemos, babyId }: Props
       )}
 
       {/* Edit modal */}
-      {editingMemo && (
+      {writable && editingMemo && (
         <MemoFormModal
           memo={editingMemo}
           onSave={handleEdit}
@@ -541,12 +563,12 @@ export default function MemoSection({ memoRecords: initialMemos, babyId }: Props
       )}
 
       {/* Menu backdrop */}
-      {memoMenuOpenId && (
+      {writable && memoMenuOpenId && (
         <div className="fixed inset-0 z-10" onClick={() => setMemoMenuOpenId(null)} />
       )}
 
       {/* Confirm dialog */}
-      {confirmTarget && confirmTarget.type === 'complete' && (
+      {writable && confirmTarget && confirmTarget.type === 'complete' && (
         <ConfirmDialog
           title="确认完成"
           message={`确定要将「${confirmTarget.memo.title}」标记为已完成吗？`}
@@ -557,7 +579,7 @@ export default function MemoSection({ memoRecords: initialMemos, babyId }: Props
         />
       )}
 
-      {confirmTarget && confirmTarget.type === 'delete' && (
+      {writable && confirmTarget && confirmTarget.type === 'delete' && (
         <ConfirmDialog
           title="确认删除"
           message={`确定要删除「${confirmTarget.memo.title}」吗？此操作不可恢复。`}
@@ -573,6 +595,7 @@ export default function MemoSection({ memoRecords: initialMemos, babyId }: Props
 
 interface MemoItemProps {
   memo: MemoRecord
+  writable: boolean
   onToggle: () => void
   onEdit: () => void
   onDelete: () => void
@@ -582,7 +605,7 @@ interface MemoItemProps {
   onMenuToggle: (id: string | null) => void
 }
 
-function MemoItem({ memo, onToggle, onEdit, onDelete, toggling, deleting, menuOpenId, onMenuToggle }: MemoItemProps) {
+function MemoItem({ memo, writable, onToggle, onEdit, onDelete, toggling, deleting, menuOpenId, onMenuToggle }: MemoItemProps) {
   const overdue = !memo.completed && isOverdue(memo.scheduledAt)
   const isMenuOpen = menuOpenId === memo.id
   const dayLabel = getMemoDayLabel(memo)
@@ -595,7 +618,7 @@ function MemoItem({ memo, onToggle, onEdit, onDelete, toggling, deleting, menuOp
 
   return (
     <article className={`relative flex items-start gap-1.5 px-3 py-3 transition-colors duration-200 sm:px-4 ${memo.completed ? 'bg-surface-muted' : overdue ? 'bg-red-50/20' : 'bg-white hover:bg-surface-muted'}`}>
-      <button
+      {writable && <button
         type="button"
         onClick={onToggle}
         disabled={toggling}
@@ -606,7 +629,7 @@ function MemoItem({ memo, onToggle, onEdit, onDelete, toggling, deleting, menuOp
         <span className={`flex h-5 w-5 items-center justify-center rounded-md border transition-colors ${memo.completed ? 'border-emerald-500 bg-emerald-500 text-white' : overdue ? 'border-red-300 bg-white text-transparent' : 'border-border-strong bg-white text-transparent'}`}>
           {memo.completed ? <Check size={13} strokeWidth={3} aria-hidden="true" /> : null}
         </span>
-      </button>
+      </button>}
 
       <div className="min-w-0 flex-1 py-1">
         <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
@@ -630,14 +653,14 @@ function MemoItem({ memo, onToggle, onEdit, onDelete, toggling, deleting, menuOp
         ) : null}
       </div>
 
-      <RecordActionMenu
+      {writable && <RecordActionMenu
         open={isMenuOpen}
         onOpenChange={(open) => onMenuToggle(open ? memo.id : null)}
         onEdit={onEdit}
         onDelete={onDelete}
         deleteDisabled={deleting}
         ariaLabel={`打开${memo.title}的操作菜单`}
-      />
+      />}
     </article>
   )
 }

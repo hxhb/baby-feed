@@ -84,7 +84,7 @@ export function StatsSegmentedTabs({
   return (
     <nav
       aria-label="统计视图"
-      className={`grid grid-cols-3 gap-1 rounded-card border border-orange-100/80 bg-orange-50/70 p-1 lg:flex lg:flex-wrap ${className}`.trim()}
+      className={`grid ${items.length === 4 ? 'grid-cols-4' : 'grid-cols-3'} gap-1 rounded-card border border-orange-100/80 bg-orange-50/70 p-1 lg:flex lg:flex-wrap ${className}`.trim()}
     >
       {items.map(item => {
         const active = item.key === value
@@ -108,7 +108,7 @@ export function StatsSegmentedTabs({
             title={item.description}
           >
             {Icon ? (
-              <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors duration-200 ${
+              <span className={`flex ${items.length === 4 ? 'h-6 w-6 sm:h-7 sm:w-7' : 'h-7 w-7'} shrink-0 items-center justify-center rounded-lg transition-colors duration-200 ${
                 active ? 'bg-brand-500 text-white' : 'bg-white/80 text-stone-400 group-hover:text-brand-600'
               }`}>
                 <Icon size={16} strokeWidth={2} aria-hidden="true" />

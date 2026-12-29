@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { format } from 'date-fns'
+import { getBeijingDateStr } from '@/lib/beijing-date'
 import { zhCN } from 'date-fns/locale'
 import {
   Users,
@@ -438,8 +439,8 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
                   <p className="text-xs font-mono text-foreground-soft truncate">{invite.code.slice(0, 8)}••••</p>
                   <p className="text-[11px] text-foreground-subtle mt-0.5">
                     {invite.usedBy
-                      ? `已使用 · ${new Date(invite.usedAt!).toLocaleDateString('zh-CN')}`
-                      : `未使用 · 创建于 ${new Date(invite.createdAt).toLocaleDateString('zh-CN')}`}
+                      ? `已使用 · ${getBeijingDateStr(invite.usedAt!)}`
+                      : `未使用 · 创建于 ${getBeijingDateStr(invite.createdAt)}`}
                   </p>
                 </div>
                 <div className="flex items-center gap-1 ml-2">

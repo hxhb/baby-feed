@@ -6,14 +6,18 @@
  */
 
 import {
+  DAY_MS,
   enumerateBeijingDates,
   getBeijingDateStr,
   getBeijingHour,
+  shiftBeijingDate,
 } from './beijing-date.ts'
 import {
   buildSleepTrend,
   calculateMergedDaySleep,
   findActiveOngoingSleep,
+  summarizeSleepCycleDays,
+  summarizeSleepCoverage,
   type ActiveOngoingSleep,
   type NightSleepEntry,
   type SleepCycleDay,
@@ -59,6 +63,7 @@ export interface DailyStatsRow {
   totalBreastMilkAmount: number
   formulaCount: number
   totalFormulaAmount: number
+  measuredBottleCount: number
   solidFoodCount: number
   adGiven: boolean
   vitaminDGiven: boolean
@@ -78,6 +83,9 @@ export interface DailyStatsRow {
 
 export interface DayMetricsSummary {
   date: string
+  bottleCount: number
+  measuredBottleCount: number
+  milkMl: number | null
   breastFeedingCount: number
   totalBreastDuration: number
   leftBreastDuration: number
@@ -120,6 +128,7 @@ export interface StatsRangeTotals {
 }
 
 export interface StatsRangeAggregation {
+  summary: ReturnType<typeof summarizeVisitMetrics>
   todayStats: DailyStatsRow
   lastDays: DailyStatsRow[]
   totalStats: StatsRangeTotals
@@ -127,6 +136,120 @@ export interface StatsRangeAggregation {
   feedingHeatmap: { date: string; hour: number; count: number }[]
   nightSleepTrend: NightSleepEntry[]
   sleepCycleTrend: SleepCycleDay[]
+}
+
+export function summarizeGuideMetrics(report: Pick<StatsRangeAggregation, 'lastDays' | 'sleepCycleTrend'>) {
+  const sleep = summarizeSleepCycleDays(report.sleepCycleTrend)
+  return {
+    adDays: report.lastDays.filter(day => day.adGiven).length,
+    vitaminDDays: report.lastDays.filter(day => day.vitaminDGiven).length,
+    solidMeals: report.lastDays.reduce((sum, day) => sum + day.solidFoodCount, 0),
+    sleepDays: sleep.completedDays,
+    sleepMinutes: sleep.completedDays ? sleep.averageTotalMinutes : null,
+  }
+}
+
+function bottleMetrics(day: DailyStatsRow) {
+  const amount = day.totalBreastMilkAmount + day.totalFormulaAmount
+  return {
+    bottleCount: day.breastBottleCount + day.formulaCount,
+    measuredBottleCount: day.measuredBottleCount,
+    milkMl: amount > 0 ? amount : null,
+  }
+}
+
+export function summarizeVisitMetrics(report: Pick<StatsRangeAggregation, 'lastDays' | 'sleepCycleTrend'> & { feedingIntervals?: number[] }) {
+  const totals = {
+    feedingDays: 0, feedingCount: 0, milkDays: 0, bottleDays: 0, bottleCount: 0,
+    measuredBottleCount: 0, nursingDays: 0, solidDays: 0, nightDays: 0, diaperDays: 0,
+    peeCount: 0, poopCount: 0, breastBottleCount: 0, formulaCount: 0, leftMinutes: 0, rightMinutes: 0,
+    temperatureDays: 0,
+  }
+  let latestTemperature: { date: string; temperature: number } | null = null
+  let milkMl = 0
+  let nursingCount = 0
+  let nightCount = 0
+  for (const day of report.lastDays) {
+    const { bottleCount: bottles, milkMl: amount } = bottleMetrics(day)
+    const milk = bottles + day.breastFeedingCount
+    const feeds = milk + day.solidFoodCount
+    if (feeds) totals.feedingDays++
+    if (milk) totals.milkDays++
+    if (day.breastFeedingCount) totals.nursingDays++
+    if (day.solidFoodCount) totals.solidDays++
+    if (day.nightFeedingCount) totals.nightDays++
+    if (day.peeCount || day.poopCount) totals.diaperDays++
+    if (isPositiveNumber(day.temperature)) {
+      totals.temperatureDays++
+      if (!latestTemperature || day.date > latestTemperature.date) {
+        latestTemperature = { date: day.date, temperature: day.temperature }
+      }
+    }
+    if (amount !== null) {
+      totals.bottleDays++
+      milkMl += amount
+    }
+    totals.feedingCount += feeds
+    totals.bottleCount += bottles
+    totals.measuredBottleCount += day.measuredBottleCount ?? 0
+    totals.breastBottleCount += day.breastBottleCount
+    totals.formulaCount += day.formulaCount
+    totals.leftMinutes += day.leftBreastDuration
+    totals.rightMinutes += day.rightBreastDuration
+    totals.peeCount += day.peeCount
+    totals.poopCount += day.poopCount
+    nursingCount += day.breastFeedingCount
+    nightCount += day.nightFeedingCount
+  }
+  const intervals = report.feedingIntervals ?? []
+  return {
+    ...summarizeGuideMetrics(report), ...summarizeSleepCoverage(report.sleepCycleTrend), ...totals,
+    latestTemperature,
+    averageIntervalMinutes: intervals.length ? Math.round(intervals.reduce((sum, minutes) => sum + minutes, 0) / intervals.length) : null,
+    maxIntervalMinutes: intervals.length ? Math.max(...intervals) : null,
+    recordedSleepDays: report.sleepCycleTrend.filter(day => day.totalMinutes > 0).length,
+    milkMl: totals.bottleDays ? milkMl : null,
+    nursingCount: nursingCount || null,
+    nightCount: totals.feedingDays ? nightCount : null,
+    averageBottleMl: totals.bottleDays ? Math.round(milkMl / totals.bottleDays) : null,
+    averageFeedingCount: totals.feedingDays ? Number((totals.feedingCount / totals.feedingDays).toFixed(1)) : null,
+    averageNightCount: totals.milkDays ? Number((nightCount / totals.milkDays).toFixed(1)) : null,
+  }
+}
+
+export function comparisonWindow(endDate: string, today: string) {
+  const end = endDate >= today ? shiftBeijingDate(today, -1) : endDate
+  return {
+    recent: { start: shiftBeijingDate(end, -6), end },
+    previous: { start: shiftBeijingDate(end, -13), end: shiftBeijingDate(end, -7) },
+  }
+}
+
+export function compareRecordWeeks(
+  report: Pick<StatsRangeAggregation, 'lastDays' | 'sleepCycleTrend'>,
+  window: ReturnType<typeof comparisonWindow>,
+) {
+  const summarizeWeek = ({ start, end }: { start: string; end: string }) => {
+    const inWeek = (day: { date: string }) => day.date >= start && day.date <= end
+    return summarizeVisitMetrics({
+      lastDays: report.lastDays.filter(inWeek),
+      sleepCycleTrend: report.sleepCycleTrend.filter(inWeek),
+    })
+  }
+  const recent = summarizeWeek(window.recent)
+  const previous = summarizeWeek(window.previous)
+  const compare = (recentDays: number, previousDays: number, current: number | null, prior: number | null) => ({
+    recentDays, previousDays,
+    change: recentDays >= 4 && previousDays >= 4 && current !== null && prior !== null
+      ? Number((current - prior).toFixed(1)) : null,
+  })
+  return {
+    ...window,
+    feeding: compare(recent.feedingDays, previous.feedingDays, recent.averageFeedingCount, previous.averageFeedingCount),
+    bottle: compare(recent.bottleDays, previous.bottleDays, recent.averageBottleMl, previous.averageBottleMl),
+    night: compare(recent.milkDays, previous.milkDays, recent.averageNightCount, previous.averageNightCount),
+    sleep: compare(recent.pairedDays, previous.pairedDays, recent.pairedAverageMinutes, previous.pairedAverageMinutes),
+  }
 }
 
 const MILK_FEEDING_TYPES = new Set(['BREAST_MILK', 'BREAST_MILK_BOTTLE', 'FORMULA'])
@@ -182,6 +305,7 @@ export function createEmptyDailyStatsRow(date: string): DailyStatsRow {
     totalBreastMilkAmount: 0,
     formulaCount: 0,
     totalFormulaAmount: 0,
+    measuredBottleCount: 0,
     solidFoodCount: 0,
     adGiven: false,
     vitaminDGiven: false,
@@ -206,7 +330,7 @@ interface DayMeasurementTracker {
   temperatureAt: number
 }
 
-function applyFeedingToRow(row: DailyStatsRow, record: FeedingMetricRecord): void {
+export function applyFeedingToRow(row: DailyStatsRow, record: FeedingMetricRecord): void {
   const leftDur = record.leftBreastDuration || 0
   const rightDur = record.rightBreastDuration || 0
 
@@ -217,10 +341,16 @@ function applyFeedingToRow(row: DailyStatsRow, record: FeedingMetricRecord): voi
     row.rightBreastDuration += rightDur
   } else if (record.type === 'BREAST_MILK_BOTTLE') {
     row.breastBottleCount += 1
-    row.totalBreastMilkAmount += record.breastMilkAmount || 0
+    if (isPositiveNumber(record.breastMilkAmount)) {
+      row.totalBreastMilkAmount += record.breastMilkAmount
+      row.measuredBottleCount++
+    }
   } else if (record.type === 'FORMULA') {
     row.formulaCount += 1
-    row.totalFormulaAmount += record.formulaAmount || 0
+    if (isPositiveNumber(record.formulaAmount)) {
+      row.totalFormulaAmount += record.formulaAmount
+      row.measuredBottleCount++
+    }
   } else if (record.type === 'SOLID_FOOD') {
     row.solidFoodCount += 1
   }
@@ -344,6 +474,7 @@ export function summarizeDayMetrics(
 
   return {
     date: dateStr,
+    ...bottleMetrics(row),
     breastFeedingCount: row.breastFeedingCount,
     totalBreastDuration: row.totalBreastDuration,
     leftBreastDuration: row.leftBreastDuration,
@@ -455,15 +586,9 @@ export function buildStatsRangeAggregation(
 
   const totalStats: StatsRangeTotals = {
     totalFeedings: rangeFeedings.length,
-    totalFormulaAmount: rangeFeedings
-      .filter((r) => r.type === 'FORMULA')
-      .reduce((sum, r) => sum + (r.formulaAmount || 0), 0),
-    totalBreastDuration: rangeFeedings
-      .filter((r) => r.type === 'BREAST_MILK')
-      .reduce((sum, r) => sum + (r.leftBreastDuration || 0) + (r.rightBreastDuration || 0), 0),
-    totalBreastMilkAmount: rangeFeedings
-      .filter((r) => r.type === 'BREAST_MILK_BOTTLE')
-      .reduce((sum, r) => sum + (r.breastMilkAmount || 0), 0),
+    totalFormulaAmount: lastDays.reduce((sum, day) => sum + day.totalFormulaAmount, 0),
+    totalBreastDuration: lastDays.reduce((sum, day) => sum + day.totalBreastDuration, 0),
+    totalBreastMilkAmount: lastDays.reduce((sum, day) => sum + day.totalBreastMilkAmount, 0),
   }
 
   const feedingHeatmap = Array.from(heatmapMap.entries()).map(([key, count]) => {
@@ -472,6 +597,7 @@ export function buildStatsRangeAggregation(
   })
 
   return {
+    summary: summarizeVisitMetrics({ lastDays, sleepCycleTrend: sleepTrend.cycles, feedingIntervals }),
     todayStats,
     lastDays,
     totalStats,
@@ -480,4 +606,56 @@ export function buildStatsRangeAggregation(
     nightSleepTrend: sleepTrend.nights,
     sleepCycleTrend: sleepTrend.cycles,
   }
+}
+
+export interface BmiTrendPoint {
+  timestamp: number
+  date: string
+  bmi: number
+  weight: number
+  height: number
+}
+
+/**
+ * 计算体重/身高配对 BMI 趋势（按 ±3 天窗口匹配最新有效身高记录）。
+ * 与 Stats 页和任何未来的生长摘要共用同一计算规则。
+ */
+export function buildBmiTrend(
+  weightRecords: ReadonlyArray<{ recordedAt: Date | string; weight: number }>,
+  heightRecords: ReadonlyArray<{ recordedAt: Date | string; height: number }>,
+  maxGapDays = 3,
+): BmiTrendPoint[] {
+  const maxGapMs = maxGapDays * DAY_MS
+  const sortedHeights = heightRecords
+    .map((h) => ({ timestamp: toMs(h.recordedAt), height: h.height }))
+    .filter((h) => Number.isFinite(h.timestamp) && isPositiveNumber(h.height))
+    .sort((a, b) => a.timestamp - b.timestamp)
+
+  if (sortedHeights.length === 0) return []
+
+  const results: BmiTrendPoint[] = []
+  for (const w of weightRecords) {
+    const wTimestamp = toMs(w.recordedAt)
+    if (!Number.isFinite(wTimestamp) || !isPositiveNumber(w.weight)) continue
+
+    let bestHeight: number | null = null
+    let bestTimestamp = -Infinity
+    for (const h of sortedHeights) {
+      if (Math.abs(h.timestamp - wTimestamp) <= maxGapMs && h.timestamp > bestTimestamp) {
+        bestTimestamp = h.timestamp
+        bestHeight = h.height
+      }
+    }
+    if (bestHeight !== null) {
+      const heightM = bestHeight / 100
+      results.push({
+        timestamp: wTimestamp,
+        date: getBeijingDateStr(wTimestamp),
+        bmi: Number((w.weight / (heightM * heightM)).toFixed(1)),
+        weight: w.weight,
+        height: bestHeight,
+      })
+    }
+  }
+  return results
 }

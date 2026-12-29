@@ -4,8 +4,9 @@ import { prisma } from '@/lib/prisma'
 import { validateId, validateDateOnlyString } from '@/lib/validation'
 import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
-import { noStoreHeaders, getBeijingDateStr, getBeijingDayRange, buildSleepAwareOrClause, SLEEP_QUERY_PADDING_MS } from '@/lib/api-helpers'
+import { noStoreHeaders, getBeijingDayRange, buildSleepAwareOrClause, SLEEP_QUERY_PADDING_MS } from '@/lib/api-helpers'
 import { summarizeDayMetrics } from '@/lib/daily-metrics'
+import { getLatestGrowthMeasurement } from '@/lib/stats-service'
 import { buildMergedDaySleepSegments, parseStatsDayInclude } from '@/lib/stats-query'
 import { groupToothEruptionsByRecord } from '@/lib/tooth-eruptions'
 import { logError } from '@/lib/logger'
@@ -111,18 +112,10 @@ export async function GET(request: NextRequest) {
           })
         : Promise.resolve(null),
       includes.has('growth')
-        ? prisma.healthRecord.findFirst({
-            where: { babyId, type: 'WEIGHT', weight: { not: null } },
-            orderBy: { recordedAt: 'desc' },
-            select: { weight: true, recordedAt: true },
-          })
+        ? getLatestGrowthMeasurement(babyId, 'weight', dayEnd)
         : Promise.resolve(null),
       includes.has('growth')
-        ? prisma.healthRecord.findFirst({
-            where: { babyId, type: 'HEIGHT', height: { not: null } },
-            orderBy: { recordedAt: 'desc' },
-            select: { height: true, recordedAt: true },
-          })
+        ? getLatestGrowthMeasurement(babyId, 'height', dayEnd)
         : Promise.resolve(null),
       includes.has('memo')
         ? prisma.memo.findMany({
@@ -145,6 +138,10 @@ export async function GET(request: NextRequest) {
 
     const dayStats: Record<string, unknown> = {
       date: dateStr,
+      bottleCount: summary.bottleCount,
+      measuredBottleCount: summary.measuredBottleCount,
+      milkMl: summary.milkMl,
+      nightFeedingCount: summary.nightFeedingCount,
       breastFeedingCount: summary.breastFeedingCount,
       totalBreastDuration: summary.totalBreastDuration,
       breastBottleCount: summary.breastBottleCount,
@@ -201,18 +198,18 @@ export async function GET(request: NextRequest) {
 
     if (includes.has('growth')) {
       dayStats.growth = {
-        latestWeight: latestWeightRecord && latestWeightRecord.weight != null
+        latestWeight: latestWeightRecord
           ? {
-              date: getBeijingDateStr(new Date(latestWeightRecord.recordedAt)),
+              date: latestWeightRecord.date,
               recordedAt: latestWeightRecord.recordedAt,
-              weight: latestWeightRecord.weight,
+              weight: latestWeightRecord.value,
             }
           : null,
-        latestHeight: latestHeightRecord && latestHeightRecord.height != null
+        latestHeight: latestHeightRecord
           ? {
-              date: getBeijingDateStr(new Date(latestHeightRecord.recordedAt)),
+              date: latestHeightRecord.date,
               recordedAt: latestHeightRecord.recordedAt,
-              height: latestHeightRecord.height,
+              height: latestHeightRecord.value,
             }
           : null,
       }

@@ -14,6 +14,9 @@ import {
 } from '@/lib/api-helpers'
 import {
   buildStatsRangeAggregation,
+  compareRecordWeeks,
+  comparisonWindow,
+  type StatsRangeAggregation,
   type DailyStatsRow,
   type StatsRangeTotals,
 } from '@/lib/daily-metrics'
@@ -31,6 +34,8 @@ export interface StatsReportBaby {
 
 export interface BabyStatsReport {
   baby: StatsReportBaby
+  summary: StatsRangeAggregation['summary']
+  comparison: ReturnType<typeof compareRecordWeeks>
   todayStats: DailyStatsRow
   lastDays: DailyStatsRow[]
   totalStats: StatsRangeTotals
@@ -72,6 +77,7 @@ export interface BabyStatsReport {
   }[]
   memoRecords?: {
     id: string
+    updatedAt: string
     title: string
     content: string | null
     scheduledAt: string
@@ -94,6 +100,43 @@ export interface FullBabyStatsReport extends BabyStatsReport {
   memoRecords: NonNullable<BabyStatsReport['memoRecords']>
 }
 
+export async function getGrowthMeasurementHistory(
+  babyId: string,
+  field: 'weight' | 'height' | 'headCircumference',
+  options?: { asOf?: Date; limit?: number; order?: 'asc' | 'desc' },
+) {
+  const type = field === 'weight' ? 'WEIGHT' : field === 'height' ? 'HEIGHT' : 'CUSTOM'
+  const rows = await prisma.healthRecord.findMany({
+    where: {
+      babyId,
+      type,
+      [field]: { gt: 0 },
+      ...(options?.asOf ? { recordedAt: { lte: options.asOf } } : {}),
+    },
+    select: { weight: true, height: true, headCircumference: true, recordedAt: true },
+    orderBy: [{ recordedAt: options?.order ?? 'asc' }, { id: options?.order ?? 'asc' }],
+    ...(options?.limit ? { take: options.limit } : {}),
+  })
+  return rows.flatMap((row) => {
+    const value = row[field]
+    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return []
+    return [{
+      date: getBeijingDateStr(row.recordedAt),
+      recordedAt: row.recordedAt,
+      value,
+    }]
+  })
+}
+
+export async function getLatestGrowthMeasurement(
+  babyId: string,
+  field: 'weight' | 'height' | 'headCircumference',
+  asOf?: Date,
+) {
+  const [latest] = await getGrowthMeasurementHistory(babyId, field, { asOf, limit: 1, order: 'desc' })
+  return latest ?? null
+}
+
 export async function getBabyStatsReport(
   babyId: string,
   options: {
@@ -101,6 +144,7 @@ export async function getBabyStatsReport(
     endDateStr: string
     todayStr: string
     includeHistory?: true
+    now?: Date
   },
 ): Promise<FullBabyStatsReport | null>
 export async function getBabyStatsReport(
@@ -110,6 +154,7 @@ export async function getBabyStatsReport(
     endDateStr: string
     todayStr: string
     includeHistory: boolean
+    now?: Date
   },
 ): Promise<BabyStatsReport | null>
 export async function getBabyStatsReport(
@@ -119,9 +164,10 @@ export async function getBabyStatsReport(
     endDateStr: string
     todayStr: string
     includeHistory?: boolean
+    now?: Date
   },
 ): Promise<BabyStatsReport | null> {
-  const { startDateStr, endDateStr, todayStr, includeHistory = true } = options
+  const { startDateStr, endDateStr, todayStr, includeHistory = true, now } = options
 
   const baby = await prisma.baby.findUnique({
     where: { id: babyId },
@@ -140,7 +186,10 @@ export async function getBabyStatsReport(
     return null
   }
 
-  const { start: rangeStart } = getBeijingDayRange(startDateStr)
+  const window = comparisonWindow(endDateStr, todayStr)
+  const queryStart = window.previous.start < startDateStr ? window.previous.start : startDateStr
+  const { start: rangeStart } = getBeijingDayRange(queryStart)
+  const { start: selectedStart } = getBeijingDayRange(startDateStr)
   const { end: rangeEnd } = getBeijingDayRange(endDateStr)
 
   const [
@@ -171,26 +220,10 @@ export async function getBabyStatsReport(
       orderBy: { recordedAt: 'asc' },
     }),
     includeHistory
-      ? prisma.healthRecord.findMany({
-          where: {
-            babyId,
-            type: 'WEIGHT',
-            weight: { not: null },
-          },
-          orderBy: { recordedAt: 'asc' },
-          select: { weight: true, recordedAt: true },
-        })
+      ? getGrowthMeasurementHistory(babyId, 'weight', { asOf: now, order: 'asc' })
       : Promise.resolve([]),
     includeHistory
-      ? prisma.healthRecord.findMany({
-          where: {
-            babyId,
-            type: 'HEIGHT',
-            height: { not: null },
-          },
-          orderBy: { recordedAt: 'asc' },
-          select: { height: true, recordedAt: true },
-        })
+      ? getGrowthMeasurementHistory(babyId, 'height', { asOf: now, order: 'asc' })
       : Promise.resolve([]),
     includeHistory
       ? prisma.healthRecord.findMany({
@@ -233,7 +266,7 @@ export async function getBabyStatsReport(
         type: 'MEDICATION',
         medicationName: { not: null },
         recordedAt: {
-          gte: rangeStart,
+          gte: selectedStart,
           lte: rangeEnd,
         },
       },
@@ -257,16 +290,21 @@ export async function getBabyStatsReport(
             scheduledAt: true,
             completed: true,
             completedAt: true,
+            updatedAt: true,
           },
         })
       : Promise.resolve([]),
   ])
 
+  const nowMs = now?.getTime() ?? Date.now()
   const aggregated = buildStatsRangeAggregation(feedingRecords, healthRecords, {
-    startDateStr,
+    startDateStr, nowMs,
     endDateStr,
     todayStr,
   })
+  const comparisonSource = queryStart === startDateStr ? aggregated : buildStatsRangeAggregation(
+    feedingRecords, healthRecords, { startDateStr: queryStart, endDateStr: window.recent.end, todayStr, nowMs },
+  )
 
   const report: BabyStatsReport = {
     baby: {
@@ -279,6 +317,8 @@ export async function getBabyStatsReport(
       createdBy: baby.createdBy,
     },
     todayStats: aggregated.todayStats,
+    summary: aggregated.summary,
+    comparison: compareRecordWeeks(comparisonSource, window),
     lastDays: aggregated.lastDays,
     totalStats: aggregated.totalStats,
     medicationRecords: medicationRecords.flatMap((record) => {
@@ -301,22 +341,16 @@ export async function getBabyStatsReport(
   }
 
   if (includeHistory) {
-    report.weightTrend = allWeightRecords.flatMap((record) => {
-      if (record.weight == null) return []
-      return {
-        date: getBeijingDateStr(record.recordedAt),
-        recordedAt: record.recordedAt.toISOString(),
-        weight: record.weight,
-      }
-    })
-    report.heightTrend = allHeightRecords.flatMap((record) => {
-      if (record.height == null) return []
-      return {
-        date: getBeijingDateStr(record.recordedAt),
-        recordedAt: record.recordedAt.toISOString(),
-        height: record.height,
-      }
-    })
+    report.weightTrend = allWeightRecords.map((record) => ({
+      date: record.date,
+      recordedAt: record.recordedAt.toISOString(),
+      weight: record.value,
+    }))
+    report.heightTrend = allHeightRecords.map((record) => ({
+      date: record.date,
+      recordedAt: record.recordedAt.toISOString(),
+      height: record.value,
+    }))
     report.vaccineRecords = vaccineRecords.flatMap((record) => {
       if (!record.vaccineName) return []
       return {
@@ -339,6 +373,7 @@ export async function getBabyStatsReport(
       toothEruptions: record.toothEruptions,
     }))
     report.memoRecords = memoRecords.map((record) => ({
+      updatedAt: record.updatedAt.toISOString(),
       id: record.id,
       title: record.title,
       content: record.content,

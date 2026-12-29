@@ -1,7 +1,8 @@
 import type { RssConfig } from './rss-config.ts'
 
-import { beijingDate, shiftDate, BEIJING_OFFSET } from './rss-dates.ts'
-import { isNightMilkFeeding } from './daily-metrics.ts'
+import { beijingDate, shiftDate } from './rss-dates.ts'
+import { getBeijingDateStartMs, getBeijingTimeStr } from './beijing-date.ts'
+import { applyFeedingToRow, createEmptyDailyStatsRow } from './daily-metrics.ts'
 import { escapeXml, formatNumber } from './rss-html.ts'
 import { summarizeHealthDays, type HealthDay, type RssHealthRecord } from './rss-health.ts'
 import { comparisonRows, renderCareOverview, renderCompactRssDay, renderReportHistory } from './rss-daily-summary.ts'
@@ -32,6 +33,7 @@ export interface FeedingDay {
   formulaCount: number
   formulaMl: number
   milkMl: number
+  measuredBottleCount: number
   solidCount: number
   nightCount: number
   solidFoods: string[]
@@ -43,42 +45,37 @@ export function rssDateRange(config: Pick<RssConfig, 'feedDays' | 'compareDays' 
   const today = beijingDate(now)
   const lastDate = config.includeToday ? today : shiftDate(today, -1)
   const firstDate = shiftDate(lastDate, 1 - config.feedDays)
-  const rangeStart = new Date(`${shiftDate(firstDate, -config.compareDays)}T00:00:00+08:00`)
+  const rangeStart = new Date(getBeijingDateStartMs(shiftDate(firstDate, -config.compareDays)))
   // A half-open range excludes future records, including the rest of today.
-  const rangeEnd = config.includeToday ? now : new Date(`${today}T00:00:00+08:00`)
+  const rangeEnd = config.includeToday ? now : new Date(getBeijingDateStartMs(today))
   return { today, lastDate, firstDate, rangeStart, rangeEnd }
 }
 
 export function summarizeFeedingDays(records: RssFeedingRecord[]): Map<string, FeedingDay> {
-  const days = new Map<string, FeedingDay>()
+  const grouped = new Map<string, { row: ReturnType<typeof createEmptyDailyStatsRow>; solidFoods: string[]; events: FeedingDay['events'] }>()
   for (const record of records) {
     if (!['BREAST_MILK', 'BREAST_MILK_BOTTLE', 'FORMULA', 'SOLID_FOOD'].includes(record.type)) continue
     const time = new Date(record.startTime)
     const date = beijingDate(time)
-    const day = days.get(date) ?? {
-      date, count: 0, breastCount: 0, breastMinutes: 0, bottleCount: 0, breastMilkMl: 0,
-      formulaCount: 0, formulaMl: 0, milkMl: 0, solidCount: 0, nightCount: 0, solidFoods: [], adGiven: false, events: [],
+    const day = grouped.get(date) ?? { row: createEmptyDailyStatsRow(date), solidFoods: [], events: [] }
+    applyFeedingToRow(day.row, record)
+    if (record.notes) day.events.push({ at: getBeijingTimeStr(time), text: `喂养备注：${record.notes}` })
+    if (record.type === 'SOLID_FOOD' && record.solidFoodName) {
+      day.solidFoods.push(`${record.solidFoodName}${record.solidFoodAmount ? ` ${record.solidFoodAmount}` : ''}`)
     }
-    day.count++
-    day.adGiven ||= record.adGiven === true
-    if (record.notes) day.events.push({ at: new Date(time.getTime() + BEIJING_OFFSET).toISOString().slice(11, 16), text: `喂养备注：${record.notes}` })
-    if (record.type === 'BREAST_MILK') {
-      day.breastCount++
-      day.breastMinutes += (record.leftBreastDuration ?? 0) + (record.rightBreastDuration ?? 0)
-    } else if (record.type === 'BREAST_MILK_BOTTLE') {
-      day.bottleCount++
-      day.breastMilkMl += record.breastMilkAmount ?? 0
-    } else if (record.type === 'FORMULA') {
-      day.formulaCount++
-      day.formulaMl += record.formulaAmount ?? 0
-    } else {
-      day.solidCount++
-      if (record.solidFoodName) day.solidFoods.push(`${record.solidFoodName}${record.solidFoodAmount ? ` ${record.solidFoodAmount}` : ''}`)
-    }
-    // Night feeds count milk feedings, reusing the shared domain rule (22:00-06:00, excluding solid food).
-    if (isNightMilkFeeding({ type: record.type, startTime: time })) day.nightCount++
-    day.milkMl = day.breastMilkMl + day.formulaMl
-    days.set(date, day)
+    grouped.set(date, day)
+  }
+  const days = new Map<string, FeedingDay>()
+  for (const [date, { row, solidFoods, events }] of grouped) {
+    days.set(date, {
+      date, solidFoods, events, adGiven: row.adGiven,
+      count: row.breastFeedingCount + row.breastBottleCount + row.formulaCount + row.solidFoodCount,
+      breastCount: row.breastFeedingCount, breastMinutes: row.totalBreastDuration,
+      bottleCount: row.breastBottleCount, breastMilkMl: row.totalBreastMilkAmount,
+      formulaCount: row.formulaCount, formulaMl: row.totalFormulaAmount,
+      milkMl: row.totalBreastMilkAmount + row.totalFormulaAmount, measuredBottleCount: row.measuredBottleCount,
+      solidCount: row.solidFoodCount, nightCount: row.nightFeedingCount,
+    })
   }
   return days
 }
@@ -96,10 +93,10 @@ export function renderDayHtml(date: string, report: FeedingReport): string {
     lines.push('<p class="empty-note">当天暂无喂养记录；这不代表实际未喂养。</p>')
   } else {
     const metrics = [
-      ['瓶喂奶量', day.bottleCount + day.formulaCount ? `${formatNumber(day.milkMl)} ml` : '未记录', `瓶喂母乳 ${formatNumber(day.breastMilkMl)} ml · 奶粉 ${formatNumber(day.formulaMl)} ml`],
+      ['已记录瓶喂量', day.milkMl > 0 ? `${formatNumber(day.milkMl)} ml` : '未记录', `${day.measuredBottleCount}/${day.bottleCount + day.formulaCount} 次瓶喂有量`],
       ['喂养记录', `${day.count} 次`, `亲喂 ${day.breastCount} 次 · 母乳瓶喂 ${day.bottleCount} 次 · 奶粉 ${day.formulaCount} 次 · 辅食 ${day.solidCount} 次`],
-      ['亲喂时长', `${formatNumber(day.breastMinutes)} 分钟`, '左右侧合计，不换算为奶量'],
-      ['夜间喂奶', `${day.nightCount} 次`, '北京时间 22:00–06:00，不含辅食'],
+      ['亲喂时长', day.breastMinutes ? `${formatNumber(day.breastMinutes)} 分钟` : '未记录', '左右侧合计，不换算为奶量'],
+      ['夜间喂奶', day.nightCount ? `${day.nightCount} 次` : '未记录', '北京时间 22:00–06:00，不含辅食'],
     ]
     lines.push('<dl class="summary-grid">')
     for (const [label, value, detail] of metrics) {
@@ -165,7 +162,7 @@ export function renderFeedingRss(options: FeedingRssOptions): string {
     const partial = date === range.today
     // Stable per subscription/baby/day even after edits or key rotation. No credentials in XML.
     const guid = `baby-feed:feeding:${subscription.id}:${baby.id}:${date}`
-    const published = partial ? new Date(`${date}T00:00:00+08:00`) : new Date(`${shiftDate(date, 1)}T00:00:00+08:00`)
+    const published = partial ? new Date(getBeijingDateStartMs(date)) : new Date(getBeijingDateStartMs(shiftDate(date, 1)))
     const title = `${date} ${baby.name}的宝宝日报${partial ? '（今日累计）' : ''}`
     return `<item><title>${escapeXml(title)}</title><link>${escapeXml(timelineUrl(baby.id, date, siteUrl))}</link>` +
       `<guid isPermaLink="false">${escapeXml(guid)}</guid><pubDate>${published.toUTCString()}</pubDate>` +

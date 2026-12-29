@@ -4,6 +4,7 @@ import { getServerSession } from '@/lib/server-auth'
 import { getBabyAccess } from '@/lib/baby-access'
 import { getBeijingToday } from '@/lib/time'
 import { getBeijingDateStr, getBeijingDayRange, buildSleepAwareOrClause, splitDurationByBeijingDay } from '@/lib/api-helpers'
+import { MAX_SLEEP_MINUTES } from '@/lib/sleep-trend'
 import type { PrimaryToothCode } from '@/lib/tooth-eruptions'
 import { selectTimelineLocation, type TimelineLocation } from '@/lib/timeline-location'
 import { notFound } from 'next/navigation'
@@ -15,6 +16,7 @@ export interface PreloadedTimelineBaby {
 
 export interface PreloadedTimelineFeedingRecord {
   id: string
+  updatedAt: string
   type: string
   startTime: string
   endTime: string | null
@@ -33,6 +35,9 @@ export interface PreloadedTimelineFeedingRecord {
 
 export interface PreloadedTimelineHealthRecord {
   id: string
+  updatedAt: string
+  visitKey: string | null
+  headCircumference: number | null
   type: string
   recordedAt: string
   weight: number | null
@@ -74,7 +79,7 @@ export async function getTimelineValidDates(userId: string, babyId: string): Pro
   const access = await getBabyAccess(userId, babyId)
   if (!access) return []
 
-  const [feedingDates, healthDates] = await Promise.all([
+  const [feedingDates, healthDates, observations] = await Promise.all([
     prisma.feedingRecord.findMany({
       where: {
         babyId,
@@ -96,9 +101,10 @@ export async function getTimelineValidDates(userId: string, babyId: string): Pro
       },
       orderBy: { recordedAt: 'desc' },
     }),
+    prisma.developmentMilestone.findMany({ where: { babyId }, select: { date: true } }),
   ])
 
-  const validDates = new Set<string>()
+  const validDates = new Set(observations.map(record => record.date))
 
   feedingDates.forEach((record) => {
     validDates.add(getBeijingDateStr(record.startTime))
@@ -109,7 +115,12 @@ export async function getTimelineValidDates(userId: string, babyId: string): Pro
     // For cross-midnight sleep records, also mark the sleep start date as valid
     if (record.type === 'SLEEP' && record.sleepStartTime) {
       validDates.add(getBeijingDateStr(record.sleepStartTime))
-      if (record.sleepEndTime) splitDurationByBeijingDay(record.sleepStartTime.getTime(), record.sleepEndTime.getTime(), date => validDates.add(date))
+      if (record.sleepEndTime) {
+        const durationMin = Math.round((record.sleepEndTime.getTime() - record.sleepStartTime.getTime()) / 60_000)
+        if (durationMin > 0 && durationMin <= MAX_SLEEP_MINUTES) {
+          splitDurationByBeijingDay(record.sleepStartTime.getTime(), record.sleepEndTime.getTime(), date => validDates.add(date))
+        }
+      }
     }
   })
 
@@ -130,6 +141,7 @@ async function getPreloadedTimelineRecords(userId: string, babyId: string, dateS
         id: true,
         type: true,
         startTime: true,
+        updatedAt: true,
         endTime: true,
         leftBreastDuration: true,
         rightBreastDuration: true,
@@ -154,12 +166,15 @@ async function getPreloadedTimelineRecords(userId: string, babyId: string, dateS
         id: true,
         type: true,
         recordedAt: true,
+        updatedAt: true,
         weight: true,
         height: true,
         temperature: true,
         medicationName: true,
         medicationDose: true,
         vaccineName: true,
+        headCircumference: true,
+        visitKey: true,
         vaccineManufacturer: true,
         vaccineDoseNumber: true,
         vaccineTotalDoses: true,
@@ -185,12 +200,14 @@ async function getPreloadedTimelineRecords(userId: string, babyId: string, dateS
   return [
     ...feedingRecords.map((record) => ({
       ...record,
+      updatedAt: record.updatedAt.toISOString(),
       startTime: record.startTime.toISOString(),
       endTime: record.endTime?.toISOString() ?? null,
       recordType: 'feeding' as const,
     })),
     ...healthRecords.map((record) => ({
       ...record,
+      updatedAt: record.updatedAt.toISOString(),
       recordedAt: record.recordedAt.toISOString(),
       sleepStartTime: record.sleepStartTime?.toISOString() ?? null,
       sleepEndTime: record.sleepEndTime?.toISOString() ?? null,

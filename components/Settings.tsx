@@ -176,6 +176,8 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
       if (!response.ok) throw new Error(result?.error || (isEditing ? '更新失败' : '添加失败'))
 
       await fetchBabies()
+      window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))
+      router.refresh()
       closeModal()
     } catch (saveError) {
       console.error(isEditing ? '更新失败:' : '添加失败:', saveError)
@@ -209,6 +211,9 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
           }
         }
         fetchBabies()
+        window.dispatchEvent(new CustomEvent('baby-feed:access-revoked', { detail: { babyId: id, status: 404 } }))
+        window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))
+        router.refresh()
       }
     } catch (error) {
       console.error('删除失败:', error)
@@ -234,6 +239,8 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
       })
       if (response.ok) {
         setCurrentActiveBabyId(babyId)
+        window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))
+        router.refresh()
       }
     } catch (error) {
       console.error('设置活动宝宝失败:', error)

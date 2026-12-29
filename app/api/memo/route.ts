@@ -5,7 +5,8 @@ import { prisma } from '@/lib/prisma'
 import { validateMemoInput, validateId, validateInt, safeParseBody, validateSameOrigin } from '@/lib/validation'
 import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
-import { noStoreHeaders } from '@/lib/api-helpers'
+import { noStoreHeaders, getBeijingDayRange } from '@/lib/api-helpers'
+import { DAY_MS } from '@/lib/beijing-date'
 import { logError } from '@/lib/logger'
 import { requireBabyAccess } from '@/lib/baby-access'
 import { checkTextContent } from '@/lib/wechat-security'
@@ -97,10 +98,9 @@ export async function GET(request: NextRequest) {
     // Date range filter: return memos whose scheduledAt is within [date - rangeDays, date + rangeDays]
     if (date) {
       const days = rangeDays ? Number(rangeDays) : 7
-      const dayStart = new Date(`${date}T00:00:00+08:00`)
-      const dayEnd = new Date(`${date}T23:59:59.999+08:00`)
-      const rangeStart = new Date(dayStart.getTime() - days * 24 * 60 * 60 * 1000)
-      const rangeEnd = new Date(dayEnd.getTime() + days * 24 * 60 * 60 * 1000)
+      const { start: dayStart, end: dayEnd } = getBeijingDayRange(date)
+      const rangeStart = new Date(dayStart.getTime() - days * DAY_MS)
+      const rangeEnd = new Date(dayEnd.getTime() + days * DAY_MS)
       whereClause.scheduledAt = {
         gte: rangeStart,
         lte: rangeEnd,

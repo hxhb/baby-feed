@@ -1,0 +1,131 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { createRequire } from 'node:module'
+import { readFileSync } from 'node:fs'
+import { runInNewContext } from 'node:vm'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import ts from 'typescript'
+import { babyNavigationHref } from '../lib/stats-navigation.ts'
+import {
+  canWrite,
+  draftKey,
+  mergeDraft,
+  notifyAccessFailure,
+  resolveTarget,
+  syncSleepTimer,
+  withoutBaby,
+} from '../components/record-composer/composer-context.ts'
+
+test('显式对象优先于当前页面；只有无页面上下文时才使用账号默认值', () => {
+  assert.equal(resolveTarget(undefined, 'B', 'A'), 'B')
+  assert.equal(resolveTarget('C', 'B', 'A'), 'C')
+  assert.equal(resolveTarget(undefined, undefined, 'A'), 'A')
+  assert.equal(resolveTarget(undefined, '', 'A'), '')
+  assert.equal(resolveTarget('', 'B', 'A'), '')
+})
+
+test('只允许 OWNER 和 EDITOR 记录，缺失或只读对象不回退到可写宝宝', () => {
+  const babies = [{ id: 'A', role: 'OWNER' }, { id: 'B', role: 'VIEWER' }]
+  for (const page of ['B', 'revoked', '']) {
+    const target = resolveTarget(undefined, page, 'A')
+    assert.equal(canWrite(babies.find(baby => baby.id === target)), false)
+  }
+  assert.equal(canWrite(babies[0]), true)
+  assert.equal(canWrite({ role: 'EDITOR' }), true)
+  assert.equal(canWrite({ id: 'C' }), false)
+})
+
+test('草稿按账号、宝宝和类型隔离，更新不能改绑，撤权只删除相关草稿', () => {
+  const key = draftKey('parent', 'A', 'WEIGHT')
+  const otherBaby = draftKey('parent', 'B', 'WEIGHT')
+  const otherType = draftKey('parent', 'A', 'SLEEP')
+  const otherUser = draftKey('guest', 'A', 'WEIGHT')
+  assert.equal(new Set([key, otherBaby, otherType, otherUser]).size, 4)
+  const original = { babyId: 'A', notes: 'A 的备注', dirty: true }
+  const edited = mergeDraft(original, { babyId: 'B', weight: '7' }, false)
+  assert.deepEqual(edited, { ...original, weight: '7' })
+  const drafts = { [key]: edited, [otherBaby]: { babyId: 'B', notes: 'B 的备注' }, [otherType]: original }
+  assert.deepEqual(withoutBaby(drafts, 'A'), { [otherBaby]: drafts[otherBaby] })
+})
+
+test('同步 B 的睡眠不能覆盖或清除 A 的计时', () => {
+  const sleep = { kind: 'sleep', babyId: 'A', startedAt: 1000, recordId: 'sleep-A' }
+  const breast = { kind: 'breast', babyId: 'A', startedAt: 1000 }
+  const ongoing = { startTime: '2026-12-26T09:00:00Z', id: 'sleep-B' }
+  for (const timer of [sleep, breast]) {
+    assert.equal(syncSleepTimer(timer, 'B', ongoing), timer)
+    assert.equal(syncSleepTimer(timer, 'B', null), timer)
+  }
+  assert.equal(syncSleepTimer(sleep, 'A', null), null)
+  assert.equal(syncSleepTimer(null, 'B', ongoing).babyId, 'B')
+})
+
+test('读取失败携带状态码，写入 403 仅撤销编辑权限，临时错误不清理', () => {
+  const events = []
+  const denied = []
+  globalThis.window = { dispatchEvent: event => events.push([event.type, event.detail]) }
+  try {
+    for (const status of [401, 403, 404]) {
+      assert.equal(notifyAccessFailure({ status }, 'B'), true)
+      assert.deepEqual(events.pop(), ['baby-feed:access-revoked', { babyId: 'B', status }])
+    }
+    assert.equal(notifyAccessFailure({ status: 403 }, 'B', babyId => denied.push(babyId)), true)
+    assert.equal(notifyAccessFailure({ status: 404 }, 'A', babyId => denied.push(babyId)), true)
+    assert.deepEqual(denied, ['B', 'A'])
+    for (const status of [200, 429, 500]) assert.equal(notifyAccessFailure({ status }, 'B'), false)
+    assert.deepEqual(events, [])
+  } finally {
+    delete globalThis.window
+  }
+})
+
+function loadComponent(name, imports = {}) {
+  const require = createRequire(import.meta.url)
+  const source = readFileSync(new URL(`../components/${name}.tsx`, import.meta.url), 'utf8')
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
+  })
+  const exports = {}
+  const load = path => imports[path] ?? (path === 'react' ? { ...React, useLayoutEffect: React.useEffect } : require(path))
+  runInNewContext(outputText, { require: load, exports })
+  return exports
+}
+
+test('在 A 页刷新成员列表时清理 B；后退到 B 的预载页面不会恢复旧资料', () => {
+  const context = loadComponent('PageBabyContext')
+  const { default: Boundary } = loadComponent('BabyAccessBoundary', { './PageBabyContext': context })
+  const owner = { id: 'A', role: 'OWNER' }
+  const viewer = { id: 'B', role: 'VIEWER' }
+  const initial = { members: null, revoked: new Set(), sessionExpired: false }
+  const before = { ...initial, members: [owner, viewer] }
+  const lost = context.missingMembers(before, [owner], 'A')
+  assert.deepEqual(Array.from(lost), ['B'])
+  const after = { ...before, members: [owner], revoked: new Set(lost) }
+  const render = (snapshot, babyId) => renderToStaticMarkup(React.createElement(context.PageBabyContext.Provider,
+    { value: { snapshot, register: () => {}, babyId } },
+    React.createElement(Boundary, { babyId }, '预载资料')))
+  assert.match(render(initial, 'B'), /预载资料/)
+  assert.match(render(before, 'B'), /预载资料/)
+  assert.match(render(after, 'A'), /预载资料/)
+  for (const snapshot of [after, { ...after, members: null }, { ...before, revoked: after.revoked }, { ...initial, members: [owner] }]) {
+    const html = render(snapshot, 'B')
+    assert.match(html, /当前无法访问这个宝宝/)
+    assert.doesNotMatch(html, /预载资料/)
+  }
+  assert.match(render({ ...initial, sessionExpired: true }, 'A'), /登录已过期/)
+  assert.deepEqual(Array.from(context.missingMembers(before, [owner, viewer], 'A')), [])
+})
+
+test('首页、品牌入口、统计和时间轴保留当前宝宝，设置和记录入口不加参数', () => {
+  for (const path of ['/', '/stats', '/timeline']) {
+    assert.equal(babyNavigationHref(path, 'B&家'), `${path}?babyId=B%26%E5%AE%B6`)
+    assert.equal(babyNavigationHref(path, ''), path)
+  }
+  for (const path of ['/settings', '/add']) assert.equal(babyNavigationHref(path, 'B'), path)
+  const navbar = readFileSync(new URL('../components/Navbar.tsx', import.meta.url), 'utf8')
+  assert.match(navbar, /babyNavigationHref\('\/', babyId\)/)
+  assert.equal(navbar.match(/href=\{babyNavigationHref\(item.href, babyId\)\}/g)?.length, 2)
+  assert.match(navbar, /router\.prefetch\(babyNavigationHref\(href, babyId\)\)/)
+  assert.match(navbar, /pathname === item\.href/)
+})

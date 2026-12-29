@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { validateId, validateDateOnlyString } from '@/lib/validation'
 import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
-import { noStoreHeaders, getBeijingDayRange } from '@/lib/api-helpers'
+import { noStoreHeaders, getBeijingDayRange, buildSleepAwareOrClause } from '@/lib/api-helpers'
 import { buildMergedDaySleepSegments } from '@/lib/stats-query'
 import { logError } from '@/lib/logger'
 import { requireBabyAccess } from '@/lib/baby-access'
@@ -61,11 +61,7 @@ export async function GET(request: NextRequest) {
       where: {
         babyId,
         type: 'SLEEP',
-        OR: [
-          { recordedAt: { gte: start, lte: end } },
-          { sleepStartTime: { gte: start, lte: end } },
-          { sleepStartTime: { lte: end }, sleepEndTime: { gt: start } },
-        ],
+        OR: buildSleepAwareOrClause(start, end),
       },
       orderBy: { sleepStartTime: 'asc' },
       select: {

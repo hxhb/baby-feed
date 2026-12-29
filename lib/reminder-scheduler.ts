@@ -7,10 +7,12 @@
  * All time windows are expressed in Beijing time (UTC+8).
  */
 
+import { getBeijingMinuteOfDay } from './beijing-date'
 import { prisma } from './prisma'
 import { getEvaluator } from './reminder-evaluators/index'
 import type { EvaluateResult } from './reminder-evaluators/index'
 import { fireReminder } from './reminder-dispatcher'
+import { dispatchGrowthAlerts } from './growth-dispatch'
 import { logError } from './logger'
 import { Prisma } from '@/app/generated/prisma/client'
 import { createHash, randomBytes } from 'crypto'
@@ -62,6 +64,7 @@ type ReminderRuleRow = {
   notifyBody: string | null
   startsAt: Date | null
   expiresAt: Date | null
+  sourceKey: string | null
   lastFiredAt: Date | null
   nextCheckAt: Date | null
   updatedAt: Date
@@ -74,16 +77,6 @@ class StaleReminderRuleError extends Error {
 }
 
 // ─── Beijing-time helpers ─────────────────────────────────────────────────────
-
-const BEIJING_OFFSET_MS = 8 * 60 * 60 * 1000
-
-/**
- * Convert a UTC Date to minutes-since-midnight in Beijing time (UTC+8).
- */
-function toBeijingMinutes(date: Date): number {
-  const bj = new Date(date.getTime() + BEIJING_OFFSET_MS)
-  return bj.getUTCHours() * 60 + bj.getUTCMinutes()
-}
 
 /**
  * Parse an "HH:MM" string into minutes since midnight.
@@ -106,7 +99,7 @@ function hmToMinutes(hm: string): number {
 export function isInActiveWindow(schedule: ActiveSchedule, now: Date): boolean {
   if (!schedule.windows || schedule.windows.length === 0) return true
 
-  const currentMins = toBeijingMinutes(now)
+  const currentMins = getBeijingMinuteOfDay(now)
 
   for (const win of schedule.windows) {
     const startMins = hmToMinutes(win.start)
@@ -134,7 +127,7 @@ export function isInActiveWindow(schedule: ActiveSchedule, now: Date): boolean {
 export function nextWindowOpen(schedule: ActiveSchedule, now: Date): Date | null {
   if (!schedule.windows || schedule.windows.length === 0) return null
 
-  const currentMins = toBeijingMinutes(now)
+  const currentMins = getBeijingMinuteOfDay(now)
   let minOffsetMins = Infinity
 
   for (const win of schedule.windows) {
@@ -210,6 +203,7 @@ class ReminderScheduler {
 
     try {
       await this.recoverPendingExecutions(now)
+      await dispatchGrowthAlerts(now).catch(error => logError('成长提醒调度失败', error))
 
       const rules = await prisma.reminderRule.findMany({
         where: {

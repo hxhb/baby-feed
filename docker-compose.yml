@@ -32,6 +32,9 @@ services:
       # 外部 cron 触发 Webhook 投递队列的口令；留空则 /api/cron/webhook-runner 关闭
       - CRON_SECRET=${CRON_SECRET:-}
       - REMINDER_ENABLED=${REMINDER_ENABLED:-true}
+      - GROWTH_ENTRY_ENABLED=${GROWTH_ENTRY_ENABLED:-true}
+      - GROWTH_ALERTS_ENABLED=${GROWTH_ALERTS_ENABLED:-true}
+      - GROWTH_PILOT_BABY_IDS=${GROWTH_PILOT_BABY_IDS:-}
       # 停机恢复后只补发最近多少分钟内到期的提醒，0 表示不限制
       - REMINDER_CATCHUP_WINDOW_MINUTES=${REMINDER_CATCHUP_WINDOW_MINUTES:-60}
       - INSTANCE_ID=${INSTANCE_ID:-baby-feed-main}

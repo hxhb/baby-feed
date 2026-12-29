@@ -11,6 +11,7 @@ export interface PreloadedBaby {
   role?: BabyRole
   relationLabel?: string | null
   memberCount?: number
+  growthEnabled?: boolean
 }
 
 export interface PreloadedBabiesResult {
@@ -41,6 +42,7 @@ export async function getPreloadedBabies(): Promise<PreloadedBabiesResult> {
     role: baby.role,
     relationLabel: baby.relationLabel,
     memberCount: baby.memberCount,
+    growthEnabled: baby.growthEnabled,
   }))
   const activeBabyId = normalizedBabies.some(baby => baby.id === user?.activeBabyId)
     ? user?.activeBabyId ?? null

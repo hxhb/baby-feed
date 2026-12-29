@@ -1,3 +1,5 @@
+import { getBeijingDateStr } from './beijing-date.ts'
+
 export interface VaccineProgressRecordLike {
   id?: string | null
   vaccineName?: string | null
@@ -68,7 +70,7 @@ function normalizeRecord(record: VaccineProgressRecordLike): NormalizedVaccineRe
     vaccineTotalDoses: typeof record.vaccineTotalDoses === 'number' ? record.vaccineTotalDoses : null,
     recordedAt,
     recordedAtTime,
-    date: typeof record.date === 'string' && record.date.trim() ? record.date.trim() : recordedAt.slice(0, 10),
+    date: typeof record.date === 'string' && record.date.trim() ? record.date.trim() : getBeijingDateStr(recordedAt),
     notes: typeof record.notes === 'string' && record.notes.trim() ? record.notes.trim() : null,
   }
 }

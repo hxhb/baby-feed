@@ -131,6 +131,7 @@ export interface HealthCreatedEventPayload extends WebhookEventPayload {
     type: string // 'WEIGHT' | 'HEIGHT' | 'TEMPERATURE' | 'MEDICATION' | 'VACCINE' | 'DIAPER' | 'AD_VITAMIN' | 'SLEEP' | 'TOOTH_ERUPTION' | 'CUSTOM'
     weight?: number
     height?: number
+    headCircumference?: number
     temperature?: number
     medicationName?: string
     medicationDose?: string
@@ -174,6 +175,7 @@ export interface HealthUpdatedEventPayload extends WebhookEventPayload {
     // All current fields after update
     weight?: number
     height?: number
+    headCircumference?: number
     temperature?: number
     medicationName?: string
     medicationDose?: string

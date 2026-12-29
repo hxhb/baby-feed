@@ -6,15 +6,11 @@ import { getRateLimit } from '@/lib/rate-limit-config'
 import { noStoreHeaders } from '@/lib/api-helpers'
 import { safeParseBody, validateSameOrigin } from '@/lib/validation'
 import { logError } from '@/lib/logger'
+import { syncUserVaccineReminders, vaccineReminderDefaults } from '@/lib/reminder-auto-vaccine'
 
 const DEFAULT_SETTINGS = {
   autoVaccineReminder: false,
-  vaccineReminderDefaults: {
-    windowDays: 3,
-    repeatHours: 5,
-    scheduleStart: '09:00',
-    scheduleEnd: '22:00',
-  },
+  vaccineReminderDefaults,
 }
 
 function isValidHHMM(val: unknown): boolean {
@@ -37,7 +33,10 @@ export async function GET(request: NextRequest) {
       ...getRateLimit('reminder-list'),
     })
     if (!rl.allowed) {
-      return NextResponse.json({ error: '请求过于频繁' }, { status: 429, headers: noStoreHeaders })
+      return NextResponse.json({ error: '请求过于频繁' }, {
+        status: 429,
+        headers: { ...noStoreHeaders, 'Retry-After': String(rl.retryAfterSeconds) },
+      })
     }
 
     const user = await prisma.user.findUnique({
@@ -75,7 +74,10 @@ export async function PUT(request: NextRequest) {
       ...getRateLimit('reminder-update'),
     })
     if (!rl.allowed) {
-      return NextResponse.json({ error: '请求过于频繁' }, { status: 429, headers: noStoreHeaders })
+      return NextResponse.json({ error: '请求过于频繁' }, {
+        status: 429,
+        headers: { ...noStoreHeaders, 'Retry-After': String(rl.retryAfterSeconds) },
+      })
     }
 
     const { data: body, error: parseError } = await safeParseBody(request)
@@ -85,19 +87,23 @@ export async function PUT(request: NextRequest) {
 
     // Validate and merge with defaults
     const vrd = (body.vaccineReminderDefaults || {}) as Record<string, unknown>
+    const rawWindowDays = Math.round(Number(vrd.windowDays))
+    const rawRepeatHours = Math.round(Number(vrd.repeatHours))
     const settings = {
       autoVaccineReminder: typeof body.autoVaccineReminder === 'boolean' ? body.autoVaccineReminder : DEFAULT_SETTINGS.autoVaccineReminder,
       vaccineReminderDefaults: {
-        windowDays: Math.max(1, Math.min(7, Number(vrd.windowDays) || DEFAULT_SETTINGS.vaccineReminderDefaults.windowDays)),
-        repeatHours: Math.max(1, Math.min(24, Number(vrd.repeatHours) || DEFAULT_SETTINGS.vaccineReminderDefaults.repeatHours)),
+        windowDays: Math.max(1, Math.min(7, Number.isFinite(rawWindowDays) && rawWindowDays > 0 ? rawWindowDays : DEFAULT_SETTINGS.vaccineReminderDefaults.windowDays)),
+        repeatHours: Math.max(1, Math.min(24, Number.isFinite(rawRepeatHours) && rawRepeatHours > 0 ? rawRepeatHours : DEFAULT_SETTINGS.vaccineReminderDefaults.repeatHours)),
         scheduleStart: isValidHHMM(vrd.scheduleStart) ? vrd.scheduleStart as string : DEFAULT_SETTINGS.vaccineReminderDefaults.scheduleStart,
         scheduleEnd: isValidHHMM(vrd.scheduleEnd) ? vrd.scheduleEnd as string : DEFAULT_SETTINGS.vaccineReminderDefaults.scheduleEnd,
       },
     }
 
-    await prisma.user.update({
-      where: { id: session.user.id },
-      data: { reminderSettings: JSON.stringify(settings) },
+    const userId = session.user.id
+    const reminderSettings = JSON.stringify(settings)
+    await prisma.$transaction(async tx => {
+      await tx.user.update({ where: { id: userId }, data: { reminderSettings } })
+      await syncUserVaccineReminders(tx, userId, reminderSettings)
     })
 
     return NextResponse.json(settings, { headers: noStoreHeaders })

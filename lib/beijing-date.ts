@@ -8,6 +8,26 @@
 export const BEIJING_OFFSET_MS = 8 * 60 * 60 * 1000
 export const DAY_MS = 24 * 60 * 60 * 1000
 
+export function monthAnchor(date: string, offset: number) {
+  const [year, month, day] = date.split('-').map(Number)
+  const last = new Date(Date.UTC(year, month + offset, 0))
+  last.setUTCDate(Math.min(day, last.getUTCDate()))
+  return last.toISOString().slice(0, 10)
+}
+
+export function calendarAge(birth: string, today: string) {
+  if (birth > today || ![birth, today].every(date =>
+    /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) && monthAnchor(date, 0) === date
+  )) return null
+  const [birthYear, birthMonth] = birth.split('-').map(Number)
+  const [year, month] = today.split('-').map(Number)
+  let months = (year - birthYear) * 12 + month - birthMonth
+  if (monthAnchor(birth, months) > today) months--
+  const next = monthAnchor(birth, months + 1)
+  const difference = (date: string) => (getBeijingDateStartMs(today) - getBeijingDateStartMs(date)) / DAY_MS
+  return { months, days: difference(monthAnchor(birth, months)), totalDays: difference(birth), next, remaining: -difference(next) }
+}
+
 function toTimestampMs(value: Date | string | number): number {
   if (typeof value === 'number') return value
   if (value instanceof Date) return value.getTime()

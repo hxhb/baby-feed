@@ -14,6 +14,8 @@ import {
   LogOut
 } from 'lucide-react'
 import { useRecordComposer } from '@/components/RecordComposerProvider'
+import { useCurrentPageBaby } from '@/components/PageBabyContext'
+import { babyNavigationHref } from '@/lib/stats-navigation'
 import { clearPrivateClientState } from '@/lib/client-cache'
 
 const navItems = [
@@ -32,16 +34,17 @@ export default function Navbar() {
   const pathname = usePathname()
   const router = useRouter()
   const { isOpen: isRecordComposerOpen, openComposer } = useRecordComposer()
+  const babyId = useCurrentPageBaby()
   const isAuthPage = authRoutes.has(pathname)
   const shouldShowNavbar = status === 'authenticated' && !!session && !isAuthPage && !isSigningOut
 
   const prefetchRoute = useCallback((href: string) => {
-    if (href === pathname) {
+    if (href === pathname || href === '/add') {
       return
     }
 
-    router.prefetch(href)
-  }, [pathname, router])
+    router.prefetch(babyNavigationHref(href, babyId))
+  }, [babyId, pathname, router])
 
   useEffect(() => {
     if (status !== 'authenticated') {
@@ -86,7 +89,7 @@ export default function Navbar() {
         <div className="max-w-7xl mx-auto px-4">
           <div className="flex justify-between h-14">
             <div className="flex items-center">
-              <Link href="/" className="flex items-center space-x-2">
+              <Link href={babyNavigationHref('/', babyId)} className="flex items-center space-x-2">
                 <Image src="/icon.svg" alt="" width={28} height={28} priority />
                 <span className="font-bold text-xl tracking-tight text-stone-800">Baby Feed</span>
               </Link>
@@ -96,7 +99,7 @@ export default function Navbar() {
               {navItems.map((item) => {
                 const Icon = item.icon
                 const isAdd = item.href === '/add'
-                const isActive = pathname === item.href || (isAdd && isRecordComposerOpen)
+                const isActive = pathname === item.href || (item.href === '/stats' && (pathname === '/growth' || pathname.startsWith('/stats/'))) || (item.href === '/settings' && pathname.startsWith('/settings/')) || (isAdd && isRecordComposerOpen)
                 if (isAdd) {
                   return (
                     <button
@@ -119,7 +122,7 @@ export default function Navbar() {
                 return (
                   <Link
                     key={item.href}
-                    href={item.href}
+                    href={babyNavigationHref(item.href, babyId)}
                     onMouseEnter={() => prefetchRoute(item.href)}
                     onFocus={() => prefetchRoute(item.href)}
                     onTouchStart={() => prefetchRoute(item.href)}
@@ -151,7 +154,7 @@ export default function Navbar() {
         <div className="mx-auto flex max-w-md items-end justify-between gap-1 px-2 pt-2 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
           {navItems.map((item) => {
             const Icon = item.icon
-            const isActive = pathname === item.href || (item.href === '/add' && isRecordComposerOpen)
+            const isActive = pathname === item.href || (item.href === '/stats' && (pathname === '/growth' || pathname.startsWith('/stats/'))) || (item.href === '/settings' && pathname.startsWith('/settings/')) || (item.href === '/add' && isRecordComposerOpen)
             const isAdd = item.href === '/add'
 
             if (isAdd) {
@@ -178,13 +181,13 @@ export default function Navbar() {
             return (
               <Link
                 key={item.href}
-                href={item.href}
+                href={babyNavigationHref(item.href, babyId)}
                 aria-label={item.label}
                 aria-current={isActive ? 'page' : undefined}
                 onMouseEnter={() => prefetchRoute(item.href)}
                 onFocus={() => prefetchRoute(item.href)}
                 onTouchStart={() => prefetchRoute(item.href)}
-                className={`mobile-touch-target flex min-h-[4.25rem] min-w-[4.5rem] flex-1 flex-col items-center justify-center rounded-2xl px-2 py-2 transition active:scale-95 ${
+                className={`mobile-touch-target flex min-h-[4.25rem] min-w-0 flex-1 flex-col items-center justify-center rounded-2xl px-1 py-2 transition active:scale-95 ${
                   isActive
                     ? 'text-brand-600'
                     : 'text-stone-400'

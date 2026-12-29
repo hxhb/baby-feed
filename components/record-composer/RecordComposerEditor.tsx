@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { canWrite, notifyAccessFailure } from './composer-context'
 import {
   AlertCircle,
   Check,
@@ -26,12 +27,13 @@ import {
 } from '@/lib/feeding-records'
 import {
   buildHealthRecordPayload,
-  buildVaccineSuggestions,
   findSelectedVaccineSuggestion,
   type HealthFieldValues,
   type HealthType,
   type VaccineSuggestion,
 } from '@/lib/health-records'
+import { plannedSuggestions } from '@/lib/vaccine-suggestions'
+import { abilities } from '@/lib/milestones'
 import { extractDateStr, formatBeijingTime, getBeijingNow, getBeijingToday, toBeijingISO } from '@/lib/time'
 import {
   getRecordKind,
@@ -51,6 +53,8 @@ interface Props {
   timer: ActiveRecordTimer | null
   timerNow: number
   onChange: (patch: DraftPatch, markDirty?: boolean) => void
+  onSelectBaby: (babyId: string) => void
+  onWriteDenied: (babyId: string) => void
   onSaved: (record: SavedRecord) => void
   onStartBreastTimer: (side: 'left' | 'right', babyId: string) => void
   onSwitchBreastSide: () => void
@@ -124,6 +128,7 @@ function buildSummary(type: ComposerRecordType, draft: ComposerDraft) {
     case 'TOOTH_ERUPTION': return `长牙 · ${draft.toothCodes.length}颗`
     case 'CUSTOM': return `自定义 · ${draft.customName}`
     case 'MEMO': return `备忘 · ${draft.memoTitle}`
+    case 'MILESTONE': return `发育观察 · ${abilities.find(entry => entry[0] === draft.skill)?.[2] ?? ''}`
   }
 }
 
@@ -134,6 +139,8 @@ export default function RecordComposerEditor({
   timer,
   timerNow,
   onChange,
+  onSelectBaby,
+  onWriteDenied,
   onSaved,
   onStartBreastTimer,
   onSwitchBreastSide,
@@ -153,6 +160,11 @@ export default function RecordComposerEditor({
   const [vaccineSuggestionsLoading, setVaccineSuggestionsLoading] = useState(false)
   const [selectedVaccineSuggestionKey, setSelectedVaccineSuggestionKey] = useState('')
   const formRef = useRef<HTMLFormElement>(null)
+  const mounted = useRef(false)
+  useLayoutEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
   const meta = getRecordTypeMeta(type)
   const kind = getRecordKind(type)
 
@@ -175,13 +187,15 @@ export default function RecordComposerEditor({
 
     let cancelled = false
     setVaccineSuggestionsLoading(true)
-    fetch(`/api/health?babyId=${draft.babyId}&type=VACCINE`)
+    setVaccineSuggestions([])
+    fetch(`/api/growth?babyId=${encodeURIComponent(draft.babyId)}`)
       .then(async response => {
+        if (cancelled || notifyAccessFailure(response, draft.babyId)) return null
         if (!response.ok) throw new Error('获取疫苗记录失败')
         return response.json()
       })
-      .then(records => {
-        if (!cancelled) setVaccineSuggestions(buildVaccineSuggestions(Array.isArray(records) ? records : []))
+      .then(report => {
+        if (!cancelled && report?.babyId === draft.babyId) setVaccineSuggestions(plannedSuggestions(report))
       })
       .catch(error => {
         console.error(error)
@@ -218,6 +232,8 @@ export default function RecordComposerEditor({
     medicationName: draft.medicationName,
     medicationDose: draft.medicationDose,
     vaccineName: draft.vaccineName,
+    vaccineProduct: draft.vaccineProduct,
+    vaccineKind: draft.vaccineKind,
     vaccineManufacturer: draft.vaccineManufacturer,
     vaccineDoseNumber: draft.vaccineDoseNumber,
     vaccineTotalDoses: draft.vaccineTotalDoses,
@@ -234,11 +250,12 @@ export default function RecordComposerEditor({
 
   const validationMessage = useMemo(() => {
     if (!draft.babyId) return '请先选择宝宝'
+    if (kind === 'milestones') return draft.skill && draft.eventTime ? '' : '请选择观察项目和日期'
     if (kind === 'feeding') return getFeedingValidationMessage(type as FeedingType, feedingValues)
     if (kind === 'health') return getHealthFieldValidationMessage(type as HealthType, healthValues)
     if (!draft.memoTitle.trim()) return '请输入备忘标题'
     return ''
-  }, [draft.babyId, draft.memoTitle, feedingValues, healthValues, kind, type])
+  }, [draft.babyId, draft.memoTitle, draft.skill, draft.eventTime, feedingValues, healthValues, kind, type])
 
   const update = (patch: DraftPatch) => onChange(patch)
 
@@ -246,6 +263,8 @@ export default function RecordComposerEditor({
     setSelectedVaccineSuggestionKey(suggestion.key)
     update({
       vaccineName: suggestion.vaccineName,
+      vaccineProduct: '',
+      vaccineKind: 'routine',
       vaccineManufacturer: suggestion.vaccineManufacturer,
       vaccineDoseNumber: String(suggestion.nextDoseNumber),
       vaccineTotalDoses: String(suggestion.totalDoses),
@@ -254,6 +273,7 @@ export default function RecordComposerEditor({
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
+    if (loading || !canWrite(babies.find(baby => baby.id === draft.babyId))) return
     setSubmitAttempted(true)
 
     if (validationMessage) {
@@ -296,6 +316,10 @@ export default function RecordComposerEditor({
           notes: draft.notes.trim() || null,
           ...buildHealthRecordPayload(type as HealthType, healthValues),
         }
+      } else if (kind === 'milestones') {
+        endpoint = `/api/milestones?babyId=${encodeURIComponent(draft.babyId)}`
+        method = 'PUT'
+        body = { action: 'save', skill: draft.skill, date: draft.eventTime.slice(0, 10), description: draft.notes.trim() }
       } else {
         endpoint = '/api/memo'
         body = {
@@ -311,8 +335,10 @@ export default function RecordComposerEditor({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       })
-      const result = await response.json()
-      if (!response.ok) throw new Error(result.error || '保存失败，请重试')
+      if (!mounted.current || notifyAccessFailure(response, draft.babyId, onWriteDenied)) return
+      const result = await response.json().catch(() => null) as { id?: string; error?: string } | null
+      if (!mounted.current) return
+      if (!response.ok) throw new Error(result?.error || '保存失败，请重试')
 
       invalidateRecordRelatedCaches(draft.babyId)
       window.sessionStorage.setItem('record_saved_ts', String(Date.now()))
@@ -322,7 +348,7 @@ export default function RecordComposerEditor({
       window.sessionStorage.removeItem('baby-feed:add-record-shared-draft')
 
       onSaved({
-        id: result.id,
+        id: result?.id || '',
         kind,
         babyId: draft.babyId,
         summary: isClosingOngoingSleep ? '已结束睡眠' : buildSummary(type, draft),
@@ -338,6 +364,7 @@ export default function RecordComposerEditor({
   const isClosingOngoingSleep = type === 'SLEEP' && Boolean(draft.editingRecordId)
   const activeBreastTimer = timer?.kind === 'breast' && timer.babyId === draft.babyId ? timer : null
   const activeSleepTimer = !isClosingOngoingSleep && timer?.kind === 'sleep' && timer.babyId === draft.babyId ? timer : null
+  const babyLocked = draft.dirty || isClosingOngoingSleep || timer?.babyId === draft.babyId || loading || sleepTimerBusy
   const breastTimerValues = activeBreastTimer ? getBreastTimerSeconds(activeBreastTimer, timerNow) : null
   const sleepElapsed = activeSleepTimer ? Math.floor((timerNow - activeSleepTimer.startedAt) / 1000) : 0
   const timerIsRunningForThisType = (type === 'BREAST_MILK' && Boolean(activeBreastTimer)) || (type === 'SLEEP' && Boolean(activeSleepTimer))
@@ -510,6 +537,23 @@ export default function RecordComposerEditor({
       )
     }
 
+    if (kind === 'milestones') {
+      const field = 'mt-1.5 block w-full min-w-0 rounded-xl border border-border-strong bg-white p-3 text-base text-foreground'
+      return <div className="space-y-4 text-sm">
+        <label className="block">看到了什么新本领？
+          <select className={field} value={draft.skill ?? ''} onChange={event => update({ skill: event.target.value })}>
+            <option value="">选择一项表现</option>
+            {[...new Set(abilities.map(entry => entry[1]))].map(area => <optgroup key={area} label={area}>
+              {abilities.filter(entry => entry[1] === area).map(([code, , title]) => <option key={code} value={code}>{title}</option>)}
+            </optgroup>)}
+          </select>
+        </label>
+        <label className="block">观察日期<input type="date" className={field} max={getBeijingToday()} value={draft.eventTime.slice(0, 10)}
+          onChange={event => update({ eventTime: event.target.value ? `${event.target.value}T12:00` : '' })} /></label>
+        <label className="block">当时发生了什么？（选填）<textarea className={field} maxLength={500} rows={3} placeholder="比如，第一次自己翻身去够小球" value={draft.notes} onChange={event => update({ notes: event.target.value })} /></label>
+        <p className="text-foreground-muted">保存后可以在时间轴和「成长 → 发育回顾」查看。</p>
+      </div>
+    }
     if (kind === 'health') {
       if (type === 'SLEEP' && (activeSleepTimer || timerMode === 'timer')) return renderSleepTimer()
       return (
@@ -530,7 +574,9 @@ export default function RecordComposerEditor({
             setTemperature: value => update({ temperature: value }),
             setMedicationName: value => update({ medicationName: value }),
             setMedicationDose: value => update({ medicationDose: value }),
-            setVaccineName: value => update({ vaccineName: value }),
+            setVaccineName: value => update({ vaccineName: value, vaccineProduct: '' }),
+            setVaccineProduct: (code, name) => update({ vaccineProduct: code, vaccineName: name || draft.vaccineName }),
+            setVaccineKind: value => update({ vaccineKind: value }),
             setVaccineManufacturer: value => update({ vaccineManufacturer: value }),
             setVaccineDoseNumber: value => update({ vaccineDoseNumber: value }),
             setVaccineTotalDoses: value => update({ vaccineTotalDoses: value }),
@@ -569,9 +615,10 @@ export default function RecordComposerEditor({
           {babies.length > 1 ? (
             <div className="mb-5">
               <label htmlFor="composer-baby" className="mb-1.5 block text-sm font-medium text-foreground-soft">记录宝宝</label>
-              <select id="composer-baby" value={draft.babyId} onChange={event => update({ babyId: event.target.value })} className="min-h-12 w-full rounded-lg border border-border-strong bg-white py-2 pl-3.5 pr-10 text-base font-medium text-foreground focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100">
-                {babies.map(baby => <option key={baby.id} value={baby.id}>{baby.name}</option>)}
+              <select id="composer-baby" value={draft.babyId} disabled={babyLocked} onChange={event => onSelectBaby(event.target.value)} className="min-h-12 w-full rounded-lg border border-border-strong bg-white py-2 pl-3.5 pr-10 text-base font-medium text-foreground focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100">
+                {babies.map(baby => <option key={baby.id} value={baby.id} disabled={!canWrite(baby)}>{baby.name}{canWrite(baby) ? '' : '（只读）'}</option>)}
               </select>
+              {babyLocked && <p className="mt-1 text-xs text-foreground-soft">当前记录已绑定此宝宝，请返回后另选记录对象。</p>}
             </div>
           ) : null}
 
@@ -587,7 +634,7 @@ export default function RecordComposerEditor({
             {renderFields()}
           </div>
 
-          {showFormActions ? (
+          {showFormActions && kind !== 'milestones' ? (
             <div className="mt-5 border-t border-border-soft pt-4">
               {kind === 'memo' ? (
                 <div>

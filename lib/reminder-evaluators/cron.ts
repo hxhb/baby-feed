@@ -1,3 +1,4 @@
+import { toBeijingShiftedDate } from '@/lib/beijing-date'
 import { cronMatchesDate } from '@/lib/cron-parser'
 import { buildCronFireKey } from '@/lib/reminder-core'
 import type { RuleEvaluator, ReminderRuleForEval, EvaluateResult } from './index'
@@ -13,8 +14,7 @@ export const cronEvaluator: RuleEvaluator = {
     const advancedNow = new Date(now.getTime() + rule.advanceMinutes * 60 * 1000)
 
     // Convert to Beijing time (UTC+8) using UTC getters on shifted timestamp
-    const beijingMs = advancedNow.getTime() + 8 * 60 * 60 * 1000
-    const bj = new Date(beijingMs)
+    const bj = toBeijingShiftedDate(advancedNow)
 
     if (cronMatchesDate(config.cronExpr, bj)) {
       // Prevent duplicate fire in same minute

@@ -6,6 +6,7 @@ import { toBeijingDatetimeLocal, toBeijingISO, getBeijingNow } from '@/lib/time'
 
 export interface MemoRecord {
   id: string
+  updatedAt?: string
   title: string
   content: string | null
   scheduledAt: string

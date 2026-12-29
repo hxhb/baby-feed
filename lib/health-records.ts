@@ -19,6 +19,8 @@ export interface HealthFieldValues {
   medicationName: string
   medicationDose: string
   vaccineName: string
+  vaccineProduct?: string
+  vaccineKind?: string
   vaccineManufacturer: string
   vaccineDoseNumber: string
   vaccineTotalDoses: string
@@ -93,6 +95,8 @@ export function buildHealthRecordPayload(type: HealthType, values: HealthFieldVa
     return {
       ...basePayload,
       vaccineName: normalizeOptionalText(values.vaccineName),
+      vaccineProduct: values.vaccineProduct || undefined,
+      vaccineKind: values.vaccineKind || undefined,
       vaccineManufacturer: normalizeOptionalText(values.vaccineManufacturer),
       vaccineDoseNumber: Number.parseInt(values.vaccineDoseNumber, 10) || null,
       vaccineTotalDoses: Number.parseInt(values.vaccineTotalDoses, 10) || null,

@@ -7,11 +7,27 @@ import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
 import { noStoreHeaders } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
-import { emitHealthUpdated, emitHealthDeleted } from '@/lib/webhook-service'
+import { emitHealthDeleted } from '@/lib/webhook-service'
+import { healthFieldsChanged, prepareHealthChange, publishHealthChanges } from '@/lib/health-write-effects'
+import { assertCurrentVersion, isWriteVersion, nextWriteVersion } from '@/lib/write-version'
+import type { Prisma } from '@/app/generated/prisma/client'
 import { rescheduleIntervalRulesForRecordChange } from '@/lib/reminder-rescheduler'
 import { syncAutoVaccineReminders } from '@/lib/reminder-auto-vaccine'
+import { completeGrowthBookings } from '@/lib/growth-service'
 import { formatToothNames, type PrimaryToothCode } from '@/lib/tooth-eruptions'
 import { requireBabyAccess } from '@/lib/baby-access'
+
+async function touchLinkedVisit(tx: Prisma.TransactionClient, babyId: string, visitKey: string | null, userId: string) {
+  if (!visitKey) return
+  const identity = { babyId, visitKey }
+  const visit = await tx.checkupRecord.findUnique({ where: { babyId_visitKey: identity }, select: { updatedAt: true } })
+  if (!visit) return
+  const result = await tx.checkupRecord.updateMany({
+    where: { ...identity, updatedAt: visit.updatedAt },
+    data: { updatedBy: userId, updatedAt: nextWriteVersion(visit.updatedAt) },
+  })
+  if (result.count !== 1) throw new Error('RECORD_UPDATE_CONFLICT')
+}
 
 export async function PUT(
   request: NextRequest,
@@ -65,6 +81,9 @@ export async function PUT(
     if (parseError || !body) {
       return NextResponse.json({ error: parseError || '请求体格式不正确' }, { status: 400, headers: noStoreHeaders })
     }
+    if (body.expectedUpdatedAt !== undefined && !isWriteVersion(body.expectedUpdatedAt)) {
+      return NextResponse.json({ error: '记录版本格式不正确' }, { status: 400, headers: noStoreHeaders })
+    }
 
     const {
       type,
@@ -98,8 +117,14 @@ export async function PUT(
     if (!existingRecord) {
       return NextResponse.json({ error: '记录不存在' }, { status: 404, headers: noStoreHeaders })
     }
+    if (body.expectedUpdatedAt !== undefined && body.expectedUpdatedAt !== existingRecord.updatedAt.toISOString()) {
+      return NextResponse.json({ error: '记录已被其他请求修改，请刷新后重试' }, { status: 409, headers: noStoreHeaders })
+    }
 
     const nextType = typeof type === 'string' ? type : existingRecord.type
+    if (existingRecord.visitKey && (nextType !== existingRecord.type || existingRecord.headCircumference != null)) {
+      return NextResponse.json({ error: '请从成长日历的儿保到访记录修改此项测量' }, { status: 409, headers: noStoreHeaders })
+    }
     if (typeof nextType !== 'string') {
       return NextResponse.json({ error: '健康记录类型字段无效' }, { status: 400, headers: noStoreHeaders })
     }
@@ -127,7 +152,11 @@ export async function PUT(
       return NextResponse.json({ error: '记录时间格式不正确' }, { status: 400, headers: noStoreHeaders })
     }
 
+    const changedProduct = (vaccineName !== undefined && vaccineName !== existingRecord.vaccineName)
+      || (vaccineManufacturer !== undefined && vaccineManufacturer !== existingRecord.vaccineManufacturer)
     const normalizedBody = {
+      vaccineProduct: body.vaccineProduct === undefined ? (changedProduct ? null : existingRecord.vaccineProduct) : body.vaccineProduct,
+      vaccineKind: body.vaccineKind === undefined ? existingRecord.vaccineKind : body.vaccineKind,
       type: nextType,
       weight: weight === undefined ? existingRecord.weight : weight,
       height: height === undefined ? existingRecord.height : height,
@@ -143,7 +172,8 @@ export async function PUT(
       adGiven: adGiven === undefined ? existingRecord.adGiven : adGiven,
       vitaminDGiven: vitaminDGiven === undefined ? existingRecord.vitaminDGiven : vitaminDGiven,
       customName: customName === undefined ? existingRecord.customName : customName,
-      toothCodes: toothCodes === undefined ? existingRecord.toothEruptions.map(item => item.toothCode) : toothCodes,
+      toothCodes: toothCodes === undefined && nextType === 'TOOTH_ERUPTION'
+        ? existingRecord.toothEruptions.map(item => item.toothCode) : toothCodes,
       sleepStartTime: body.sleepStartTime === undefined ? (existingRecord.sleepStartTime ? existingRecord.sleepStartTime.toISOString() : null) : body.sleepStartTime,
       sleepEndTime: body.sleepEndTime === undefined ? (existingRecord.sleepEndTime ? existingRecord.sleepEndTime.toISOString() : null) : body.sleepEndTime,
       sleepQuality: body.sleepQuality === undefined ? existingRecord.sleepQuality : body.sleepQuality,
@@ -154,6 +184,9 @@ export async function PUT(
     const mergedValidation = validateHealthInput(normalizedBody)
     if (!mergedValidation.valid) {
       return NextResponse.json({ error: mergedValidation.error }, { status: 400, headers: noStoreHeaders })
+    }
+    if (existingRecord.visitKey && new Date(nextRecordedAt).getTime() !== existingRecord.recordedAt.getTime()) {
+      return NextResponse.json({ error: '关联测量时间请从成长日历的儿保到访记录修改' }, { status: 409, headers: noStoreHeaders })
     }
 
     const normalizedToothCodes = Array.isArray(normalizedBody.toothCodes)
@@ -187,6 +220,9 @@ export async function PUT(
       medicationName: null as string | null,
       medicationDose: null as string | null,
       vaccineName: null as string | null,
+      vaccineProduct: null as string | null,
+      vaccineKind: null as string | null,
+      vaccineConfirmedBy: null as string | null,
       vaccineManufacturer: null as string | null,
       vaccineDoseNumber: null as number | null,
       vaccineTotalDoses: null as number | null,
@@ -212,6 +248,13 @@ export async function PUT(
       normalizedData.medicationName = normalizedBody.medicationName === undefined ? null : normalizedBody.medicationName as string | null
       normalizedData.medicationDose = normalizedBody.medicationDose === undefined ? null : normalizedBody.medicationDose as string | null
     } else if (nextType === 'VACCINE') {
+      normalizedData.vaccineProduct = normalizedBody.vaccineProduct as string | null
+      normalizedData.vaccineKind = normalizedBody.vaccineKind as string | null
+      normalizedData.vaccineConfirmedBy = !normalizedData.vaccineProduct
+        ? null
+        : (normalizedData.vaccineProduct !== existingRecord.vaccineProduct || !existingRecord.vaccineConfirmedBy)
+          ? session.user.id
+          : existingRecord.vaccineConfirmedBy
       normalizedData.vaccineName = normalizedBody.vaccineName === undefined ? null : normalizedBody.vaccineName as string | null
       normalizedData.vaccineManufacturer = normalizedBody.vaccineManufacturer === undefined ? null : normalizedBody.vaccineManufacturer as string | null
       normalizedData.vaccineDoseNumber = normalizedBody.vaccineDoseNumber === undefined ? null : normalizedBody.vaccineDoseNumber as number | null
@@ -230,10 +273,16 @@ export async function PUT(
       normalizedData.customName = typeof normalizedBody.customName === 'string' ? normalizedBody.customName.trim() || null : null
     }
 
-    const record = await prisma.$transaction(async tx => {
+    const oldTeeth = existingRecord.toothEruptions.map(item => item.toothCode).sort()
+    if (!healthFieldsChanged(existingRecord, normalizedData) && oldTeeth.join(',') === [...normalizedToothCodes].sort().join(',')) {
+      return NextResponse.json(existingRecord, { headers: noStoreHeaders })
+    }
+
+    const change = await prisma.$transaction(async tx => {
+      await assertCurrentVersion(tx.healthRecord.findFirst({ where: { id, babyId }, select: { updatedAt: true } }), existingRecord.updatedAt)
       const claimed = await tx.healthRecord.updateMany({
-        where: { id, babyId, updatedAt: existingRecord.updatedAt },
-        data: normalizedData,
+        where: { id, babyId },
+        data: { ...normalizedData, updatedAt: nextWriteVersion(existingRecord.updatedAt) },
       })
       if (claimed.count !== 1) throw new Error('RECORD_UPDATE_CONFLICT')
       await tx.toothEruption.deleteMany({ where: { healthRecordId: id } })
@@ -251,15 +300,10 @@ export async function PUT(
         include: { baby: true, toothEruptions: true },
       })
       if (!updated) throw new Error('RECORD_UPDATE_CONFLICT')
-      await rescheduleIntervalRulesForRecordChange({
-        userId: session.user.id,
-        babyId: updated.babyId,
-        sourceType: 'health',
-        oldRecord: existingRecord,
-        newRecord: updated,
-        db: tx,
-      })
+      await touchLinkedVisit(tx, babyId, updated.visitKey, session.user.id)
+      const change = await prepareHealthChange(tx, session.user.id, existingRecord, updated)
       if (existingRecord.type === 'VACCINE' || updated.type === 'VACCINE') {
+        await completeGrowthBookings(tx, updated.babyId)
         await syncAutoVaccineReminders({
           userId: session.user.id,
           babyId: updated.babyId,
@@ -267,19 +311,11 @@ export async function PUT(
           db: tx,
         })
       }
-      return updated
+      return change
     })
 
-    await emitHealthUpdated(session.user.id, existingRecord, record, record.baby).catch(error => {
-      logError('Failed to emit health updated webhook', error)
-    })
-
-    revalidatePath('/')
-    revalidatePath('/stats')
-    revalidatePath('/timeline')
-    revalidatePath('/add')
-
-    return NextResponse.json(record, { headers: noStoreHeaders })
+    await publishHealthChanges(session.user.id, [change])
+    return NextResponse.json(change.newRecord, { headers: noStoreHeaders })
   } catch (error) {
     if (error instanceof Error && error.message === 'RECORD_UPDATE_CONFLICT') {
       return NextResponse.json({ error: '记录已被其他请求修改，请刷新后重试' }, { status: 409, headers: noStoreHeaders })
@@ -353,10 +389,12 @@ export async function DELETE(
     }
 
     await prisma.$transaction(async tx => {
+      await assertCurrentVersion(tx.healthRecord.findFirst({ where: { id, babyId }, select: { updatedAt: true } }), existingRecord.updatedAt)
       const deleted = await tx.healthRecord.deleteMany({
-        where: { id, babyId, updatedAt: existingRecord.updatedAt },
+        where: { id, babyId },
       })
       if (deleted.count !== 1) throw new Error('RECORD_UPDATE_CONFLICT')
+      await touchLinkedVisit(tx, babyId, existingRecord.visitKey, session.user.id)
       await rescheduleIntervalRulesForRecordChange({
         userId: session.user.id,
         babyId: existingRecord.babyId,

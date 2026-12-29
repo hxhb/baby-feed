@@ -83,7 +83,7 @@ export default async function RootLayout({
           </div>
           <span className="splash-progress" aria-hidden="true" />
         </div>
-        <Providers session={session}>
+        <Providers session={session} growthVisible={process.env.GROWTH_ENTRY_ENABLED !== 'false'}>
           {children}
         </Providers>
         <script

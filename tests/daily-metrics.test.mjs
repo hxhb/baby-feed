@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
+  buildBmiTrend,
   buildStatsRangeAggregation,
   isNightMilkFeeding,
   summarizeDayMetrics,
@@ -146,4 +147,21 @@ test('enumerateBeijingDates steps accurately across year boundary', () => {
     '2027-01-01',
     '2027-01-02',
   ])
+})
+
+test('buildBmiTrend pairs each weight with latest height within 3 days', () => {
+  const bmi = buildBmiTrend(
+    [
+      { recordedAt: '2026-10-10T09:00:00+08:00', weight: 8.1 },
+      { recordedAt: '2026-10-20T09:00:00+08:00', weight: 8.4 },
+    ],
+    [
+      { recordedAt: '2026-10-08T09:00:00+08:00', height: 68 },
+      { recordedAt: '2026-10-12T09:00:00+08:00', height: 70 },
+    ],
+  )
+  assert.equal(bmi.length, 1)
+  assert.equal(bmi[0].date, '2026-10-10')
+  assert.equal(bmi[0].height, 70)
+  assert.equal(bmi[0].bmi, 16.5)
 })

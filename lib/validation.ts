@@ -8,6 +8,7 @@ import { HEALTH_TYPES, type HealthType } from '@/lib/health-records'
 import { getPrimaryToothCodesValidationError } from '@/lib/tooth-eruptions'
 import { validateRequestOrigin } from '@/lib/request-origin'
 import { validateUrl } from '@/lib/url-validation'
+import { productCodes } from './vaccine-rules'
 
 export { FEEDING_TYPES, HEALTH_TYPES, validateUrl }
 export type { FeedingType, HealthType }
@@ -282,6 +283,8 @@ export function validateHealthInput(body: Record<string, unknown>) {
     validateString(body.medicationName, '药品名称', 200),
     validateString(body.medicationDose, '药品剂量', 200),
     validateString(body.vaccineName, '疫苗名称', 200),
+    validateEnum(body.vaccineProduct, productCodes, '疫苗产品'),
+    validateEnum(body.vaccineKind, ['routine', 'emergency'], '接种性质'),
     validateString(body.vaccineManufacturer, '疫苗生产厂商', 200),
     validateInt(body.vaccineDoseNumber, '当前针次', 1, 20),
     validateInt(body.vaccineTotalDoses, '总针数', 1, 20),

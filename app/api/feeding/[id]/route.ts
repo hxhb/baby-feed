@@ -10,6 +10,7 @@ import { logError } from '@/lib/logger'
 import { emitFeedingUpdated, emitFeedingDeleted } from '@/lib/webhook-service'
 import { rescheduleIntervalRulesForRecordChange } from '@/lib/reminder-rescheduler'
 import { requireBabyAccess } from '@/lib/baby-access'
+import { assertCurrentVersion, isWriteVersion, nextWriteVersion } from '@/lib/write-version'
 
 export async function PUT(
   request: NextRequest,
@@ -88,6 +89,12 @@ export async function PUT(
       return NextResponse.json({ error: '记录不存在' }, { status: 404, headers: noStoreHeaders })
     }
 
+    if (body.expectedUpdatedAt !== undefined) {
+      if (!isWriteVersion(body.expectedUpdatedAt)) return NextResponse.json({ error: '记录版本格式不正确' }, { status: 400, headers: noStoreHeaders })
+      if (body.expectedUpdatedAt !== existingRecord.updatedAt.toISOString()) {
+        return NextResponse.json({ error: '其他成员已修改这条喂养记录，请核对后再保存' }, { status: 409, headers: noStoreHeaders })
+      }
+    }
     const nextType = typeof type === 'string' ? type : existingRecord.type
     if (typeof nextType !== 'string') {
       return NextResponse.json({ error: '喂养类型字段无效' }, { status: 400, headers: noStoreHeaders })
@@ -159,9 +166,10 @@ export async function PUT(
     }
 
     const record = await prisma.$transaction(async tx => {
+      await assertCurrentVersion(tx.feedingRecord.findFirst({ where: { id, babyId }, select: { updatedAt: true } }), existingRecord.updatedAt)
       const claimed = await tx.feedingRecord.updateMany({
-        where: { id, babyId, updatedAt: existingRecord.updatedAt },
-        data: normalizedData,
+        where: { id, babyId },
+        data: { ...normalizedData, updatedAt: nextWriteVersion(existingRecord.updatedAt) },
       })
       if (claimed.count !== 1) throw new Error('RECORD_UPDATE_CONFLICT')
       const updated = await tx.feedingRecord.findFirst({
@@ -256,8 +264,9 @@ export async function DELETE(
     }
 
     await prisma.$transaction(async tx => {
+      await assertCurrentVersion(tx.feedingRecord.findFirst({ where: { id, babyId }, select: { updatedAt: true } }), existingRecord.updatedAt)
       const deleted = await tx.feedingRecord.deleteMany({
-        where: { id, babyId, updatedAt: existingRecord.updatedAt },
+        where: { id, babyId },
       })
       if (deleted.count !== 1) throw new Error('RECORD_UPDATE_CONFLICT')
       await rescheduleIntervalRulesForRecordChange({

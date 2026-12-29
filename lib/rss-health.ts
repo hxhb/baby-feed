@@ -1,3 +1,4 @@
+import { getBeijingDateStartMs } from './beijing-date.ts'
 import { beijingDate, beijingTime, shiftDate, DAY_MS } from './rss-dates.ts'
 import { MAX_SLEEP_MINUTES } from './sleep-trend.ts'
 import { formatToothNames } from './tooth-eruptions.ts'
@@ -7,6 +8,7 @@ export interface RssHealthRecord {
   recordedAt: Date | string
   weight?: number | null
   height?: number | null
+  headCircumference?: number | null
   temperature?: number | null
   diaperType?: string | null
   diaperStatus?: string | null
@@ -79,7 +81,7 @@ export function summarizeHealthDays(records: RssHealthRecord[], rangeStart: Date
       const clippedEnd = Math.min(end, upper)
       while (cursor < clippedEnd) {
         const date = beijingDate(new Date(cursor))
-        const nextDay = Date.parse(`${shiftDate(date, 1)}T00:00:00+08:00`)
+        const nextDay = getBeijingDateStartMs(shiftDate(date, 1))
         const segmentEnd = Math.min(clippedEnd, nextDay)
         const day = ensureDay(date)
         day.recordCount++
@@ -119,7 +121,8 @@ export function summarizeHealthDays(records: RssHealthRecord[], rangeStart: Date
       const codes = record.toothEruptions?.map(item => item.toothCode) ?? []
       day.events.push({ at: time, text: `出牙：${codes.length ? `${codes.length} 颗，${formatToothNames(codes)}` : '有出牙记录'}${record.notes ? `；${record.notes}` : ''}` })
     } else if (record.type === 'CUSTOM') {
-      day.events.push({ at: time, text: `${record.customName || '自定义健康记录'}${record.notes ? `：${record.notes}` : ''}` })
+      const valueText = positive(record.headCircumference) ? ` ${record.headCircumference} cm` : ''
+      day.events.push({ at: time, text: `${record.customName || '自定义健康记录'}${valueText}${record.notes ? `：${record.notes}` : ''}` })
     }
     if (record.notes && !['MEDICATION', 'VACCINE', 'TOOTH_ERUPTION', 'CUSTOM'].includes(record.type)) {
       const label = ({ DIAPER: '尿布', TEMPERATURE: '体温', WEIGHT: '体重', HEIGHT: '身高', AD_VITAMIN: '维生素' } as Record<string, string>)[record.type] || record.type
@@ -145,7 +148,7 @@ export function summarizeHealthDays(records: RssHealthRecord[], rangeStart: Date
 }
 
 export function measurementAsOf(records: RssHealthRecord[], type: 'WEIGHT' | 'HEIGHT', date: string, now: Date) {
-  const cutoff = Math.min(Date.parse(`${date}T00:00:00+08:00`) + DAY_MS, now.getTime())
+  const cutoff = Math.min(getBeijingDateStartMs(date) + DAY_MS, now.getTime())
   const field = type === 'WEIGHT' ? 'weight' : 'height'
   const record = records.filter(item => item.type === type && positive(item[field]) && timestamp(item.recordedAt) < cutoff)
     .sort((a, b) => timestamp(b.recordedAt) - timestamp(a.recordedAt))[0]

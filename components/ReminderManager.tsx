@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { formatDistanceToNow } from 'date-fns'
 import { zhCN } from 'date-fns/locale'
+import { getBeijingDateStr, getBeijingTimeStr, getBeijingTodayStr } from '@/lib/beijing-date'
 import {
   Bell,
   Plus,
@@ -346,8 +347,7 @@ export default function ReminderManager({ onBack }: Props) {
     // Set defaults
     if (babies.length > 0) setFormBabyId(babies[0].id)
     // Reset today as anchor date default
-    const now = new Date(Date.now() + 8 * 60 * 60 * 1000)
-    setAnchorDate(now.toISOString().slice(0, 10))
+    setAnchorDate(getBeijingTodayStr())
     setHealthContent('')
   }
 
@@ -544,10 +544,8 @@ export default function ReminderManager({ onBack }: Props) {
     } else if (rule.triggerType === 'event_window') {
       const anchorISO = (config.anchorTime as string) || ''
       if (anchorISO) {
-        const d = new Date(anchorISO)
-        const beijing = new Date(d.getTime() + 8 * 60 * 60 * 1000)
-        setAnchorDate(beijing.toISOString().slice(0, 10))
-        setAnchorTime(beijing.toISOString().slice(11, 16))
+        setAnchorDate(getBeijingDateStr(anchorISO))
+        setAnchorTime(getBeijingTimeStr(anchorISO))
       }
       setWindowDays(Math.round(((config.windowHours as number) || 72) / 24))
       setRepeatHours(Math.round(((config.repeatIntervalMinutes as number) || 300) / 60))

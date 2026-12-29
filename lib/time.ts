@@ -4,6 +4,7 @@
  */
 
 import {
+  calendarAge,
   getBeijingDateStr,
   getBeijingHour as getBeijingHourCore,
   getBeijingTimeStr,
@@ -119,19 +120,9 @@ export function calculateBeijingAge(birthDate: string, todayStr: string = getBei
     return ''
   }
 
-  const [by, bm, bd] = birthStr.split('-').map(Number)
-  const [ty, tm, td] = todayStr.split('-').map(Number)
-  const birthUtcMs = Date.UTC(by, bm - 1, bd)
-  const todayUtcMs = Date.UTC(ty, tm - 1, td)
-  const totalDays = Math.max(0, Math.floor((todayUtcMs - birthUtcMs) / (24 * 60 * 60 * 1000)))
-
-  let months = (ty - by) * 12 + (tm - bm)
-  let days = td - bd
-  if (days < 0) {
-    months -= 1
-    const prevMonthDays = new Date(Date.UTC(ty, tm - 1, 0)).getUTCDate()
-    days += prevMonthDays
-  }
+  const age = calendarAge(birthStr, todayStr)
+  if (!age) return ''
+  const { months, days, totalDays } = age
 
   if (months <= 0) {
     return `第${totalDays + 1}天`

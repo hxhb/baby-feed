@@ -2,6 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { Pill } from 'lucide-react'
+import VaccineExplainer from './VaccineExplainer'
+import { guideCode } from '@/lib/vaccine-guide'
+import { productCodes, products } from '@/lib/vaccine-rules'
 import type { HealthFieldValues, HealthType, DiaperType, VaccineSuggestion } from '@/lib/health-records'
 import {
   buildRecentMedicationSuggestions,
@@ -9,6 +12,7 @@ import {
   type MedicationSuggestion,
 } from '@/lib/health-record-history'
 import { formatBeijingDateTimeLabel, toBeijingISO } from '@/lib/time'
+import { getBeijingDateStr, getBeijingTimeStr } from '@/lib/beijing-date'
 import ToothEruptionFields from '@/components/ToothEruptionFields'
 import type { PrimaryToothCode } from '@/lib/tooth-eruptions'
 
@@ -19,6 +23,8 @@ interface HealthFieldSetters {
   setMedicationName: (value: string) => void
   setMedicationDose: (value: string) => void
   setVaccineName: (value: string) => void
+  setVaccineProduct?: (code: string, name: string) => void
+  setVaccineKind?: (value: string) => void
   setVaccineManufacturer: (value: string) => void
   setVaccineDoseNumber: (value: string) => void
   setVaccineTotalDoses: (value: string) => void
@@ -125,8 +131,8 @@ export function getHealthFieldValidationMessage(type: HealthType, values: Health
 }
 
 function formatSuggestionTime(value: string) {
-  const date = new Date(value)
-  return `${date.getMonth() + 1}月${date.getDate()}日 ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+  const [, month, day] = getBeijingDateStr(value).split('-')
+  return `${Number(month)}月${Number(day)}日 ${getBeijingTimeStr(value)}`
 }
 
 export default function HealthRecordFields({
@@ -432,7 +438,7 @@ export default function HealthRecordFields({
               疫苗名称
             </label>
             <p className="text-xs text-foreground-muted">
-              支持从已打过但尚未完成的多针疫苗中一键带出下一针信息。
+              下方快捷项仅按历史产品填表，请对照接种证确认实际剂次。
             </p>
           </div>
           {showVaccineSuggestions && vaccineSuggestions.length > 0 ? (
@@ -441,6 +447,20 @@ export default function HealthRecordFields({
             </span>
           ) : null}
         </div>
+        {values.vaccineName && <VaccineExplainer topic={guideCode(values.vaccineName)} />}
+        {setters.setVaccineProduct && <div className="my-3 grid gap-2 sm:grid-cols-2">
+          <select aria-label="已核实疫苗产品" value={values.vaccineProduct || ''} className="min-w-0 rounded-xl border p-2"
+            onChange={event => {
+              const product = productCodes.find(code => code === event.target.value)
+              setters.setVaccineProduct?.(product || '', product ? products[product][0] : '')
+            }}>
+            <option value="">产品待核实 · 手动填写</option>
+            {productCodes.map(code => <option key={code} value={code}>{products[code][0]}</option>)}
+          </select>
+          <select aria-label="接种性质" value={values.vaccineKind || 'routine'} className="rounded-xl border p-2" onChange={event => setters.setVaccineKind?.(event.target.value)}>
+            <option value="routine">常规接种</option><option value="emergency">应急接种</option>
+          </select>
+        </div>}
         {showVaccineSuggestions && vaccineSuggestionsLoading ? (
           <div className="mt-3 rounded-2xl border border-dashed border-sage-200 bg-white/80 px-3 py-2.5 text-xs text-foreground-muted">
             正在整理已打过的多针疫苗...
