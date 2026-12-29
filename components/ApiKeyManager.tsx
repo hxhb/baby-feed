@@ -1,8 +1,9 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { format, formatDistanceToNow } from 'date-fns'
+import { formatDistanceToNow } from 'date-fns'
 import { zhCN } from 'date-fns/locale'
+import { getBeijingDateStr, getBeijingTimeStr } from '@/lib/beijing-date'
 import {
   Key,
   Plus,
@@ -117,6 +118,9 @@ export default function ApiKeyManager({ onBack }: Props) {
       if (response.ok) {
         setLogs([])
         setLogsTotal(0)
+      } else {
+        const data = await response.json().catch(() => null)
+        alert(data?.error || '清理失败')
       }
     } catch {
       alert('清理失败')
@@ -304,14 +308,14 @@ export default function ApiKeyManager({ onBack }: Props) {
                       </p>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-xs text-foreground-subtle">
                         <span>
-                          创建于 {format(new Date(apiKey.createdAt), 'yyyy-MM-dd HH:mm', { locale: zhCN })}
+                          创建于 {getBeijingDateStr(apiKey.createdAt)} {getBeijingTimeStr(apiKey.createdAt)}
                         </span>
                         {apiKey.lastUsedAt && (
                           <>
                             <span>·</span>
                             <span className="flex items-center">
                               <Clock size={10} className="mr-0.5" />
-                              最后使用 {format(new Date(apiKey.lastUsedAt), 'yyyy-MM-dd HH:mm', { locale: zhCN })}
+                              最后使用 {getBeijingDateStr(apiKey.lastUsedAt)} {getBeijingTimeStr(apiKey.lastUsedAt)}
                             </span>
                           </>
                         )}
@@ -319,7 +323,7 @@ export default function ApiKeyManager({ onBack }: Props) {
                           <>
                             <span>·</span>
                             <span>
-                              {format(new Date(apiKey.expiresAt), 'yyyy-MM-dd', { locale: zhCN })} 过期
+                              {getBeijingDateStr(apiKey.expiresAt)} 过期
                             </span>
                           </>
                         )}
@@ -386,7 +390,9 @@ export default function ApiKeyManager({ onBack }: Props) {
             {logs.map(log => (
               <div key={log.id} className="flex items-center gap-2 px-3 py-2 rounded-lg bg-surface-muted text-sm">
                 {/* Status dot */}
-                <span className="flex-shrink-0 w-2 h-2 rounded-full bg-green-400" />
+                <span className={`flex-shrink-0 w-2 h-2 rounded-full ${
+                  log.status === 'success' ? 'bg-green-400' : log.status === 'failed' ? 'bg-red-400' : 'bg-amber-400'
+                }`} />
                 {/* Method badge */}
                 <span className={`flex-shrink-0 text-xs font-mono font-bold px-1.5 py-0.5 rounded ${
                   log.meta.method === 'GET' ? 'bg-orange-100 text-brand-700' :

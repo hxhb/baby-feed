@@ -22,7 +22,7 @@ import GrowthStatsToolbar from './GrowthStatsToolbar'
 import TimelineMonthCard from './TimelineMonthCard'
 import { summarizeMonthEvents } from '@/lib/growth-event-summary'
 import { useCareResource, useMonthGuide } from '@/lib/growth-client'
-import { button, card, type Compose, type Save } from './growth-ui'
+import { button, type Compose, type Save } from './growth-ui'
 import { scrollBehavior, useMonthScroll, type MonthScrollRequest } from './useMonthScroll'
 
 function MonthRail({ nodes, selected, current, today, away, toolbarAway, focus, goToolbar }: {
@@ -74,12 +74,17 @@ export default function GrowthCalendar({ babies, babyId, initial, start, legacyT
   const [drawer, setDrawer] = useState<DrawerTarget>()
   const [resolved, setResolved] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [notice, notify] = useState('')
+  const [notice, setNotice] = useState<{ text: string; tone: 'success' | 'error' } | null>(null)
   const saving = useRef(false)
   const { openComposer } = useRecordComposer()
   const current = clampMonth(report?.age?.months ?? 0)
-  const open = useCallback((target: DrawerTarget) => { notify(''); setDrawer(target) }, [])
-  const close = useCallback(() => { setDrawer(undefined); notify('') }, [])
+  const open = useCallback((target: DrawerTarget) => { setNotice(null); setDrawer(target) }, [])
+  const close = useCallback(() => { setDrawer(undefined); setNotice(null) }, [])
+  useEffect(() => {
+    if (!notice || notice.tone !== 'success') return
+    const timer = window.setTimeout(() => setNotice(null), 3000)
+    return () => window.clearTimeout(timer)
+  }, [notice])
   const onApplied = useCallback((request: MonthScrollRequest) => { if (request.drawer) open(request.drawer) }, [open])
   const { active, away, toolbarAway, goToolbar } = useMonthScroll({ request: scrollRequest, current, enabled: resolved && !!report, paused: !!drawer, onApplied })
   const selected = active ?? anchorMonth ?? current
@@ -149,10 +154,10 @@ export default function GrowthCalendar({ babies, babyId, initial, start, legacyT
       invalidateRecordRelatedCaches(babyId)
       window.sessionStorage.setItem('record_saved_ts', String(Date.now()))
       window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))
-      notify('已保存')
+      setNotice({ text: '已保存', tone: 'success' })
       return true
     } catch (exception) {
-      notify(exception instanceof Error ? exception.message : '操作失败，请重试')
+      setNotice({ text: exception instanceof Error ? exception.message : '操作失败，请重试', tone: 'error' })
       return false
     } finally { saving.current = false; setBusy(false) }
   }
@@ -213,16 +218,33 @@ export default function GrowthCalendar({ babies, babyId, initial, start, legacyT
     {observations.error && <button className={button} onClick={observations.retry}>{observations.data ? '发育记录更新失败，当前为上次资料' : '发育记录读取失败'} · 重试</button>}
     {guide.currentError && <button className={button} onClick={guide.retry}>{guide.current ? '本月指南更新失败，当前为上次资料' : '本月近期记录读取失败'} · 重试</button>}
     {error && <button className={button} onClick={retry}>成长计划更新失败，当前为上次资料 · 重试</button>}
-    {!drawer && notice && <p role="status" className="rounded-xl bg-surface p-3 text-xs">{notice}</p>}
-    {!resolved && <p className={card} role="status">正在定位月龄…</p>}
-    {resolved && <fieldset id="growth-month-timeline" disabled={busy} className="ml-1 min-w-0 space-y-3 border-l-2 border-border-strong pl-4">
+    {!drawer && notice && (
+      <p
+        role={notice.tone === 'error' ? 'alert' : 'status'}
+        className={`rounded-xl border p-3 text-xs font-medium ${
+          notice.tone === 'error'
+            ? 'border-red-200 bg-red-50 text-red-700'
+            : 'border-sage-200 bg-sage-50 text-sage-800'
+        }`}
+      >
+        {notice.text}
+      </p>
+    )}
+    <fieldset id="growth-month-timeline" disabled={busy} className="ml-1 min-w-0 space-y-3 border-l-2 border-border-strong pl-4">
       {visible.map(node => <TimelineMonthCard key={node.month} {...{ node, report, edit, open }}
         profileUnknown={checkups.data?.profileRecorded === false && node.month < 24}
         current={report.age?.months ?? -1} selected={node.month === selected} guide={node.month === current ? guide.current : undefined} />)}
-    </fieldset>}
-    {drawer && <GrowthDrawers key={`${drawer.kind}:${'id' in drawer ? drawer.id : ''}`} {...{ drawer, report, edit, save, compose, close, busy, nodes, focus }}
-      notice={notice || (error ? '成长计划更新失败，当前为上次资料' : checkups.error && checkups.data ? '儿保更新失败，当前为上次资料' : '')}
-      checkups={checkups.data} observations={observations.data} states={guide.states} month={selected}
-      guide={compatibleGuide(guide.detail, checkups.data?.profile)} guideError={guide.detailError || (!!guide.detail && !compatibleGuide(guide.detail, checkups.data?.profile))} retryGuide={guide.retry} openMonth={value => open({ kind: 'month', month: clampMonth(value) })} />}
+    </fieldset>
+    {drawer && (() => {
+      const fallbackError = error ? '成长计划更新失败，当前为上次资料' : checkups.error && checkups.data ? '儿保更新失败，当前为上次资料' : ''
+      const drawerNotice = notice?.text ?? fallbackError
+      const drawerNoticeTone = notice?.tone ?? (fallbackError ? 'error' : 'info')
+      const resolvedGuide = compatibleGuide(guide.detail, checkups.data?.profile, report.birth, checkups.data?.profileRecorded)
+      return <GrowthDrawers key={`${drawer.kind}:${'id' in drawer ? drawer.id : ''}`} {...{ drawer, report, edit, save, compose, close, busy, nodes, focus }}
+        notice={drawerNotice}
+        noticeTone={drawerNoticeTone}
+        checkups={checkups.data} observations={observations.data} states={guide.states} month={selected}
+        guide={resolvedGuide} guideError={guide.detailError || (!!guide.detail && !resolvedGuide)} retryGuide={guide.retry} openMonth={value => open({ kind: 'month', month: clampMonth(value) })} />
+    })()}
   </div>
 }

@@ -64,6 +64,7 @@ export interface BabyStatsReport {
     date: string
     recordedAt: string
     createdAt: string
+    updatedAt: string
     notes: string | null
     toothEruptions: { toothCode: string }[]
   }[]
@@ -83,6 +84,7 @@ export interface BabyStatsReport {
     scheduledAt: string
     completed: boolean
     completedAt: string | null
+    linkedGrowthCount?: number
   }[]
   feedingIntervals: number[]
   feedingHeatmap: { date: string; hour: number; count: number }[]
@@ -255,6 +257,7 @@ export async function getBabyStatsReport(
             id: true,
             recordedAt: true,
             createdAt: true,
+            updatedAt: true,
             notes: true,
             toothEruptions: { select: { toothCode: true } },
           },
@@ -291,6 +294,7 @@ export async function getBabyStatsReport(
             completed: true,
             completedAt: true,
             updatedAt: true,
+            _count: { select: { growthLinks: true } },
           },
         })
       : Promise.resolve([]),
@@ -369,6 +373,7 @@ export async function getBabyStatsReport(
       date: getBeijingDateStr(record.recordedAt),
       recordedAt: record.recordedAt.toISOString(),
       createdAt: record.createdAt.toISOString(),
+      updatedAt: record.updatedAt.toISOString(),
       notes: record.notes,
       toothEruptions: record.toothEruptions,
     }))
@@ -380,6 +385,7 @@ export async function getBabyStatsReport(
       scheduledAt: record.scheduledAt.toISOString(),
       completed: record.completed,
       completedAt: record.completedAt ? record.completedAt.toISOString() : null,
+      linkedGrowthCount: record._count.growthLinks,
     }))
   }
 

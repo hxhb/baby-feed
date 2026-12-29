@@ -170,6 +170,14 @@ export default function NightSleepTrendCard({
     return () => window.removeEventListener('resize', measure)
   }, [sortedEntries])
 
+  useEffect(() => {
+    if (!selectedDate || !listRef.current) return
+    const target = listRef.current.querySelector<HTMLElement>(`[data-night-row="${selectedDate}"]`)
+    if (target) {
+      target.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    }
+  }, [selectedDate])
+
   const ongoingCount = entries.filter((entry) => entry.isOngoing).length
   // 7 晚以内整块展示，不出现滚动条；超出时按实测行高截到 7 行，行高随字号/换行自适应。
   const scrollable = sortedEntries.length > NIGHT_VISIBLE_ROWS
@@ -308,12 +316,17 @@ export default function NightSleepTrendCard({
                 .join('，')
 
               return (
-                <div key={entry.nightDate} className={rowClasses}>
+                <div key={entry.nightDate} data-night-row={entry.nightDate} className={rowClasses}>
                   <button
                     type="button"
                     onClick={() => {
-                      onSelectDate?.(highlighted ? null : entry.nightDate)
-                      setExpandedNight(isExpanded ? null : entry.nightDate)
+                      if (isExpanded) {
+                        setExpandedNight(null)
+                        if (highlighted) onSelectDate?.(null)
+                      } else {
+                        setExpandedNight(entry.nightDate)
+                        onSelectDate?.(entry.nightDate)
+                      }
                     }}
                     aria-expanded={isExpanded}
                     title={formatNightSplitText(entry)}
@@ -402,6 +415,11 @@ export default function NightSleepTrendCard({
               )
             })}
           </div>
+          {scrollable ? (
+            <p className="mt-1.5 text-center text-[10px] text-foreground-subtle">
+              共 {sortedEntries.length} 晚 · 上下滑动查看更多
+            </p>
+          ) : null}
         </>
       )}
     </div>

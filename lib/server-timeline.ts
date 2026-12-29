@@ -3,7 +3,7 @@ import { getPreloadedBabies, type PreloadedBaby } from '@/lib/server-babies'
 import { getServerSession } from '@/lib/server-auth'
 import { getBabyAccess } from '@/lib/baby-access'
 import { getBeijingToday } from '@/lib/time'
-import { getBeijingDateStr, getBeijingDayRange, buildSleepAwareOrClause, splitDurationByBeijingDay } from '@/lib/api-helpers'
+import { getBeijingDateStr, getBeijingDayRange, buildSleepAwareOrClause, splitDurationByBeijingDay, SLEEP_QUERY_PADDING_MS } from '@/lib/api-helpers'
 import { MAX_SLEEP_MINUTES } from '@/lib/sleep-trend'
 import type { PrimaryToothCode } from '@/lib/tooth-eruptions'
 import { selectTimelineLocation, type TimelineLocation } from '@/lib/timeline-location'
@@ -46,6 +46,8 @@ export interface PreloadedTimelineHealthRecord {
   medicationName: string | null
   medicationDose: string | null
   vaccineName: string | null
+  vaccineProduct: string | null
+  vaccineKind: string | null
   vaccineManufacturer: string | null
   vaccineDoseNumber: number | null
   vaccineTotalDoses: number | null
@@ -66,12 +68,23 @@ export interface PreloadedTimelineHealthRecord {
 
 export type PreloadedTimelineRecord = PreloadedTimelineFeedingRecord | PreloadedTimelineHealthRecord
 
+export interface PreloadedTimelineSleepSource {
+  id: string
+  type: string
+  recordedAt: string
+  sleepStartTime: string | null
+  sleepEndTime: string | null
+  sleepQuality: string | null
+  notes: string | null
+}
+
 export interface PreloadedTimelinePageData {
   initialBabies: PreloadedBaby[]
   initialSelectedBabyId: string | null
   initialDate: string
   initialDatePinned?: boolean
   initialRecords: PreloadedTimelineRecord[]
+  initialSleepSourceRecords: PreloadedTimelineSleepSource[]
   initialValidDates: string[]
 }
 
@@ -173,6 +186,8 @@ async function getPreloadedTimelineRecords(userId: string, babyId: string, dateS
         medicationName: true,
         medicationDose: true,
         vaccineName: true,
+        vaccineProduct: true,
+        vaccineKind: true,
         headCircumference: true,
         visitKey: true,
         vaccineManufacturer: true,
@@ -243,6 +258,7 @@ export async function getPreloadedTimelinePageData(location: TimelineLocation = 
       initialSelectedBabyId: null,
       initialDate,
       initialRecords: [],
+      initialSleepSourceRecords: [],
       initialValidDates: [],
     }
   }
@@ -260,12 +276,31 @@ export async function getPreloadedTimelinePageData(location: TimelineLocation = 
       initialSelectedBabyId: null,
       initialDate,
       initialRecords: [],
+      initialSleepSourceRecords: [],
       initialValidDates: [],
     }
   }
 
-  const [initialRecords, initialValidDates] = await Promise.all([
+  const { start, end } = getBeijingDayRange(initialDate)
+  const [initialRecords, sleepSources, initialValidDates] = await Promise.all([
     getPreloadedTimelineRecords(session.user.id, initialSelectedBabyId, initialDate),
+    prisma.healthRecord.findMany({
+      where: {
+        babyId: initialSelectedBabyId,
+        type: 'SLEEP',
+        OR: buildSleepAwareOrClause(start, end, SLEEP_QUERY_PADDING_MS),
+      },
+      orderBy: { sleepStartTime: 'asc' },
+      select: {
+        id: true,
+        type: true,
+        recordedAt: true,
+        sleepStartTime: true,
+        sleepEndTime: true,
+        sleepQuality: true,
+        notes: true,
+      },
+    }),
     getTimelineValidDates(session.user.id, initialSelectedBabyId),
   ])
 
@@ -275,6 +310,15 @@ export async function getPreloadedTimelinePageData(location: TimelineLocation = 
     initialDate,
     initialDatePinned: selected.explicitDate,
     initialRecords,
+    initialSleepSourceRecords: sleepSources.map(record => ({
+      id: record.id,
+      type: record.type,
+      recordedAt: record.recordedAt.toISOString(),
+      sleepStartTime: record.sleepStartTime?.toISOString() ?? null,
+      sleepEndTime: record.sleepEndTime?.toISOString() ?? null,
+      sleepQuality: record.sleepQuality,
+      notes: record.notes,
+    })),
     initialValidDates,
   }
 }

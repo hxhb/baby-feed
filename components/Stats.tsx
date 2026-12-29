@@ -539,6 +539,7 @@ export default function StatsComponent({
     return false
   })
   const [showCompletedVaccines, setShowCompletedVaccines] = useState(false)
+  const [showAllMedications, setShowAllMedications] = useState(false)
   const router = useRouter()
   const today = getBeijingToday()
   const rangeDayCount = stats?.lastDays.length ?? 0
@@ -629,7 +630,7 @@ export default function StatsComponent({
       console.error('获取统计数据失败:', error)
       if (statsRequestIdRef.current === requestId) {
         const message = error instanceof Error ? error.message : '获取统计数据失败'
-        setStats(null)
+        setStats(previous => previous?.baby.id === selectedBabyId ? previous : null)
         setStatsError(/重试|稍后再试/.test(message) ? message : `${message}，请重试`)
       }
     } finally {
@@ -839,9 +840,9 @@ export default function StatsComponent({
       rawDate: day.date,
       nightDate: day.nightDate,
       睡眠时长: totalHours,
-      趋势总时长: day.isIncomplete ? null : totalHours,
+      趋势总时长: day.isIncomplete || totalMinutes === 0 ? null : totalHours,
       夜间睡眠: nightHours,
-      趋势夜睡: day.isIncomplete || !nightMinutes ? null : nightHours,
+      趋势夜睡: day.isNightOngoing || nightMinutes === 0 ? null : nightHours,
       白天小睡: daytimeHours,
       睡眠次数: day.sleepCount,
       daytimeCount: day.daytimeCount,
@@ -1055,6 +1056,22 @@ export default function StatsComponent({
         </label>}
       </StatsToolbar>
 
+      {statsError && stats ? (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
+          <div className="flex min-w-0 items-center gap-2">
+            <AlertTriangle size={15} className="shrink-0 text-amber-600" aria-hidden="true" />
+            <span className="truncate">{statsError}（当前展示上次加载结果）</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void fetchStats()}
+            className="shrink-0 rounded-button border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-800 transition hover:bg-amber-100"
+          >
+            重试
+          </button>
+        </div>
+      ) : null}
+
       {statsError && !stats ? (
         <StatsPanel className="text-center">
           <AlertTriangle size={24} className="mx-auto text-amber-600" aria-hidden="true" />
@@ -1150,8 +1167,8 @@ export default function StatsComponent({
                         <Legend wrapperStyle={{ fontSize: 12 }} />
                         {isDenseRange ? (
                           <>
-                            <Line yAxisId="ml" type="monotone" dataKey="母乳瓶喂量" stroke={palette.clay} strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="瓶喂量(ml)" />
-                            <Line yAxisId="ml" type="monotone" dataKey="奶粉量" stroke={palette.sage} strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="奶粉量(ml)" />
+                            <Line yAxisId="ml" type="monotone" dataKey="母乳瓶喂量" stroke={palette.clay} strokeWidth={2} dot={{ r: 2.5, fill: palette.clay, strokeWidth: 0 }} activeDot={{ r: 5 }} name="瓶喂量(ml)" />
+                            <Line yAxisId="ml" type="monotone" dataKey="奶粉量" stroke={palette.sage} strokeWidth={2} dot={{ r: 2.5, fill: palette.sage, strokeWidth: 0 }} activeDot={{ r: 5 }} name="奶粉量(ml)" />
                             <Line yAxisId="min" type="monotone" dataKey="母乳时长" stroke={palette.coral} strokeWidth={2} dot={{ r: 2, fill: palette.coral, strokeWidth: 0 }} activeDot={{ r: 5 }} name="亲喂时长(分钟)" />
                           </>
                         ) : (
@@ -1364,7 +1381,7 @@ export default function StatsComponent({
                                     {ageStr ? <span className="ml-1.5 font-normal text-foreground-subtle">({ageStr})</span> : null}
                                     {d.isIncomplete ? (
                                       <span className="ml-1.5 rounded bg-plum-50 px-1 py-0.5 text-[10px] font-medium text-plum-700">
-                                        {d.isNightOngoing ? '夜睡进行中' : '今日累计中'}
+                                        {d.isNightOngoing ? (d.nightWakeTime ? '今晚夜睡进行中' : '夜睡进行中') : '今日累计中'}
                                       </span>
                                     ) : null}
                                   </p>
@@ -1390,7 +1407,7 @@ export default function StatsComponent({
                                   <p className="text-plum-600">记录：{d.睡眠次数}段</p>
                                   {d.isIncomplete ? (
                                     <p className="mt-1 text-[10px] text-foreground-muted">
-                                      {d.isNightOngoing ? '夜睡尚未结束，暂不计入日均' : '今天还在累计小睡，暂不计入日均'}
+                                      {d.isNightOngoing ? (d.nightWakeTime ? '今晚夜睡进行中，今日暂不计入日均' : '夜睡尚未结束，暂不计入日均') : '今天还在累计小睡，暂不计入日均'}
                                     </p>
                                   ) : null}
                                 </div>
@@ -1398,8 +1415,8 @@ export default function StatsComponent({
                             }} />
                             {isDenseRange ? (
                               <>
-                                <Line type="monotone" dataKey="趋势总时长" stroke="#8f6f9d" strokeWidth={2.25} dot={false} activeDot={{ r: 5 }} name="合计(小时)" />
-                                <Line type="monotone" dataKey="趋势夜睡" stroke="#8f6f9d" strokeDasharray="4 3" strokeWidth={1.5} dot={false} activeDot={false} name="昨夜睡眠(小时)" />
+                                <Line type="monotone" dataKey="趋势总时长" stroke="#8f6f9d" strokeWidth={2.25} dot={{ r: 2.5, fill: '#8f6f9d', strokeWidth: 0 }} activeDot={{ r: 5 }} name="合计(小时)" />
+                                <Line type="monotone" dataKey="趋势夜睡" stroke="#8f6f9d" strokeDasharray="4 3" strokeWidth={1.5} dot={{ r: 2, fill: '#8f6f9d', strokeWidth: 0 }} activeDot={{ r: 4 }} name="昨夜睡眠(小时)" />
                               </>
                             ) : (
                               <>
@@ -1984,8 +2001,8 @@ export default function StatsComponent({
                         <Legend wrapperStyle={{ fontSize: 12 }} />
                         {isDenseRange ? (
                           <>
-                            <Line type="monotone" dataKey="小便" stroke="#c08552" strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="小便" />
-                            <Line type="monotone" dataKey="大便" stroke="#d97706" strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="大便" />
+                            <Line type="monotone" dataKey="小便" stroke="#c08552" strokeWidth={2} dot={{ r: 2.5, fill: '#c08552', strokeWidth: 0 }} activeDot={{ r: 5 }} name="小便" />
+                            <Line type="monotone" dataKey="大便" stroke="#d97706" strokeWidth={2} dot={{ r: 2.5, fill: '#d97706', strokeWidth: 0 }} activeDot={{ r: 5 }} name="大便" />
                           </>
                         ) : (
                           <>
@@ -2032,9 +2049,9 @@ export default function StatsComponent({
                         <Legend wrapperStyle={{ fontSize: 12 }} />
                         {isDenseRange ? (
                           <>
-                            <Line type="monotone" dataKey="亲喂" stroke={palette.coral} strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="亲喂" />
-                            <Line type="monotone" dataKey="瓶喂" stroke="#c08552" strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="瓶喂" />
-                            <Line type="monotone" dataKey="奶粉" stroke={palette.sage} strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="奶粉" />
+                            <Line type="monotone" dataKey="亲喂" stroke={palette.coral} strokeWidth={2} dot={{ r: 2, fill: palette.coral, strokeWidth: 0 }} activeDot={{ r: 5 }} name="亲喂" />
+                            <Line type="monotone" dataKey="瓶喂" stroke="#c08552" strokeWidth={2} dot={{ r: 2, fill: '#c08552', strokeWidth: 0 }} activeDot={{ r: 5 }} name="瓶喂" />
+                            <Line type="monotone" dataKey="奶粉" stroke={palette.sage} strokeWidth={2} dot={{ r: 2, fill: palette.sage, strokeWidth: 0 }} activeDot={{ r: 5 }} name="奶粉" />
                           </>
                         ) : (
                           <>
@@ -2051,9 +2068,9 @@ export default function StatsComponent({
                           }} />
                         </Bar>
                         <Bar dataKey="奶粉" fill={palette.sage} name="奶粉" radius={[2, 2, 0, 0]} stackId="feed" maxBarSize={32}>
-                          <LabelList dataKey="奶粉" content={({ x, y, width, value }) => {
-                            if (!value || Number(value) === 0 || !width || Number(width) < 14) return null
-                            return <text x={Number(x) + Number(width) / 2} y={Number(y) - 5} textAnchor="middle" fill={palette.sage} fontSize={9} fontWeight={600}>{value}</text>
+                          <LabelList dataKey="奶粉" content={({ x, y, width, height, value }) => {
+                            if (!value || Number(value) === 0 || !height || Number(height) < 16 || !width || Number(width) < 14) return null
+                            return <text x={Number(x) + Number(width) / 2} y={Number(y) + Number(height) / 2} textAnchor="middle" dominantBaseline="central" fill="#fff" fontSize={9} fontWeight={600}>{value}</text>
                           }} />
                         </Bar>
                           </>
@@ -2093,16 +2110,16 @@ export default function StatsComponent({
                         <Legend wrapperStyle={{ fontSize: 12 }} />
                         {isDenseRange ? (
                           <>
-                            <Line type="monotone" dataKey="左乳" stroke={palette.coral} strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="左乳(分钟)" />
-                            <Line type="monotone" dataKey="右乳" stroke="#ea580c" strokeWidth={2} dot={false} activeDot={{ r: 5 }} name="右乳(分钟)" />
+                            <Line type="monotone" dataKey="左乳" stroke={palette.coral} strokeWidth={2} dot={{ r: 2, fill: palette.coral, strokeWidth: 0 }} activeDot={{ r: 5 }} name="左乳(分钟)" />
+                            <Line type="monotone" dataKey="右乳" stroke="#ea580c" strokeWidth={2} dot={{ r: 2, fill: '#ea580c', strokeWidth: 0 }} activeDot={{ r: 5 }} name="右乳(分钟)" />
                           </>
                         ) : (
                           <>
                             <Bar dataKey="左乳" fill={palette.coral} name="左乳(分钟)" radius={[3, 3, 0, 0]} maxBarSize={28}>
-                              <LabelList dataKey="左乳" position="top" fill="#de5b3f" fontSize={10} fontWeight={600} />
+                              <LabelList dataKey="左乳" position="top" fill="#de5b3f" fontSize={10} fontWeight={600} formatter={(v: unknown) => (Number(v) > 0 ? String(v) : '')} />
                             </Bar>
                             <Bar dataKey="右乳" fill="#ea580c" name="右乳(分钟)" radius={[3, 3, 0, 0]} maxBarSize={28}>
-                              <LabelList dataKey="右乳" position="top" fill="#c2410c" fontSize={10} fontWeight={600} />
+                              <LabelList dataKey="右乳" position="top" fill="#c2410c" fontSize={10} fontWeight={600} formatter={(v: unknown) => (Number(v) > 0 ? String(v) : '')} />
                             </Bar>
                           </>
                         )}
@@ -2139,7 +2156,7 @@ export default function StatsComponent({
                     })}
                   </div>
                   <div className="mt-2 space-y-1.5">
-                    {medicationRecords.slice(0, 5).map(record => (
+                    {(showAllMedications ? medicationRecords : medicationRecords.slice(0, 5)).map(record => (
                       <div key={record.id} className="flex items-start gap-1.5 text-xs text-foreground-soft">
                         <span className="shrink-0 text-border-strong">•</span>
                         <p className="min-w-0">
@@ -2151,7 +2168,15 @@ export default function StatsComponent({
                       </div>
                     ))}
                     {medicationRecords.length > 5 && (
-                      <p className="text-[11px] text-foreground-subtle pl-3">还有 {medicationRecords.length - 5} 条记录</p>
+                      <button
+                        type="button"
+                        onClick={() => setShowAllMedications(prev => !prev)}
+                        aria-expanded={showAllMedications}
+                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-brand-600 transition hover:bg-orange-50"
+                      >
+                        {showAllMedications ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                        {showAllMedications ? '收起' : `展开全部 ${medicationRecords.length} 条记录`}
+                      </button>
                     )}
                   </div>
                 </div>
@@ -2160,12 +2185,12 @@ export default function StatsComponent({
               {/* WHO Growth Curves */}
               <div className="grid gap-2.5 xl:grid-cols-2">
                 {/* WHO Growth Curve - Weight */}
-                {stats.babyBirthDate && (() => {
-                  const gender = stats.babyGender || 'MALE'
+                {stats.babyBirthDate && (stats.babyGender === 'MALE' || stats.babyGender === 'FEMALE') && (() => {
+                  const gender = stats.babyGender
                   const birthStartMs = getBeijingDateStartMs(getBeijingDateStr(stats.babyBirthDate!))
 
-                  // Convert weight records to age-in-months data points
-                  const weightAgeData = (stats.weightTrend || []).map(p => {
+                  // Convert weight records to age-in-months data points (0-24m WHO reference)
+                  const allWeightAgeData = (stats.weightTrend || []).map(p => {
                     const recordDate = new Date(p.recordedAt)
                     const ageMonths = (recordDate.getTime() - birthStartMs) / (DAY_MS * 30.4375)
                     return {
@@ -2173,7 +2198,9 @@ export default function StatsComponent({
                       value: p.weight,
                       date: p.date,
                     }
-                  }).filter(p => p.ageMonths >= 0 && p.ageMonths <= 24)
+                  }).filter(p => p.ageMonths >= 0)
+                  const weightAgeData = allWeightAgeData.filter(p => p.ageMonths <= 24)
+                  const hasOver24mWeight = allWeightAgeData.length > weightAgeData.length
 
                   if (weightAgeData.length === 0) return null
 
@@ -2181,27 +2208,36 @@ export default function StatsComponent({
                   const maxMonth = Math.min(24, Math.ceil(Math.max(...weightAgeData.map(p => p.ageMonths))) + 1)
                   const whoCurve = generateWHOCurve(gender, 'weight', minMonth, maxMonth)
 
-                  // Merge WHO curve and baby data
-                  const mergedData = whoCurve.map(who => ({
-                    ageMonths: who.ageMonths,
-                    label: who.label,
-                    P3: who.P3,
-                    P15: who.P15,
-                    P50: who.P50,
-                    P85: who.P85,
-                    P97: who.P97,
-                    宝宝体重: undefined as number | undefined,
-                  }))
-
-                  // Insert baby data points into the merged array
-                  weightAgeData.forEach(p => {
-                    mergedData.push({
-                      ageMonths: p.ageMonths,
-                      label: `${p.ageMonths.toFixed(1)}月龄`,
-                      P3: 0, P15: 0, P50: 0, P85: 0, P97: 0,
-                      宝宝体重: p.value,
+                  // Merge WHO curve and baby data without duplicate ageMonths collisions
+                  const byAge = new Map<number, {
+                    ageMonths: number; label: string; rawDate?: string;
+                    P3: number; P15: number; P50: number; P85: number; P97: number;
+                    outerBand: [number, number]; innerBand: [number, number];
+                    宝宝体重: number | undefined;
+                  }>()
+                  whoCurve.forEach(who => {
+                    byAge.set(who.ageMonths, {
+                      ageMonths: who.ageMonths, label: who.label,
+                      P3: who.P3, P15: who.P15, P50: who.P50, P85: who.P85, P97: who.P97,
+                      outerBand: [who.P3, who.P97], innerBand: [who.P15, who.P85],
+                      宝宝体重: undefined,
                     })
                   })
+                  weightAgeData.forEach(p => {
+                    const existing = byAge.get(p.ageMonths)
+                    if (existing) {
+                      existing.宝宝体重 = p.value
+                      existing.rawDate = p.date
+                    } else {
+                      byAge.set(p.ageMonths, {
+                        ageMonths: p.ageMonths, label: `${p.ageMonths.toFixed(1)}月龄`, rawDate: p.date,
+                        P3: 0, P15: 0, P50: 0, P85: 0, P97: 0,
+                        outerBand: [0, 0], innerBand: [0, 0],
+                        宝宝体重: p.value,
+                      })
+                    }
+                  })
+                  const mergedData = Array.from(byAge.values())
 
                   // Sort and interpolate WHO values for baby data points
                   mergedData.sort((a, b) => a.ageMonths - b.ageMonths)
@@ -2223,6 +2259,8 @@ export default function StatsComponent({
                       point.P3 = lower.P3; point.P15 = lower.P15; point.P50 = lower.P50
                       point.P85 = lower.P85; point.P97 = lower.P97
                     }
+                    point.outerBand = [point.P3, point.P97]
+                    point.innerBand = [point.P15, point.P85]
                   })
 
                   const weightBabyIndices = mergedData
@@ -2235,7 +2273,7 @@ export default function StatsComponent({
                     <div className="min-w-0 rounded-card border border-border-strong bg-surface p-3 shadow-card">
                       <div className="mb-3">
                         <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground"><Scale size={15} className="text-sage-700" aria-hidden="true" />体重-月龄 WHO 成长曲线（{genderLabel}）</p>
-                        <p className="mt-1 text-xs text-sage-700">宝宝体重与 WHO 标准百分位（P3–P97）对比</p>
+                        <p className="mt-1 text-xs text-sage-700">宝宝 0–24 月龄体重与 WHO 标准百分位（P3–P97）对比{hasOver24mWeight ? '（超过 24 月龄记录未纳入）' : ''}</p>
                       </div>
                       <StableResponsiveChart className="min-w-0 h-64 sm:h-80 -ml-2">
                         <ComposedChart data={mergedData} margin={{ top: 10, right: 15, left: -5, bottom: 0 }} style={{ outline: 'none' }}>
@@ -2291,12 +2329,9 @@ export default function StatsComponent({
                               )
                             }}
                           />
-                          {/* WHO percentile areas - outer band P3-P97 */}
-                          <Area type="monotone" dataKey="P97" stroke="none" fill="url(#whoWeightOuter)" connectNulls />
-                          <Area type="monotone" dataKey="P3" stroke="none" fill="var(--chart-mask)" connectNulls />
-                          {/* WHO percentile areas - inner band P15-P85 */}
-                          <Area type="monotone" dataKey="P85" stroke="none" fill="url(#whoWeightInner)" connectNulls />
-                          <Area type="monotone" dataKey="P15" stroke="none" fill="var(--chart-mask)" connectNulls />
+                          {/* WHO percentile ranged bands (P3-P97 outer, P15-P85 inner) without opaque masks */}
+                          <Area type="monotone" dataKey="outerBand" stroke="none" fill="url(#whoWeightOuter)" connectNulls isAnimationActive={false} />
+                          <Area type="monotone" dataKey="innerBand" stroke="none" fill="url(#whoWeightInner)" connectNulls isAnimationActive={false} />
                           {/* WHO percentile lines */}
                           <Line type="monotone" dataKey="P3" stroke="#c8ded0" strokeWidth={1} strokeDasharray="4 3" dot={false} connectNulls />
                           <Line type="monotone" dataKey="P15" stroke="#86b096" strokeWidth={1} strokeDasharray="4 3" dot={false} connectNulls />
@@ -2332,11 +2367,11 @@ export default function StatsComponent({
                 })()}
 
                 {/* WHO Growth Curve - Height */}
-                {stats.babyBirthDate && (() => {
-                  const gender = stats.babyGender || 'MALE'
+                {stats.babyBirthDate && (stats.babyGender === 'MALE' || stats.babyGender === 'FEMALE') && (() => {
+                  const gender = stats.babyGender
                   const birthStartMs = getBeijingDateStartMs(getBeijingDateStr(stats.babyBirthDate!))
 
-                  const heightAgeData = (stats.heightTrend || []).map(p => {
+                  const allHeightAgeData = (stats.heightTrend || []).map(p => {
                     const recordDate = new Date(p.recordedAt)
                     const ageMonths = (recordDate.getTime() - birthStartMs) / (DAY_MS * 30.4375)
                     return {
@@ -2344,7 +2379,9 @@ export default function StatsComponent({
                       value: p.height,
                       date: p.date,
                     }
-                  }).filter(p => p.ageMonths >= 0 && p.ageMonths <= 24)
+                  }).filter(p => p.ageMonths >= 0)
+                  const heightAgeData = allHeightAgeData.filter(p => p.ageMonths <= 24)
+                  const hasOver24mHeight = allHeightAgeData.length > heightAgeData.length
 
                   if (heightAgeData.length === 0) return null
 
@@ -2352,25 +2389,35 @@ export default function StatsComponent({
                   const maxMonth = Math.min(24, Math.ceil(Math.max(...heightAgeData.map(p => p.ageMonths))) + 1)
                   const whoCurve = generateWHOCurve(gender, 'height', minMonth, maxMonth)
 
-                  const mergedData = whoCurve.map(who => ({
-                    ageMonths: who.ageMonths,
-                    label: who.label,
-                    P3: who.P3,
-                    P15: who.P15,
-                    P50: who.P50,
-                    P85: who.P85,
-                    P97: who.P97,
-                    宝宝身高: undefined as number | undefined,
-                  }))
-
-                  heightAgeData.forEach(p => {
-                    mergedData.push({
-                      ageMonths: p.ageMonths,
-                      label: `${p.ageMonths.toFixed(1)}月龄`,
-                      P3: 0, P15: 0, P50: 0, P85: 0, P97: 0,
-                      宝宝身高: p.value,
+                  const byAge = new Map<number, {
+                    ageMonths: number; label: string; rawDate?: string;
+                    P3: number; P15: number; P50: number; P85: number; P97: number;
+                    outerBand: [number, number]; innerBand: [number, number];
+                    宝宝身高: number | undefined;
+                  }>()
+                  whoCurve.forEach(who => {
+                    byAge.set(who.ageMonths, {
+                      ageMonths: who.ageMonths, label: who.label,
+                      P3: who.P3, P15: who.P15, P50: who.P50, P85: who.P85, P97: who.P97,
+                      outerBand: [who.P3, who.P97], innerBand: [who.P15, who.P85],
+                      宝宝身高: undefined,
                     })
                   })
+                  heightAgeData.forEach(p => {
+                    const existing = byAge.get(p.ageMonths)
+                    if (existing) {
+                      existing.宝宝身高 = p.value
+                      existing.rawDate = p.date
+                    } else {
+                      byAge.set(p.ageMonths, {
+                        ageMonths: p.ageMonths, label: `${p.ageMonths.toFixed(1)}月龄`, rawDate: p.date,
+                        P3: 0, P15: 0, P50: 0, P85: 0, P97: 0,
+                        outerBand: [0, 0], innerBand: [0, 0],
+                        宝宝身高: p.value,
+                      })
+                    }
+                  })
+                  const mergedData = Array.from(byAge.values())
 
                   mergedData.sort((a, b) => a.ageMonths - b.ageMonths)
 
@@ -2389,6 +2436,8 @@ export default function StatsComponent({
                       point.P3 = lower.P3; point.P15 = lower.P15; point.P50 = lower.P50
                       point.P85 = lower.P85; point.P97 = lower.P97
                     }
+                    point.outerBand = [point.P3, point.P97]
+                    point.innerBand = [point.P15, point.P85]
                   })
 
                   const heightBabyIndices = mergedData
@@ -2401,7 +2450,7 @@ export default function StatsComponent({
                     <div className="min-w-0 rounded-card border border-border-strong bg-surface p-3 shadow-card">
                       <div className="mb-3">
                         <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground"><Ruler size={15} className="text-brand-700" aria-hidden="true" />身高-月龄 WHO 成长曲线（{genderLabel}）</p>
-                        <p className="mt-1 text-xs text-foreground-muted">宝宝身高与 WHO 标准百分位（P3–P97）对比</p>
+                        <p className="mt-1 text-xs text-foreground-muted">宝宝 0–24 月龄身高与 WHO 标准百分位（P3–P97）对比{hasOver24mHeight ? '（超过 24 月龄记录未纳入）' : ''}</p>
                       </div>
                       <StableResponsiveChart className="min-w-0 h-64 sm:h-80 -ml-2">
                         <ComposedChart data={mergedData} margin={{ top: 10, right: 15, left: -5, bottom: 0 }} style={{ outline: 'none' }}>
@@ -2457,10 +2506,8 @@ export default function StatsComponent({
                               )
                             }}
                           />
-                          <Area type="monotone" dataKey="P97" stroke="none" fill="url(#whoHeightOuter)" connectNulls />
-                          <Area type="monotone" dataKey="P3" stroke="none" fill="var(--chart-mask)" connectNulls />
-                          <Area type="monotone" dataKey="P85" stroke="none" fill="url(#whoHeightInner)" connectNulls />
-                          <Area type="monotone" dataKey="P15" stroke="none" fill="var(--chart-mask)" connectNulls />
+                          <Area type="monotone" dataKey="outerBand" stroke="none" fill="url(#whoHeightOuter)" connectNulls isAnimationActive={false} />
+                          <Area type="monotone" dataKey="innerBand" stroke="none" fill="url(#whoHeightInner)" connectNulls isAnimationActive={false} />
                           <Line type="monotone" dataKey="P3" stroke="#ecd0b4" strokeWidth={1} strokeDasharray="4 3" dot={false} connectNulls />
                           <Line type="monotone" dataKey="P15" stroke="#dcb18c" strokeWidth={1} strokeDasharray="4 3" dot={false} connectNulls />
                           <Line type="monotone" dataKey="P50" stroke="#c08552" strokeWidth={1.5} strokeDasharray="6 3" dot={false} connectNulls />

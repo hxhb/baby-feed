@@ -227,7 +227,7 @@ export function createComposerDraft(babyId: string, eventTime: string): Composer
     vaccineTotalDoses: '',
     diaperType: 'PEE',
     diaperStatus: '',
-    adGiven: true,
+    adGiven: false,
     vitaminDGiven: false,
     customName: '',
     sleepStartTime: '',

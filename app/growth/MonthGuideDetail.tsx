@@ -56,7 +56,7 @@ export default function MonthGuideDetail({ node, today, babyId, data, states, er
     <section id="month-detail-changes" className={`${card} space-y-3`}>
       <h3 className="flex items-center gap-2 font-bold"><Sparkles size={18} className="text-plum-600" />宝贝变化与发育瞬间</h3>
       {guide && !deferred && <p>{guide.signs} 每个宝宝都有自己的节奏。</p>}
-      {node.milestones.map(entry => <button type="button" key={entry.id} onClick={openMilestones} className="flex w-full items-start justify-between gap-2 rounded-xl bg-plum-50 p-3 text-left text-plum-800">
+      {node.milestones.map(entry => <button type="button" key={entry.id} onClick={() => drill({ kind: 'milestone', month: node.month, skill: entry.skill })} className="flex w-full items-start justify-between gap-2 rounded-xl bg-plum-50 p-3 text-left text-plum-800">
         <span className="min-w-0"><strong>{entry.first ? '首次' : ''}{entry.title} · {entry.date}</strong><span className="mt-1 block break-words text-xs">{entry.description}</span></span>
         <ChevronRight size={16} className="shrink-0" />
       </button>)}

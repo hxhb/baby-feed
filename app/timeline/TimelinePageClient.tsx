@@ -7,7 +7,7 @@ import BabyAccessBoundary from '@/components/BabyAccessBoundary'
 import { useGrowthVisibility } from '@/components/GrowthVisibility'
 import { babyNavigationHref } from '@/lib/stats-navigation'
 import type { PreloadedBaby } from '@/lib/server-babies'
-import type { PreloadedTimelineRecord } from '@/lib/server-timeline'
+import type { PreloadedTimelineRecord, PreloadedTimelineSleepSource } from '@/lib/server-timeline'
 
 interface Props {
   initialBabies: PreloadedBaby[]
@@ -15,6 +15,7 @@ interface Props {
   initialDate: string
   preserveInitialDate?: boolean
   initialRecords: PreloadedTimelineRecord[]
+  initialSleepSourceRecords?: PreloadedTimelineSleepSource[]
   initialValidDates: string[]
 }
 
@@ -24,6 +25,7 @@ export default function TimelinePageClient({
   initialDate,
   preserveInitialDate,
   initialRecords,
+  initialSleepSourceRecords,
   initialValidDates,
 }: Props) {
   const [selectedBabyId, setSelectedBabyId] = useState<string | null>(initialSelectedBabyId)
@@ -50,6 +52,7 @@ export default function TimelinePageClient({
         initialDate={switched ? undefined : initialDate}
         preserveInitialDate={!switched && preserveInitialDate}
         initialRecords={switched ? [] : initialRecords}
+        initialSleepSourceRecords={switched ? undefined : initialSleepSourceRecords}
         initialValidDates={switched ? [] : initialValidDates}
       />
     </BabyAccessBoundary>

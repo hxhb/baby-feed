@@ -639,9 +639,12 @@ export function buildBmiTrend(
     if (!Number.isFinite(wTimestamp) || !isPositiveNumber(w.weight)) continue
 
     let bestHeight: number | null = null
+    let bestDiff = Infinity
     let bestTimestamp = -Infinity
     for (const h of sortedHeights) {
-      if (Math.abs(h.timestamp - wTimestamp) <= maxGapMs && h.timestamp > bestTimestamp) {
+      const diff = Math.abs(h.timestamp - wTimestamp)
+      if (diff <= maxGapMs && (diff < bestDiff || (diff === bestDiff && h.timestamp > bestTimestamp))) {
+        bestDiff = diff
         bestTimestamp = h.timestamp
         bestHeight = h.height
       }

@@ -107,7 +107,7 @@ export const girlsWeightForAge: WHODataPoint[] = [
 export const girlsLengthForAge: WHODataPoint[] = [
   { month: 0, P3: 45.6, P15: 47.1, P50: 49.1, P85: 51.1, P97: 52.7 },
   { month: 1, P3: 50.0, P15: 51.5, P50: 53.7, P85: 55.8, P97: 57.4 },
-  { month: 2, P3: 53.2, P15: 54.9, P50: 57.1, P85: 59.2, P97: 59.9 },
+  { month: 2, P3: 53.2, P15: 54.9, P50: 57.1, P85: 59.2, P97: 60.9 },
   { month: 3, P3: 55.8, P15: 57.5, P50: 59.8, P85: 62.1, P97: 63.8 },
   { month: 4, P3: 57.8, P15: 59.6, P50: 62.1, P85: 64.5, P97: 66.2 },
   { month: 5, P3: 59.6, P15: 61.4, P50: 64.0, P85: 66.4, P97: 68.2 },

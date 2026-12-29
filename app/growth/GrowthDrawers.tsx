@@ -15,8 +15,8 @@ import { MemoDetail, OptionalVaccines, RecordDetail, VaccineDetail, VaccineHisto
 import { button, card, type Compose, type Save } from './growth-ui'
 import MonthGuideDetail, { MonthGuideActions } from './MonthGuideDetail'
 
-function Drawer({ title, close, busy, notice, children, bodyRef, back, backLabel, headerExtra }: {
-  title: string; close: () => void; busy: boolean; notice: string; children: ReactNode; bodyRef: RefObject<HTMLDivElement>;
+function Drawer({ title, close, busy, notice, noticeTone = 'info', children, bodyRef, back, backLabel, headerExtra }: {
+  title: string; close: () => void; busy: boolean; notice: string; noticeTone?: 'info' | 'success' | 'error'; children: ReactNode; bodyRef: RefObject<HTMLDivElement>;
   back?: () => void; backLabel?: string; headerExtra?: ReactNode
 }) {
   const panel = useRef<HTMLDivElement>(null)
@@ -53,7 +53,13 @@ function Drawer({ title, close, busy, notice, children, bodyRef, back, backLabel
       </div>
       {headerExtra && <fieldset disabled={busy} className="min-w-0 pb-1">{headerExtra}</fieldset>}
     </header>
-    {notice && <p role="status" className="border-b border-border-soft bg-surface-muted px-4 py-2 text-xs">{notice}</p>}
+    {notice && <p role={noticeTone === 'error' ? 'alert' : 'status'} className={`border-b px-4 py-2 text-xs font-medium ${
+      noticeTone === 'error'
+        ? 'border-red-200 bg-red-50 text-red-700'
+        : noticeTone === 'success'
+          ? 'border-sage-200 bg-sage-50 text-sage-800'
+          : 'border-border-soft bg-surface-muted text-foreground-soft'
+    }`}>{notice}</p>}
     <div ref={bodyRef} className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] pt-4">
       <fieldset disabled={busy} className="min-w-0 space-y-4 text-sm leading-relaxed">{children}</fieldset>
     </div>
@@ -134,11 +140,11 @@ function Toolbox({ report, checkups, states, edit, save, compose, focus, close }
   </>
 }
 
-export default function GrowthDrawers({ drawer, report, checkups, observations, states, month, nodes, guide, guideError, retryGuide, openMonth, edit, save, compose, focus, close, busy, notice }: {
+export default function GrowthDrawers({ drawer, report, checkups, observations, states, month, nodes, guide, guideError, retryGuide, openMonth, edit, save, compose, focus, close, busy, notice, noticeTone }: {
   drawer: DrawerTarget; report: GrowthReport; checkups?: CheckupReport | null; observations?: ObservationReport | null;
   states: GuideState[]; month: number; nodes: TimelineMonth[]; guide?: GuideReport; guideError: boolean; retryGuide: () => void;
   openMonth: (month: number) => void; edit: boolean; save: Save; compose: Compose; focus: (month: number) => void;
-  close: () => void; busy: boolean; notice: string
+  close: () => void; busy: boolean; notice: string; noticeTone?: 'info' | 'success' | 'error'
 }) {
   const [drilldown, setDrilldown] = useState<ItemDrawerTarget>()
   const bodyRef = useRef<HTMLDivElement>(null)
@@ -210,7 +216,7 @@ export default function GrowthDrawers({ drawer, report, checkups, observations, 
     if (node && checkups) content = <CheckupDetail {...{ node, report: checkups, edit, save, compose }} />
   } else if (activeDrawer.kind === 'milestone') {
     title = '发育瞬间'
-    if (observations) content = <Development data={observations} babyId={report.babyId} birth={report.birth} today={report.today} month={activeDrawer.month ?? month} {...{ edit, save, compose }} />
+    if (observations) content = <Development data={observations} babyId={report.babyId} birth={report.birth} today={report.today} month={activeDrawer.month ?? month} initialSkill={activeDrawer.skill} {...{ edit, save, compose }} />
   } else if (activeDrawer.kind === 'reminders') {
     title = '我的成长提醒'
     content = <Reminders report={report} save={save} />
@@ -218,6 +224,6 @@ export default function GrowthDrawers({ drawer, report, checkups, observations, 
     title = '成长档案'
     content = <Toolbox {...{ report, checkups, states, edit, save, compose, focus, close }} />
   }
-  return <Drawer {...{ title, close, busy, notice, bodyRef, headerExtra }} back={drilldown ? back : undefined}
+  return <Drawer {...{ title, close, busy, notice, noticeTone, bodyRef, headerExtra }} back={drilldown ? back : undefined}
     backLabel={drawer.kind === 'month' ? monthLabel(drawer.month) : drawer.kind === 'attention' ? '近期安排与核对' : undefined}>{content}</Drawer>
 }

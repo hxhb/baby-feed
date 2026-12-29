@@ -29,11 +29,20 @@ export default function ConfirmDialog({
   onCancel,
 }: Props) {
   useEffect(() => {
+    const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = ''
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !loading) {
+        event.preventDefault()
+        onCancel()
+      }
     }
-  }, [])
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [loading, onCancel])
 
   const Icon = variant === 'danger' ? AlertTriangle : CheckCircle2
   const iconColor = variant === 'danger' ? 'text-red-500' : 'text-brand-500'
@@ -42,19 +51,27 @@ export default function ConfirmDialog({
     : 'gradient-primary text-white shadow-elevated'
 
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 px-4" onClick={() => !loading && onCancel()}>
+    <div
+      className="fixed inset-0 z-[85] flex items-center justify-center bg-black/50 px-4 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="confirm-dialog-title"
+      aria-describedby="confirm-dialog-message"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !loading) onCancel()
+      }}
+    >
       <div
         aria-busy={loading}
-        className="bg-white rounded-card p-5 sm:p-6 max-w-sm w-full shadow-elevated border border-orange-50"
-        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-sm rounded-card border border-orange-50 bg-white p-5 shadow-elevated sm:p-6"
       >
         <div className="flex items-start gap-3 mb-4">
           <div className={`mt-0.5 ${iconColor}`}>
-            <Icon size={22} />
+            <Icon size={22} aria-hidden="true" />
           </div>
           <div>
-            <h3 className="text-lg font-bold text-foreground">{title}</h3>
-            <p className="text-sm text-foreground-soft mt-1">{message}</p>
+            <h3 id="confirm-dialog-title" className="text-lg font-bold text-foreground">{title}</h3>
+            <p id="confirm-dialog-message" className="text-sm text-foreground-soft mt-1">{message}</p>
           </div>
         </div>
         {errorMessage ? (

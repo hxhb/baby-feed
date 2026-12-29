@@ -309,12 +309,22 @@ export default function RecordComposerEditor({
         const recordTime = type === 'SLEEP'
           ? draft.sleepEndTime || draft.sleepStartTime || draft.eventTime || getBeijingNow()
           : draft.eventTime || getBeijingNow()
+        const healthPayload = buildHealthRecordPayload(type as HealthType, healthValues)
         body = {
           babyId: draft.babyId,
           type,
           recordedAt: toBeijingISO(recordTime),
-          notes: draft.notes.trim() || null,
-          ...buildHealthRecordPayload(type as HealthType, healthValues),
+          ...(isClosingOngoingSleep
+            ? {
+                ...(draft.notes.trim() ? { notes: draft.notes.trim() } : {}),
+                sleepStartTime: healthPayload.sleepStartTime,
+                sleepEndTime: healthPayload.sleepEndTime,
+                ...(healthPayload.sleepQuality ? { sleepQuality: healthPayload.sleepQuality } : {}),
+              }
+            : {
+                notes: draft.notes.trim() || null,
+                ...healthPayload,
+              }),
         }
       } else if (kind === 'milestones') {
         endpoint = `/api/milestones?babyId=${encodeURIComponent(draft.babyId)}`
@@ -347,12 +357,13 @@ export default function RecordComposerEditor({
       window.sessionStorage.removeItem('baby-feed:add-record-memo-draft')
       window.sessionStorage.removeItem('baby-feed:add-record-shared-draft')
 
+      const isReconciledUpdate = isClosingOngoingSleep || (method === 'POST' && response.status === 200)
       onSaved({
         id: result?.id || '',
         kind,
         babyId: draft.babyId,
         summary: isClosingOngoingSleep ? '已结束睡眠' : buildSummary(type, draft),
-        isUpdate: isClosingOngoingSleep,
+        isUpdate: isReconciledUpdate,
       })
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : '保存失败，请重试')
@@ -364,10 +375,10 @@ export default function RecordComposerEditor({
   const isClosingOngoingSleep = type === 'SLEEP' && Boolean(draft.editingRecordId)
   const activeBreastTimer = timer?.kind === 'breast' && timer.babyId === draft.babyId ? timer : null
   const activeSleepTimer = !isClosingOngoingSleep && timer?.kind === 'sleep' && timer.babyId === draft.babyId ? timer : null
-  const babyLocked = draft.dirty || isClosingOngoingSleep || timer?.babyId === draft.babyId || loading || sleepTimerBusy
+  const timerIsRunningForThisType = (type === 'BREAST_MILK' && Boolean(activeBreastTimer)) || (type === 'SLEEP' && Boolean(activeSleepTimer))
+  const babyLocked = draft.dirty || isClosingOngoingSleep || timerIsRunningForThisType || loading || sleepTimerBusy
   const breastTimerValues = activeBreastTimer ? getBreastTimerSeconds(activeBreastTimer, timerNow) : null
   const sleepElapsed = activeSleepTimer ? Math.floor((timerNow - activeSleepTimer.startedAt) / 1000) : 0
-  const timerIsRunningForThisType = (type === 'BREAST_MILK' && Boolean(activeBreastTimer)) || (type === 'SLEEP' && Boolean(activeSleepTimer))
   const isLiveTimerMode = (type === 'BREAST_MILK' || (type === 'SLEEP' && !isClosingOngoingSleep)) && timerMode === 'timer'
   const showFormActions = !timerIsRunningForThisType && !isLiveTimerMode
 
@@ -609,7 +620,7 @@ export default function RecordComposerEditor({
   }
 
   return (
-    <form ref={formRef} onSubmit={handleSubmit} className="record-composer flex min-h-0 flex-1 flex-col">
+    <form ref={formRef} onSubmit={handleSubmit} noValidate className="record-composer flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-5 pt-5 sm:px-6">
         <div className="mx-auto max-w-xl">
           {babies.length > 1 ? (
@@ -650,13 +661,15 @@ export default function RecordComposerEditor({
                       <button type="button" onClick={() => setNotesOpen(current => !current)} aria-expanded={notesOpen} className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium text-foreground-soft hover:bg-surface-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
                         <MessageSquarePlus size={17} />{notesOpen ? '收起备注' : '添加备注'}
                       </button>
-                      <button type="button" onClick={() => setTimeOpen(current => !current)} aria-expanded={timeOpen} className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium text-foreground-soft hover:bg-surface-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
-                        <Clock3 size={17} />记录时间：{getRelativeTimeLabel(draft.eventTime)}<ChevronDown size={15} className={`transition-transform ${timeOpen ? 'rotate-180' : ''}`} />
-                      </button>
+                      {type !== 'SLEEP' ? (
+                        <button type="button" onClick={() => setTimeOpen(current => !current)} aria-expanded={timeOpen} className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium text-foreground-soft hover:bg-surface-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+                          <Clock3 size={17} />记录时间：{getRelativeTimeLabel(draft.eventTime)}<ChevronDown size={15} className={`transition-transform ${timeOpen ? 'rotate-180' : ''}`} />
+                        </button>
+                      ) : null}
                     </div>
                   ) : null}
 
-                  {timeOpen ? (
+                  {timeOpen && type !== 'SLEEP' ? (
                     <div className="mt-3">
                       <label htmlFor="composer-event-time" className="mb-1.5 block text-sm font-medium text-foreground-soft">记录时间</label>
                       <input id="composer-event-time" type="datetime-local" value={draft.eventTime} onChange={event => update({ eventTime: event.target.value })} className="min-h-12 w-full rounded-lg border border-border-strong bg-white px-3.5 text-base text-foreground outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100" />

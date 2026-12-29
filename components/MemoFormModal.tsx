@@ -12,6 +12,7 @@ export interface MemoRecord {
   scheduledAt: string
   completed: boolean
   completedAt: string | null
+  linkedGrowthCount?: number
 }
 
 interface Props {
@@ -29,14 +30,23 @@ export default function MemoFormModal({ memo, onSave, onCancel, saving }: Props)
   )
 
   useEffect(() => {
+    const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = ''
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !saving) {
+        event.preventDefault()
+        onCancel()
+      }
     }
-  }, [])
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [onCancel, saving])
 
   const handleSave = () => {
-    if (!title.trim()) return
+    if (!title.trim() || !scheduledAt) return
     onSave({
       title: title.trim(),
       content: content.trim() || null,
@@ -44,18 +54,24 @@ export default function MemoFormModal({ memo, onSave, onCancel, saving }: Props)
     })
   }
 
-  const isValid = title.trim().length > 0
+  const isValid = title.trim().length > 0 && scheduledAt.trim().length > 0
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center" onClick={onCancel}>
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center"
+      onClick={() => { if (!saving) onCancel() }}
+    >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="memo-form-modal-title"
         className="mobile-sheet w-full max-w-lg overflow-y-auto bg-white px-4 pt-3 shadow-xl sm:rounded-2xl sm:px-5 sm:pt-5"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-surface-deep sm:hidden" />
         <div className="sticky top-0 z-10 -mx-4 flex items-center justify-between bg-white/95 px-4 pb-3 backdrop-blur sm:static sm:mx-0 sm:bg-transparent sm:px-0 sm:pb-4">
-          <h3 className="text-lg font-bold text-foreground">{memo ? '编辑备忘' : '添加备忘'}</h3>
-          <button type="button" onClick={onCancel} className="mobile-touch-target inline-flex items-center justify-center rounded-full text-foreground-subtle transition hover:bg-surface-sunken hover:text-foreground-soft">
+          <h3 id="memo-form-modal-title" className="text-lg font-bold text-foreground">{memo ? '编辑备忘' : '添加备忘'}</h3>
+          <button type="button" disabled={saving} aria-label="关闭" onClick={onCancel} className="mobile-touch-target inline-flex items-center justify-center rounded-full text-foreground-subtle transition hover:bg-surface-sunken hover:text-foreground-soft disabled:opacity-50">
             <X size={22} />
           </button>
         </div>

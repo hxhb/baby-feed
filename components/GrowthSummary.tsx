@@ -72,7 +72,9 @@ function DashboardSummary({ babyId }: { babyId: string }) {
   const { report, error, retry } = useGrowth(babyId)
   const { data: checkups, error: careError, retry: retryCare } = useCareResource<CheckupReport>(babyId, '/api/checkups')
   if (error && !report) return <button type="button" onClick={retry}>成长计划读取失败 · 重试</button>
-  const stage = report?.age && report.age.months < 84 ? guidanceSummaryForMonth(report.age.months, report.birth, report.today, careError ? undefined : checkups?.profile) : undefined
+  const stage = report?.age && report.age.months < 84
+    ? guidanceSummaryForMonth(report.age.months, report.birth, report.today, careError ? undefined : checkups?.profile, undefined, careError ? undefined : checkups?.profileRecorded)
+    : undefined
   const agenda = report ? careAgenda(report, checkups) : null
   return <div className="rounded-card border border-sage-200 bg-sage-50 p-3 text-sage-800">
     <Link href={growthHref(babyId)} className="block">

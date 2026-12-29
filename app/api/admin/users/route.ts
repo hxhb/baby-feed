@@ -204,11 +204,32 @@ export async function PUT(request: NextRequest) {
         return NextResponse.json({ error: '用户名不能为空且不超过50个字符' }, { status: 400 })
       }
 
-      if (typeof email !== 'string' || !email.trim() || email.length > 255) {
-        return NextResponse.json({ error: '邮箱不能为空' }, { status: 400 })
+      const targetUser = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, email: true } })
+      if (!targetUser) {
+        return NextResponse.json({ error: '用户不存在' }, { status: 404 })
       }
 
-      const trimmedEmail = email.trim().toLowerCase()
+      const rawEmail = typeof email === 'string' ? email.trim() : ''
+      if (!rawEmail) {
+        if (targetUser.email !== null) {
+          return NextResponse.json({ error: '邮箱不能为空' }, { status: 400 })
+        }
+
+        await prisma.user.update({
+          where: { id: userId },
+          data: { name: name.trim() },
+        })
+
+        invalidateUserCache(userId)
+
+        return NextResponse.json({ success: true })
+      }
+
+      if (rawEmail.length > 255) {
+        return NextResponse.json({ error: '邮箱长度不能超过255个字符' }, { status: 400 })
+      }
+
+      const trimmedEmail = rawEmail.toLowerCase()
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
         return NextResponse.json({ error: '邮箱格式不正确' }, { status: 400 })
       }

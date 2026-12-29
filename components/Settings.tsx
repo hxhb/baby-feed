@@ -3,9 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { signOut } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
-import { format } from 'date-fns'
-import { zhCN } from 'date-fns/locale'
-import { extractDateStr, parseDateAsBeijing } from '@/lib/time'
+import { getBeijingDateStr, getBeijingTodayStr } from '@/lib/beijing-date'
+import { extractDateStr } from '@/lib/time'
 import { useCopyToast } from '@/components/CopyToast'
 import {
   Baby,
@@ -58,6 +57,10 @@ interface Props {
 
 type ModalType = 'addBaby' | 'editBaby' | 'editName' | 'changePassword' | null
 
+function formatYmdChinese(ymd: string): string {
+  return ymd.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$1年$2月$3日')
+}
+
 export default function SettingsComponent({ userName, userEmail, currentVersion, initialBabies = [], activeBabyId: initialActiveBabyId }: Props) {
   const router = useRouter()
   const [babies, setBabies] = useState<BabyInfo[]>(initialBabies)
@@ -78,6 +81,7 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
   const [gender, setGender] = useState<'MALE' | 'FEMALE'>('MALE')
   const [babySaving, setBabySaving] = useState(false)
   const [babyError, setBabyError] = useState('')
+  const [babyListError, setBabyListError] = useState('')
   const babyDialogRef = useRef<HTMLDivElement>(null)
   const babyDialogPreviousFocusRef = useRef<HTMLElement | null>(null)
 
@@ -194,6 +198,7 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
   const handleDeleteBaby = async (id: string) => {
     if (!confirm('确定要删除这个宝宝吗？所有相关记录也会被删除。')) return
 
+    setBabyListError('')
     try {
       const response = await fetch(`/api/babies/${id}`, { method: 'DELETE' })
       if (response.ok) {
@@ -214,9 +219,13 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
         window.dispatchEvent(new CustomEvent('baby-feed:access-revoked', { detail: { babyId: id, status: 404 } }))
         window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))
         router.refresh()
+      } else {
+        const data = await response.json().catch(() => null)
+        setBabyListError(data?.error || '删除宝宝失败')
       }
     } catch (error) {
       console.error('删除失败:', error)
+      setBabyListError('删除宝宝失败，请重试')
     }
   }
 
@@ -231,6 +240,7 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
 
   const handleSetActiveBaby = async (babyId: string) => {
     setOpenMenuBabyId(null)
+    setBabyListError('')
     try {
       const response = await fetch('/api/user/profile', {
         method: 'PUT',
@@ -241,9 +251,13 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
         setCurrentActiveBabyId(babyId)
         window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))
         router.refresh()
+      } else {
+        const data = await response.json().catch(() => null)
+        setBabyListError(data?.error || '切换活动宝宝失败')
       }
     } catch (error) {
       console.error('设置活动宝宝失败:', error)
+      setBabyListError('切换活动宝宝失败，请重试')
     }
   }
 
@@ -416,6 +430,19 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [babyDialogOpen, babySaving, closeModal])
 
+  useEffect(() => {
+    if (activeModal !== 'editName' && activeModal !== 'changePassword') return
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (activeModal === 'editName' && nameLoading) return
+      if (activeModal === 'changePassword' && passwordLoading) return
+      event.preventDefault()
+      closeModal()
+    }
+    document.addEventListener('keydown', handleEscape)
+    return () => document.removeEventListener('keydown', handleEscape)
+  }, [activeModal, nameLoading, passwordLoading, closeModal])
+
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
@@ -578,6 +605,12 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
           </button>
         </div>
 
+        {babyListError && (
+          <div role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+            {babyListError}
+          </div>
+        )}
+
         {babies.length === 0 ? (
           <div className="text-center py-8 text-foreground-muted">
             <Baby size={48} className="mx-auto mb-2 text-foreground-subtle" />
@@ -605,11 +638,16 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
                           活动
                         </span>
                       )}
+                      {baby.role === 'VIEWER' && (
+                        <span className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold bg-surface-sunken text-foreground-muted">
+                          只读
+                        </span>
+                      )}
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-foreground-muted">
-                      <span>出生 {format(parseDateAsBeijing(baby.birthDate), 'yyyy年MM月dd日', { locale: zhCN })}</span>
+                      <span>出生 {formatYmdChinese(extractDateStr(baby.birthDate))}</span>
                       <span className="text-foreground-subtle">•</span>
-                      <span>创建于 {format(parseDateAsBeijing(baby.createdAt), 'yyyy年MM月dd日', { locale: zhCN })}</span>
+                      <span>创建于 {formatYmdChinese(getBeijingDateStr(baby.createdAt))}</span>
                     </div>
                   </div>
                   <div className="relative shrink-0">
@@ -640,20 +678,24 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
                             <Copy size={14} />
                             复制 ID
                           </button>
-                          <button
-                            onClick={() => { openEditBabyModal(baby); setOpenMenuBabyId(null) }}
-                            className="flex w-full items-center gap-2 px-3 py-2 text-sm text-foreground-soft hover:bg-surface-muted transition"
-                          >
-                            <Edit2 size={14} />
-                            编辑资料
-                          </button>
-                          <button
-                            onClick={() => { handleDeleteBaby(baby.id); setOpenMenuBabyId(null) }}
-                            className="flex w-full items-center gap-2 px-3 py-2 text-sm text-red-600 hover:bg-red-50 transition"
-                          >
-                            <Trash2 size={14} />
-                            删除宝宝
-                          </button>
+                          {baby.role !== 'VIEWER' && (
+                            <button
+                              onClick={() => { openEditBabyModal(baby); setOpenMenuBabyId(null) }}
+                              className="flex w-full items-center gap-2 px-3 py-2 text-sm text-foreground-soft hover:bg-surface-muted transition"
+                            >
+                              <Edit2 size={14} />
+                              编辑资料
+                            </button>
+                          )}
+                          {(!baby.role || baby.role === 'OWNER') && (
+                            <button
+                              onClick={() => { handleDeleteBaby(baby.id); setOpenMenuBabyId(null) }}
+                              className="flex w-full items-center gap-2 px-3 py-2 text-sm text-red-600 hover:bg-red-50 transition"
+                            >
+                              <Trash2 size={14} />
+                              删除宝宝
+                            </button>
+                          )}
                         </div>
                       </>
                     )}
@@ -733,6 +775,7 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
                   id="baby-birth-date"
                   type="date"
                   value={birthDate}
+                  max={getBeijingTodayStr()}
                   onChange={(e) => { setBirthDate(e.target.value); setBabyError('') }}
                   required
                   className="min-h-12 w-full min-w-0 rounded-lg border border-border-strong px-3.5 text-base outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 sm:text-sm"
@@ -784,15 +827,26 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
 
       {/* 修改用户名弹窗 */}
       {activeModal === 'editName' && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center" onClick={closeModal}>
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="settings-edit-name-title"
+          onMouseDown={(e) => { if (e.target === e.currentTarget && !nameLoading) closeModal() }}
+        >
           <div
             className="w-full max-w-md rounded-t-3xl bg-white p-5 pb-safe shadow-2xl sm:rounded-2xl sm:p-6"
-            onClick={(e) => e.stopPropagation()}
           >
             <div className="mx-auto mb-4 h-1.5 w-12 rounded-full bg-surface-deep sm:hidden" />
             <div className="flex items-center justify-between mb-6">
-              <h3 className="text-xl font-bold text-foreground">修改用户名</h3>
-              <button onClick={closeModal} className="mobile-touch-target inline-flex items-center justify-center rounded-full p-2 text-foreground-subtle transition hover:bg-surface-sunken hover:text-foreground-soft">
+              <h3 id="settings-edit-name-title" className="text-xl font-bold text-foreground">修改用户名</h3>
+              <button
+                type="button"
+                aria-label="关闭"
+                disabled={nameLoading}
+                onClick={closeModal}
+                className="mobile-touch-target inline-flex items-center justify-center rounded-full p-2 text-foreground-subtle transition hover:bg-surface-sunken hover:text-foreground-soft disabled:opacity-40"
+              >
                 <X size={20} />
               </button>
             </div>
@@ -840,15 +894,26 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
 
       {/* 修改密码弹窗 */}
       {activeModal === 'changePassword' && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center" onClick={closeModal}>
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="settings-change-password-title"
+          onMouseDown={(e) => { if (e.target === e.currentTarget && !passwordLoading) closeModal() }}
+        >
           <div
             className="w-full max-w-md rounded-t-3xl bg-white p-5 pb-safe shadow-2xl sm:rounded-2xl sm:p-6"
-            onClick={(e) => e.stopPropagation()}
           >
             <div className="mx-auto mb-4 h-1.5 w-12 rounded-full bg-surface-deep sm:hidden" />
             <div className="flex items-center justify-between mb-6">
-              <h3 className="text-xl font-bold text-foreground">修改密码</h3>
-              <button onClick={closeModal} className="mobile-touch-target inline-flex items-center justify-center rounded-full p-2 text-foreground-subtle transition hover:bg-surface-sunken hover:text-foreground-soft">
+              <h3 id="settings-change-password-title" className="text-xl font-bold text-foreground">修改密码</h3>
+              <button
+                type="button"
+                aria-label="关闭"
+                disabled={passwordLoading}
+                onClick={closeModal}
+                className="mobile-touch-target inline-flex items-center justify-center rounded-full p-2 text-foreground-subtle transition hover:bg-surface-sunken hover:text-foreground-soft disabled:opacity-40"
+              >
                 <X size={20} />
               </button>
             </div>

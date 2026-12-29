@@ -5,6 +5,7 @@ import { X } from 'lucide-react'
 import { toBeijingDatetimeLocal, toBeijingISO } from '@/lib/time'
 import { buildFeedingRecordPayload, getBreastModeFromType, getFeedingValidationMessage, type BreastMode, type FeedingFieldValues, type FeedingType } from '@/lib/feeding-records'
 import { buildHealthRecordPayload, buildVaccineSuggestions, findSelectedVaccineSuggestion, type HealthFieldValues, type HealthType, type VaccineSuggestion } from '@/lib/health-records'
+import { plannedSuggestions } from '@/lib/vaccine-suggestions'
 import FeedingRecordFields from '@/components/FeedingRecordFields'
 import HealthRecordFields, { getHealthFieldValidationMessage } from '@/components/HealthRecordFields'
 import RecordActionBar from '@/components/RecordActionBar'
@@ -38,6 +39,8 @@ interface HealthRecord {
   medicationName?: string | null
   medicationDose?: string | null
   vaccineName?: string | null
+  vaccineProduct?: string | null
+  vaccineKind?: string | null
   vaccineManufacturer?: string | null
   vaccineDoseNumber?: number | null
   vaccineTotalDoses?: number | null
@@ -94,6 +97,8 @@ export default function TimelineEditRecordModal({ record, onSave, onCancel, savi
   const [medicationName, setMedicationName] = useState(healthRecord?.medicationName || '')
   const [medicationDose, setMedicationDose] = useState(healthRecord?.medicationDose || '')
   const [vaccineName, setVaccineName] = useState(healthRecord?.vaccineName || '')
+  const [vaccineProduct, setVaccineProduct] = useState(healthRecord?.vaccineProduct || '')
+  const [vaccineKind, setVaccineKind] = useState(healthRecord?.vaccineKind || 'routine')
   const [vaccineManufacturer, setVaccineManufacturer] = useState(healthRecord?.vaccineManufacturer || '')
   const [vaccineDoseNumber, setVaccineDoseNumber] = useState(String(healthRecord?.vaccineDoseNumber || ''))
   const [vaccineTotalDoses, setVaccineTotalDoses] = useState(String(healthRecord?.vaccineTotalDoses || ''))
@@ -102,19 +107,44 @@ export default function TimelineEditRecordModal({ record, onSave, onCancel, savi
   const [selectedVaccineSuggestionKey, setSelectedVaccineSuggestionKey] = useState('')
   const [diaperType, setDiaperType] = useState(healthRecord?.diaperType || 'PEE')
   const [diaperStatus, setDiaperStatus] = useState(healthRecord?.diaperStatus || '')
-  const [adGiven, setAdGiven] = useState(healthRecord?.adGiven ?? true)
-  const [vitaminDGiven, setVitaminDGiven] = useState(healthRecord?.vitaminDGiven ?? false)
+  const [adGiven, setAdGiven] = useState(healthRecord?.adGiven === true)
+  const [vitaminDGiven, setVitaminDGiven] = useState(healthRecord?.vitaminDGiven === true)
   const [customName, setCustomName] = useState(healthRecord?.customName || '')
   const [sleepStartTime, setSleepStartTime] = useState(healthRecord?.sleepStartTime ? toBeijingDatetimeLocal(healthRecord.sleepStartTime) : '')
   const [sleepEndTime, setSleepEndTime] = useState(healthRecord?.sleepEndTime ? toBeijingDatetimeLocal(healthRecord.sleepEndTime) : '')
   const [sleepQuality, setSleepQuality] = useState(healthRecord?.sleepQuality || '')
   const [toothCodes, setToothCodes] = useState<PrimaryToothCode[]>(healthRecord?.toothEruptions?.map(item => item.toothCode) || [])
 
-  // When type is SLEEP, bind editTime to sleepEndTime
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !saving) {
+        event.preventDefault()
+        onCancel()
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [onCancel, saving])
+
+  // When type is SLEEP, keep recordedAt aligned with sleepEndTime (or sleepStartTime if open)
+  const handleSleepStartTimeChange = (value: string) => {
+    setSleepStartTime(value)
+    if (!sleepEndTime && value) {
+      setEditTime(value)
+    }
+  }
+
   const handleSleepEndTimeChange = (value: string) => {
     setSleepEndTime(value)
     if (value) {
       setEditTime(value)
+    } else if (sleepStartTime) {
+      setEditTime(sleepStartTime)
     }
   }
 
@@ -125,6 +155,8 @@ export default function TimelineEditRecordModal({ record, onSave, onCancel, savi
     medicationName,
     medicationDose,
     vaccineName,
+    vaccineProduct,
+    vaccineKind,
     vaccineManufacturer,
     vaccineDoseNumber,
     vaccineTotalDoses,
@@ -161,16 +193,19 @@ export default function TimelineEditRecordModal({ record, onSave, onCancel, savi
       setVaccineSuggestionsLoading(true)
 
       try {
-        const response = await fetch(`/api/health?babyId=${record.babyId}&type=VACCINE`)
-        if (!response.ok) {
-          throw new Error('获取疫苗记录失败')
+        const response = await fetch(`/api/growth?babyId=${encodeURIComponent(record.babyId)}`)
+        if (response.ok) {
+          const report = await response.json()
+          if (!cancelled && report?.babyId === record.babyId) {
+            const filtered = { ...report, history: (report.history ?? []).filter((r: { id: string }) => r.id !== record.id) }
+            setVaccineSuggestions(plannedSuggestions(filtered))
+            return
+          }
         }
-
-        const data = await response.json()
-        if (!Array.isArray(data) || cancelled) {
-          return
-        }
-
+        const fallback = await fetch(`/api/health?babyId=${encodeURIComponent(record.babyId)}&type=VACCINE`)
+        if (!fallback.ok) throw new Error('获取疫苗记录失败')
+        const data = await fallback.json()
+        if (!Array.isArray(data) || cancelled) return
         setVaccineSuggestions(buildVaccineSuggestions(data, { excludeRecordId: record.id }))
       } catch (error) {
         console.error('获取疫苗快捷候选失败:', error)
@@ -222,14 +257,21 @@ export default function TimelineEditRecordModal({ record, onSave, onCancel, savi
     ? getFeedingValidationMessage(currentFeedingType, feedingFieldValues)
     : ''
 
-  const resolvedValidationMessage = isFeeding ? feedingValidationMessage : validationMessage
+  const timeValidationMessage = (!healthRecord || currentHealthType !== 'SLEEP') && !editTime
+    ? '请选择记录时间'
+    : ''
+
+  const resolvedValidationMessage = timeValidationMessage || (isFeeding ? feedingValidationMessage : validationMessage)
 
   const handleSave = () => {
     if (resolvedValidationMessage) {
       return
     }
 
-    const timeISO = toBeijingISO(editTime)
+    const effectiveTime = (!isFeeding && currentHealthType === 'SLEEP')
+      ? (sleepEndTime || sleepStartTime || editTime)
+      : editTime
+    const timeISO = toBeijingISO(effectiveTime)
     const data: Record<string, unknown> = {
       type: isFeeding ? currentFeedingType : currentHealthType,
       notes: editNotes || null,
@@ -237,6 +279,9 @@ export default function TimelineEditRecordModal({ record, onSave, onCancel, savi
 
     if (isFeeding) {
       data.startTime = timeISO
+      if (feedingRecord?.endTime && Date.parse(timeISO) > Date.parse(feedingRecord.endTime)) {
+        data.endTime = null
+      }
       Object.assign(data, buildFeedingRecordPayload(currentFeedingType, feedingFieldValues))
     } else {
       data.recordedAt = timeISO
@@ -287,15 +332,28 @@ export default function TimelineEditRecordModal({ record, onSave, onCancel, savi
 
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center" onClick={onCancel}>
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="timeline-edit-modal-title"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !saving) onCancel()
+      }}
+    >
       <div
         className="mobile-sheet w-full max-w-lg overflow-y-auto bg-white px-4 pt-3 shadow-xl sm:rounded-2xl sm:px-5 sm:pt-5"
-        onClick={(event) => event.stopPropagation()}
       >
         <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-surface-deep sm:hidden" />
         <div className="sticky top-0 z-10 -mx-4 flex items-center justify-between bg-white/95 px-4 pb-3 backdrop-blur sm:static sm:mx-0 sm:bg-transparent sm:px-0 sm:pb-4">
-          <h3 className="text-lg font-bold text-foreground">编辑{getTypeLabel()}</h3>
-          <button type="button" onClick={onCancel} className="mobile-touch-target inline-flex items-center justify-center rounded-full text-foreground-subtle transition hover:bg-surface-sunken hover:text-foreground-soft">
+          <h3 id="timeline-edit-modal-title" className="text-lg font-bold text-foreground">编辑{getTypeLabel()}</h3>
+          <button
+            type="button"
+            aria-label="关闭"
+            disabled={saving}
+            onClick={onCancel}
+            className="mobile-touch-target inline-flex items-center justify-center rounded-full text-foreground-subtle transition hover:bg-surface-sunken hover:text-foreground-soft disabled:opacity-40"
+          >
             <X size={22} />
           </button>
         </div>
@@ -348,7 +406,9 @@ export default function TimelineEditRecordModal({ record, onSave, onCancel, savi
                 setTemperature,
                 setMedicationName,
                 setMedicationDose,
-                setVaccineName,
+                setVaccineName: (value) => { setVaccineName(value); setVaccineProduct('') },
+                setVaccineProduct: (code, name) => { setVaccineProduct(code); if (name) setVaccineName(name) },
+                setVaccineKind,
                 setVaccineManufacturer,
                 setVaccineDoseNumber,
                 setVaccineTotalDoses,
@@ -357,7 +417,7 @@ export default function TimelineEditRecordModal({ record, onSave, onCancel, savi
                 setAdGiven,
                 setVitaminDGiven,
                 setCustomName,
-                setSleepStartTime,
+                setSleepStartTime: handleSleepStartTimeChange,
                 setSleepEndTime: handleSleepEndTimeChange,
                 setSleepQuality,
                 setToothCodes,

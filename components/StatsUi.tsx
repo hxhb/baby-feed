@@ -149,16 +149,20 @@ export function StatsRangePicker({
   }, [customEndDate, customStartDate])
 
   useEffect(() => {
-    if (!showRangeMenu) return
+    if (!showRangeMenu && !showCustomRange) return
 
     const handlePointerDown = (event: PointerEvent) => {
       if (!rangePickerRef.current?.contains(event.target as Node)) {
         setShowRangeMenu(false)
+        setShowCustomRange(false)
+        setRangeError('')
       }
     }
     const handleEscape = (event: globalThis.KeyboardEvent) => {
       if (event.key !== 'Escape') return
       setShowRangeMenu(false)
+      setShowCustomRange(false)
+      setRangeError('')
       rangeTriggerRef.current?.focus()
     }
 
@@ -168,15 +172,27 @@ export function StatsRangePicker({
       document.removeEventListener('pointerdown', handlePointerDown)
       document.removeEventListener('keydown', handleEscape)
     }
-  }, [showRangeMenu])
+  }, [showRangeMenu, showCustomRange])
 
+  const formatCustomBoundary = (dateStr: string, includeYear: boolean) => {
+    if (includeYear) return dateStr.replace(/-/g, '/')
+    return dateStr.slice(5).replace('-', '/')
+  }
+  const showYearInCustomLabel =
+    customStartDate.slice(0, 4) !== customEndDate.slice(0, 4) ||
+    customEndDate.slice(0, 4) !== maxDate.slice(0, 4)
   const rangeLabel = value === 'custom'
-    ? `${customStartDate.slice(5).replace('-', '/')} - ${customEndDate.slice(5).replace('-', '/')}`
+    ? `${formatCustomBoundary(customStartDate, showYearInCustomLabel)} - ${formatCustomBoundary(customEndDate, showYearInCustomLabel)}`
     : `近 ${value} 天`
 
   const handleChoice = (nextValue: string) => {
     setShowRangeMenu(false)
     if (nextValue === 'custom') {
+      if (showCustomRange) {
+        setShowCustomRange(false)
+        setRangeError('')
+        return
+      }
       setDraftStartDate(customStartDate)
       setDraftEndDate(customEndDate)
       setShowCustomRange(true)

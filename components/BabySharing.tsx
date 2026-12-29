@@ -53,6 +53,7 @@ export default function BabySharing({ babies, onChanged }: Props) {
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [joinCode, setJoinCode] = useState('')
+  const [inviteRole, setInviteRole] = useState<'EDITOR' | 'VIEWER'>('EDITOR')
   const { copyToClipboard } = useCopyToast()
 
   useEffect(() => {
@@ -103,12 +104,12 @@ export default function BabySharing({ babies, onChanged }: Props) {
     const response = await fetch(`/api/babies/${selectedId}/invites`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ role: 'EDITOR' }),
+      body: JSON.stringify({ role: inviteRole }),
     })
     const data = await response.json().catch(() => null)
     if (!response.ok) throw new Error(data?.error || '创建邀请码失败')
     await load()
-    return '邀请码已生成，有效期 7 天'
+    return `${ROLE_LABELS[inviteRole] ?? inviteRole}邀请码已生成，有效期 7 天`
   })
 
   const revokeInvite = (inviteId: string) => runAction(async () => {
@@ -122,26 +123,42 @@ export default function BabySharing({ babies, onChanged }: Props) {
   const removeMember = (userId: string, isMe: boolean) => {
     const text = isMe ? '确定退出这个宝宝的共享吗？' : '确定移除这位家庭成员吗？'
     if (!confirm(text)) return
+    const targetBabyId = selectedId
     void runAction(async () => {
-      const response = await fetch(`/api/babies/${selectedId}/members/${userId}`, { method: 'DELETE' })
+      const response = await fetch(`/api/babies/${targetBabyId}/members/${userId}`, { method: 'DELETE' })
       const data = await response.json().catch(() => null)
       if (!response.ok) throw new Error(data?.error || '操作失败')
+      if (isMe) {
+        setMembers([])
+        setInvites([])
+        window.dispatchEvent(new CustomEvent('baby-feed:access-revoked', { detail: { babyId: targetBabyId, status: 403 } }))
+        window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))
+        onChanged?.()
+        return '已退出共享'
+      }
       await load()
-      return isMe ? '已退出共享' : '成员已移除'
+      return '成员已移除'
     })
   }
 
-  const changeRole = (userId: string, role: string) => runAction(async () => {
-    const response = await fetch(`/api/babies/${selectedId}/members/${userId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ role }),
+  const changeRole = (userId: string, role: string) => {
+    const member = members.find(m => m.userId === userId)
+    if (member?.isMe && member.role === 'OWNER' && role !== 'OWNER') {
+      if (!confirm('降低自己的角色后将失去管理成员和邀请码的权限，确定继续吗？')) return
+    }
+    void runAction(async () => {
+      const response = await fetch(`/api/babies/${selectedId}/members/${userId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role }),
+      })
+      const data = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(data?.error || '修改失败')
+      await load()
+      onChanged?.()
+      return '角色已更新'
     })
-    const data = await response.json().catch(() => null)
-    if (!response.ok) throw new Error(data?.error || '修改失败')
-    await load()
-    return '角色已更新'
-  })
+  }
 
   const acceptInvite = () => runAction(async () => {
     const code = joinCode.trim().toLowerCase()
@@ -249,20 +266,35 @@ export default function BabySharing({ babies, onChanged }: Props) {
 
           {isOwner && (
             <div className="mt-3 space-y-2">
-              <button
-                type="button"
-                onClick={() => void createInvite()}
-                disabled={busy || !selectedId}
-                className="mobile-touch-target inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-700 disabled:opacity-50"
-              >
-                <UserPlus size={13} /> 生成邀请码
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={inviteRole}
+                  onChange={event => setInviteRole(event.target.value as 'EDITOR' | 'VIEWER')}
+                  disabled={busy}
+                  aria-label="邀请码权限"
+                  className="rounded-lg border border-border-strong bg-white px-2.5 py-1.5 text-xs text-foreground-soft"
+                >
+                  <option value="EDITOR">可记录</option>
+                  <option value="VIEWER">只读</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => void createInvite()}
+                  disabled={busy || !selectedId}
+                  className="mobile-touch-target inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-700 disabled:opacity-50"
+                >
+                  <UserPlus size={13} /> 生成邀请码
+                </button>
+              </div>
 
               {invites.length > 0 && (
                 <div className="space-y-1.5">
                   {invites.map(invite => (
                     <div key={invite.id} className="flex items-center gap-2 rounded-lg bg-white px-2.5 py-1.5">
                       <code className="flex-1 truncate font-mono text-xs text-foreground">{invite.code}</code>
+                      <span className="shrink-0 rounded-full bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-foreground-muted">
+                        {ROLE_LABELS[invite.role] ?? invite.role}
+                      </span>
                       <button
                         type="button"
                         onClick={() => void copyToClipboard(invite.code, '邀请码已复制')}

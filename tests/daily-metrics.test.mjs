@@ -10,6 +10,7 @@ import {
 import { summarizeFeedingDays } from '../lib/feeding-rss.ts'
 import { summarizeHealthDays } from '../lib/rss-health.ts'
 import { enumerateBeijingDates } from '../lib/beijing-date.ts'
+import { girlsLengthForAge } from '../lib/who-growth-standards.ts'
 
 test('summarizeDayMetrics and buildStatsRangeAggregation produce identical single-day metrics', () => {
   const feedings = [
@@ -149,19 +150,41 @@ test('enumerateBeijingDates steps accurately across year boundary', () => {
   ])
 })
 
-test('buildBmiTrend pairs each weight with latest height within 3 days', () => {
+test('buildBmiTrend pairs each weight with closest height within 3 days (tie-breaking by latest)', () => {
   const bmi = buildBmiTrend(
     [
       { recordedAt: '2026-10-10T09:00:00+08:00', weight: 8.1 },
+      { recordedAt: '2026-10-11T09:00:00+08:00', weight: 8.2 },
       { recordedAt: '2026-10-20T09:00:00+08:00', weight: 8.4 },
     ],
     [
       { recordedAt: '2026-10-08T09:00:00+08:00', height: 68 },
       { recordedAt: '2026-10-12T09:00:00+08:00', height: 70 },
+      { recordedAt: '2026-10-11T08:00:00+08:00', height: 69 },
     ],
   )
-  assert.equal(bmi.length, 1)
+  assert.equal(bmi.length, 2)
+  // 2026-10-10 is 23h from 10-11 (69) vs 48h from 10-08/10-12 -> picks closest height 69
   assert.equal(bmi[0].date, '2026-10-10')
-  assert.equal(bmi[0].height, 70)
-  assert.equal(bmi[0].bmi, 16.5)
+  assert.equal(bmi[0].height, 69)
+  assert.equal(bmi[1].date, '2026-10-11')
+  assert.equal(bmi[1].height, 69)
+
+  // Equal distance (2 days earlier vs 2 days later) still tie-breaks to latest timestamp
+  const tieBmi = buildBmiTrend(
+    [{ recordedAt: '2026-10-10T09:00:00+08:00', weight: 8.1 }],
+    [
+      { recordedAt: '2026-10-08T09:00:00+08:00', height: 68 },
+      { recordedAt: '2026-10-12T09:00:00+08:00', height: 70 },
+    ],
+  )
+  assert.equal(tieBmi[0].height, 70)
+  assert.equal(tieBmi[0].bmi, 16.5)
+})
+
+test('WHO girls length table is monotonically increasing at month 2 (P97 = 60.9)', () => {
+  const m2 = girlsLengthForAge.find(row => row.month === 2)
+  assert.ok(m2)
+  assert.equal(m2.P97, 60.9)
+  assert.ok(m2.P97 > m2.P85 && m2.P85 > m2.P50 && m2.P50 > m2.P15 && m2.P15 > m2.P3)
 })

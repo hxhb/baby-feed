@@ -5,10 +5,12 @@ import { abilities, type ObservationReport } from '@/lib/milestones'
 import { getBeijingDateStr, getBeijingTimeStr, monthAnchor, shiftBeijingDate } from '@/lib/beijing-date'
 import { button, card, dangerButton, field, primaryButton, type Compose, type Save } from './growth-ui'
 
-export function Development({ data, babyId, today, birth, month, edit, save, compose }: {
-  data: ObservationReport; babyId: string; today: string; birth: string; month: number; edit: boolean; save: Save; compose: Compose
+export function Development({ data, babyId, today, birth, month, initialSkill, edit, save, compose }: {
+  data: ObservationReport; babyId: string; today: string; birth: string; month: number; initialSkill?: string; edit: boolean; save: Save; compose: Compose
 }) {
-  const [selected, select] = useState<string>('roll')
+  const [selected, select] = useState<string>(() => (
+    initialSkill && abilities.some(entry => entry[0] === initialSkill) ? initialSkill : 'roll'
+  ))
   const [record, setEditing] = useState<ObservationReport['records'][number]>()
   const [confirm, setConfirm] = useState<ObservationReport['records'][number]>()
   const editing = record?.id
@@ -19,13 +21,13 @@ export function Development({ data, babyId, today, birth, month, edit, save, com
   return <>
     <section className={`${card} space-y-3`}>
       <p>每个宝宝的节奏不同。选择一项本领，记录实际观察。</p>
-      <select className={`${field} w-full`} aria-label="观察项目" value={selected} onChange={event => { select(event.target.value); setEditing(undefined) }}>
+      <select className={`${field} w-full`} aria-label="观察项目" value={selected} onChange={event => select(event.target.value)}>
         {abilities.map(([code, area, title]) => <option key={code} value={code}>{area} · {title}</option>)}
       </select>
       {first && <p>第一次观察到 · {first.date}（{first.age?.months} 个月 {first.age?.days} 天）</p>}
       <p>一起玩　{play} 根据兴趣和能力选择，疲倦时停止。</p>
       <p>安全提醒　{safety}</p>
-      {edit && <form key={`${editing}-${selected}`} id="milestone-editor" className="space-y-2" onSubmit={async event => {
+      {edit && <form key={editing ?? 'new'} id="milestone-editor" className="space-y-2" onSubmit={async event => {
         event.preventDefault()
         const form = event.currentTarget
         if (await save({ action: 'save', skill: selected, ...(record ? { id: record.id, expectedUpdatedAt: record.updatedAt } : {}), ...Object.fromEntries(new FormData(form)) }, '/api/milestones', refresh)) {

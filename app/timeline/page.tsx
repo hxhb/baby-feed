@@ -8,6 +8,7 @@ export default async function TimelinePage({ searchParams }: { searchParams: Pro
     initialDate,
     initialDatePinned,
     initialRecords,
+    initialSleepSourceRecords,
     initialValidDates,
   } = await getPreloadedTimelinePageData(await searchParams)
 
@@ -19,6 +20,7 @@ export default async function TimelinePage({ searchParams }: { searchParams: Pro
       initialDate={initialDate}
       preserveInitialDate={initialDatePinned}
       initialRecords={initialRecords}
+      initialSleepSourceRecords={initialSleepSourceRecords}
       initialValidDates={initialValidDates}
     />
   )

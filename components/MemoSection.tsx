@@ -46,6 +46,7 @@ function parseMemoRecord(value: unknown): MemoRecord {
     scheduledAt: record.scheduledAt,
     completed: record.completed,
     completedAt: typeof record.completedAt === 'string' ? record.completedAt : null,
+    linkedGrowthCount: typeof record.linkedGrowthCount === 'number' ? record.linkedGrowthCount : undefined,
   }
 }
 
@@ -55,9 +56,13 @@ async function requestJson(url: string, init: RequestInit, fallbackError: string
   const payload = await response.json().catch(() => null) as { error?: unknown } | null
 
   if (!response.ok) {
-    if (response.status === 409) window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))
     const message = typeof payload?.error === 'string' ? payload.error : fallbackError
-    throw new Error(message)
+    const err = new Error(message)
+    if (response.status === 409) {
+      err.name = 'ConflictError'
+      window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))
+    }
+    throw err
   }
 
   return payload
@@ -143,7 +148,9 @@ function BabyMemos({ memoRecords: initialMemos, babyId, canEdit = false }: Props
   }
 
   const now = Date.now()
-  const nextWeek = now + 7 * DAY_MS
+  const nowDayStart = getBeijingDateStartMs(getBeijingDateStr(now))
+  const dayDiffFromToday = (isoString: string) =>
+    (getBeijingDateStartMs(getBeijingDateStr(isoString)) - nowDayStart) / DAY_MS
   const pendingMemos = memos
     .filter(memo => !memo.completed)
     .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime())
@@ -153,9 +160,12 @@ function BabyMemos({ memoRecords: initialMemos, babyId, canEdit = false }: Props
   const overdueMemos = pendingMemos.filter(memo => new Date(memo.scheduledAt).getTime() < now)
   const upcomingMemos = pendingMemos.filter(memo => {
     const scheduledAt = new Date(memo.scheduledAt).getTime()
-    return scheduledAt >= now && scheduledAt <= nextWeek
+    return scheduledAt >= now && dayDiffFromToday(memo.scheduledAt) <= 7
   })
-  const laterMemos = pendingMemos.filter(memo => new Date(memo.scheduledAt).getTime() > nextWeek)
+  const laterMemos = pendingMemos.filter(memo => {
+    const scheduledAt = new Date(memo.scheduledAt).getTime()
+    return scheduledAt >= now && dayDiffFromToday(memo.scheduledAt) > 7
+  })
   const pendingGroups = [
     { key: 'overdue', label: '已逾期', description: '需要优先处理', icon: AlertCircle, iconClass: 'text-red-600', memos: overdueMemos },
     { key: 'upcoming', label: '近 7 天', description: '即将到期', icon: Clock3, iconClass: 'text-amber-600', memos: upcomingMemos },
@@ -252,6 +262,9 @@ function BabyMemos({ memoRecords: initialMemos, babyId, canEdit = false }: Props
       }
     } catch (error) {
       if (activeBabyIdRef.current === requestBabyId) {
+        if (error instanceof Error && error.name === 'ConflictError') {
+          setEditingMemo(null)
+        }
         setFeedback({ tone: 'error', message: formatActionError(error, '更新备忘失败') })
       }
     } finally {
@@ -292,7 +305,6 @@ function BabyMemos({ memoRecords: initialMemos, babyId, canEdit = false }: Props
   const handleConfirmComplete = async () => {
     if (!confirmTarget || confirmTarget.type !== 'complete') return
     const memo = confirmTarget.memo
-    setConfirmTarget(null)
 
     const requestBabyId = babyId
     setItemBusy(setTogglingIds, memo.id, true)
@@ -305,11 +317,13 @@ function BabyMemos({ memoRecords: initialMemos, babyId, canEdit = false }: Props
       }, '完成备忘失败'))
       if (activeBabyIdRef.current === requestBabyId) {
         replaceMemo(updatedMemo)
+        setConfirmTarget(null)
         setFeedback({ tone: 'success', message: '备忘已完成' })
         notifyMemoUpdated()
       }
     } catch (error) {
       if (activeBabyIdRef.current === requestBabyId) {
+        setConfirmTarget(null)
         setFeedback({ tone: 'error', message: formatActionError(error, '完成备忘失败') })
       }
     } finally {
@@ -325,7 +339,6 @@ function BabyMemos({ memoRecords: initialMemos, babyId, canEdit = false }: Props
     if (!confirmTarget || confirmTarget.type !== 'delete') return
     const id = confirmTarget.memo.id
     const requestBabyId = babyId
-    setConfirmTarget(null)
 
     setItemBusy(setDeletingIds, id, true)
     setFeedback(null)
@@ -335,11 +348,13 @@ function BabyMemos({ memoRecords: initialMemos, babyId, canEdit = false }: Props
       }, '删除备忘失败')
       if (activeBabyIdRef.current === requestBabyId) {
         setMemos(prev => prev.filter(m => m.id !== id))
+        setConfirmTarget(null)
         setFeedback({ tone: 'success', message: '备忘已删除' })
         notifyMemoUpdated()
       }
     } catch (error) {
       if (activeBabyIdRef.current === requestBabyId) {
+        setConfirmTarget(null)
         setFeedback({ tone: 'error', message: formatActionError(error, '删除备忘失败') })
       }
     } finally {
@@ -574,19 +589,29 @@ function BabyMemos({ memoRecords: initialMemos, babyId, canEdit = false }: Props
           message={`确定要将「${confirmTarget.memo.title}」标记为已完成吗？`}
           confirmLabel="完成"
           variant="primary"
+          loading={togglingIds.has(confirmTarget.memo.id)}
           onConfirm={handleConfirmComplete}
-          onCancel={() => setConfirmTarget(null)}
+          onCancel={() => {
+            if (!togglingIds.has(confirmTarget.memo.id)) setConfirmTarget(null)
+          }}
         />
       )}
 
       {writable && confirmTarget && confirmTarget.type === 'delete' && (
         <ConfirmDialog
           title="确认删除"
-          message={`确定要删除「${confirmTarget.memo.title}」吗？此操作不可恢复。`}
+          message={
+            (confirmTarget.memo.linkedGrowthCount ?? 0) > 0
+              ? `确定要删除「${confirmTarget.memo.title}」吗？该备忘已关联 ${confirmTarget.memo.linkedGrowthCount} 项疫苗/成长安排，删除后将同时解除关联，此操作不可恢复。`
+              : `确定要删除「${confirmTarget.memo.title}」吗？此操作不可恢复。`
+          }
           confirmLabel="删除"
           variant="danger"
+          loading={deletingIds.has(confirmTarget.memo.id)}
           onConfirm={handleConfirmDelete}
-          onCancel={() => setConfirmTarget(null)}
+          onCancel={() => {
+            if (!deletingIds.has(confirmTarget.memo.id)) setConfirmTarget(null)
+          }}
         />
       )}
     </>

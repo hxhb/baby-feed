@@ -11,6 +11,7 @@ import {
   type PrimaryToothCode,
   type ToothEruptionEventLike,
 } from '@/lib/tooth-eruptions'
+import { toBeijingISO } from '@/lib/time'
 
 interface ToothRecord extends ToothEruptionEventLike {
   createdAt: string
@@ -76,11 +77,17 @@ export default function ToothEruptionFields({
   }, [babyId])
 
   const { eruptedTeeth, previewOrder, totalCount } = useMemo(() => {
+    const existingCurrent = currentRecordId ? records.find(record => record.id === currentRecordId) : null
     const otherRecords = records.filter(record => record.id !== currentRecordId)
+    const normalizedRecordedAt = !recordedAt
+      ? new Date().toISOString()
+      : /[zZ]|[+-]\d{2}:\d{2}$/.test(recordedAt)
+        ? recordedAt
+        : toBeijingISO(recordedAt)
     const draftRecord: ToothRecord | null = selectedCodes.length > 0 ? {
       id: currentRecordId || '__tooth_draft__',
-      recordedAt: recordedAt || new Date().toISOString(),
-      createdAt: new Date().toISOString(),
+      recordedAt: normalizedRecordedAt,
+      createdAt: existingCurrent?.createdAt ?? new Date().toISOString(),
       toothEruptions: selectedCodes.map(toothCode => ({ toothCode })),
     } : null
     const ordered = buildOrderedToothEruptionEvents(draftRecord ? [...otherRecords, draftRecord] : otherRecords)

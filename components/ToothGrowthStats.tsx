@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, ChevronUp, Plus, SmilePlus } from 'lucide-react'
+import { ChevronDown, ChevronUp, Plus, SmilePlus, X } from 'lucide-react'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import RecordActionMenu from '@/components/RecordActionMenu'
 import ToothChart, { type EruptedToothState } from '@/components/ToothChart'
@@ -24,6 +24,7 @@ interface ToothEruptionRecord {
   date: string
   recordedAt: string
   createdAt: string
+  updatedAt?: string
   notes: string | null
   toothEruptions: { toothCode: string }[]
 }
@@ -111,9 +112,13 @@ export default function ToothGrowthStats({ records, babyId, canEdit = true, onRe
       const response = await fetch(`/api/health/${targetRecord.id}?babyId=${encodeURIComponent(targetBabyId)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
+        body: JSON.stringify({ ...data, ...(targetRecord.updatedAt ? { expectedUpdatedAt: targetRecord.updatedAt } : {}) }),
       })
-      if (!response.ok) throw new Error(await getActionError(response, '保存失败，请重试'))
+      if (notifyAccessFailure(response, targetBabyId)) return
+      if (!response.ok) {
+        if (response.status === 409) void refreshAfterMutation(targetBabyId, mutationId)
+        throw new Error(await getActionError(response, '保存失败，请重试'))
+      }
 
       if (babyIdRef.current !== targetBabyId || mutationIdRef.current !== mutationId) return
       setEditingRecord(null)
@@ -183,18 +188,29 @@ export default function ToothGrowthStats({ records, babyId, canEdit = true, onRe
         <ToothChart
           readOnly
           compact
+          selectedCodes={selectedTooth ? [selectedTooth.toothCode] : []}
           eruptedTeeth={eruptedTeeth}
-          onEruptedToothClick={setSelectedTooth}
+          onEruptedToothClick={(tooth) => setSelectedTooth(prev => prev?.toothCode === tooth.toothCode ? null : tooth)}
         />
       </div>
 
       {selectedTooth && selectedEvent ? (
-        <div className="mt-3 border-l-2 border-emerald-500 bg-emerald-50/50 py-2 pl-3 pr-2">
-          <p className="text-sm font-semibold text-foreground">{getToothDefinition(selectedTooth.toothCode)?.name}</p>
-          <p className="mt-0.5 text-xs text-foreground-soft">
-            {formatEruptionOrder(selectedTooth.orderStart, selectedTooth.orderEnd)} · {formatBeijingDateTimeLabel(selectedTooth.recordedAt)}
-          </p>
-          {selectedEvent.notes ? <p className="mt-1 text-xs leading-5 text-foreground-muted">{selectedEvent.notes}</p> : null}
+        <div className="mt-3 flex items-start justify-between gap-2 border-l-2 border-emerald-500 bg-emerald-50/50 py-2 pl-3 pr-2">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-foreground">{getToothDefinition(selectedTooth.toothCode)?.name}</p>
+            <p className="mt-0.5 text-xs text-foreground-soft">
+              {formatEruptionOrder(selectedTooth.orderStart, selectedTooth.orderEnd)} · {formatBeijingDateTimeLabel(selectedTooth.recordedAt)}
+            </p>
+            {selectedEvent.notes ? <p className="mt-1 text-xs leading-5 text-foreground-muted">{selectedEvent.notes}</p> : null}
+          </div>
+          <button
+            type="button"
+            onClick={() => setSelectedTooth(null)}
+            aria-label="关闭牙齿详情"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-foreground-muted transition-colors hover:bg-emerald-100 hover:text-foreground"
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
         </div>
       ) : null}
 
@@ -250,7 +266,7 @@ export default function ToothGrowthStats({ records, babyId, canEdit = true, onRe
           <p className="mt-1 text-xs text-foreground-muted">记录后会在牙位图中显示萌出顺序和时间。</p>
           {canEdit ? (
             <Link
-              href="/add?type=teething"
+              href={`/add?type=teething&babyId=${encodeURIComponent(babyId)}`}
               className="mt-3 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-sm font-semibold text-emerald-800 transition-colors hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
             >
               <Plus size={16} />添加长牙记录

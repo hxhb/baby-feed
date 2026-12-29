@@ -1,8 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import { format } from 'date-fns'
-import { zhCN } from 'date-fns/locale'
+import { getBeijingDateStr, getBeijingTimeStr } from '@/lib/beijing-date'
 import {
   Webhook,
   Plus,
@@ -459,7 +458,7 @@ export default function WebhookManager({ onBack }: Props) {
 
                       {/* Meta info */}
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 ml-4 text-[11px] text-foreground-subtle">
-                        <span>{format(new Date(endpoint.createdAt), 'yyyy-MM-dd', { locale: zhCN })} 创建</span>
+                        <span>{getBeijingDateStr(endpoint.createdAt)} 创建</span>
                         <span>·</span>
                         <span>投递 {endpoint.deliveriesCount} 次</span>
                         {!endpoint.active && (
@@ -560,7 +559,7 @@ export default function WebhookManager({ onBack }: Props) {
                               </div>
                               <span className="text-foreground-subtle tabular-nums">
                                 {log.meta.sentAt
-                                  ? format(new Date(log.meta.sentAt), 'MM-dd HH:mm:ss', { locale: zhCN })
+                                  ? `${getBeijingDateStr(log.meta.sentAt).slice(5)} ${getBeijingTimeStr(log.meta.sentAt)}`
                                   : '—'}
                               </span>
                             </div>

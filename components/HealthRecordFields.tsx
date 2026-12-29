@@ -11,8 +11,9 @@ import {
   findPreviousMeasurementRecord,
   type MedicationSuggestion,
 } from '@/lib/health-record-history'
-import { formatBeijingDateTimeLabel, toBeijingISO } from '@/lib/time'
+import { formatBeijingDateTimeLabel, toBeijingDatetimeLocal, toBeijingISO } from '@/lib/time'
 import { getBeijingDateStr, getBeijingTimeStr } from '@/lib/beijing-date'
+import { MAX_SLEEP_MINUTES } from '@/lib/sleep-trend'
 import ToothEruptionFields from '@/components/ToothEruptionFields'
 import type { PrimaryToothCode } from '@/lib/tooth-eruptions'
 
@@ -116,10 +117,13 @@ export function getHealthFieldValidationMessage(type: HealthType, values: Health
   }
 
   if (type === 'SLEEP' && values.sleepStartTime && values.sleepEndTime) {
-    const start = new Date(values.sleepStartTime).getTime()
-    const end = new Date(values.sleepEndTime).getTime()
+    const start = Date.parse(toBeijingISO(values.sleepStartTime))
+    const end = Date.parse(toBeijingISO(values.sleepEndTime))
     if (end <= start) {
       return '醒来时间必须晚于入睡时间'
+    }
+    if (Math.round((end - start) / 60_000) > MAX_SLEEP_MINUTES) {
+      return '单次睡眠不能超过 24 小时，请核对起止日期'
     }
   }
 
@@ -159,6 +163,7 @@ export default function HealthRecordFields({
   const [historyRecords, setHistoryRecords] = useState<HealthHistoryRecord[]>([])
   const [historyRecordsKey, setHistoryRecordsKey] = useState('')
   const [historyLoading, setHistoryLoading] = useState(false)
+  const [customDurationText, setCustomDurationText] = useState('')
   const historyType = type === 'WEIGHT' || type === 'HEIGHT' || type === 'MEDICATION' ? type : null
   const historyEnabled = !currentRecordId && !!babyId && !!historyType
   const historyRequestKey = historyEnabled ? `${babyId}:${historyType}` : ''
@@ -234,7 +239,7 @@ export default function HealthRecordFields({
     return (
       <ToothEruptionFields
         babyId={babyId}
-        recordedAt={recordedAt}
+        recordedAt={recordedAt ? toBeijingISO(recordedAt) : undefined}
         selectedCodes={values.toothCodes}
         onChange={setters.setToothCodes}
         currentRecordId={currentRecordId}
@@ -628,13 +633,14 @@ export default function HealthRecordFields({
   if (type === 'SLEEP') {
     const showSleepError = !!validationMessage
 
-    // Calculate current duration from start and end time
+    // Calculate current duration from start and end time (Beijing time)
     const currentDurationMinutes = (() => {
       if (!values.sleepStartTime || !values.sleepEndTime) return 0
-      const start = new Date(values.sleepStartTime).getTime()
-      const end = new Date(values.sleepEndTime).getTime()
-      if (end <= start) return 0
-      return Math.round((end - start) / (60 * 1000))
+      const startMs = Date.parse(toBeijingISO(values.sleepStartTime))
+      const endMs = Date.parse(toBeijingISO(values.sleepEndTime))
+      return Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs
+        ? Math.round((endMs - startMs) / 60_000)
+        : 0
     })()
 
     const durationPresets = [
@@ -648,20 +654,22 @@ export default function HealthRecordFields({
 
     const handleDurationSelect = (minutes: number) => {
       if (!values.sleepStartTime) return
-      const start = new Date(values.sleepStartTime)
-      const end = new Date(start.getTime() + minutes * 60 * 1000)
-      // Format to datetime-local string (YYYY-MM-DDTHH:MM)
-      const pad = (n: number) => String(n).padStart(2, '0')
-      const endStr = `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}T${pad(end.getHours())}:${pad(end.getMinutes())}`
+      const startMs = Date.parse(toBeijingISO(values.sleepStartTime))
+      if (!Number.isFinite(startMs)) return
+      const endStr = toBeijingDatetimeLocal(new Date(startMs + minutes * 60_000).toISOString())
       setters.setSleepEndTime(endStr)
     }
 
     const handleCustomDuration = (value: string) => {
-      const minutes = parseInt(value, 10)
-      if (minutes > 0 && values.sleepStartTime) {
-        handleDurationSelect(minutes)
-      } else if (!value) {
+      setCustomDurationText(value)
+      const trimmed = value.trim()
+      if (!trimmed) {
         setters.setSleepEndTime('')
+        return
+      }
+      const minutes = parseInt(trimmed, 10)
+      if (Number.isFinite(minutes) && minutes > 0 && values.sleepStartTime) {
+        handleDurationSelect(minutes)
       }
     }
 
@@ -674,6 +682,12 @@ export default function HealthRecordFields({
       return `${h}小时${m}分钟`
     }
 
+    const displayedCustomMinutes = customDurationText !== ''
+      ? customDurationText
+      : (currentDurationMinutes > 0 && !durationPresets.some(p => p.minutes === currentDurationMinutes)
+          ? String(currentDurationMinutes)
+          : '')
+
     return (
       <div className="space-y-2.5">
         <div className={mode === 'create' ? 'rounded-2xl bg-surface-muted p-3' : ''}>
@@ -684,15 +698,8 @@ export default function HealthRecordFields({
             type="datetime-local"
             value={values.sleepStartTime}
             onChange={(e) => {
+              setCustomDurationText('')
               setters.setSleepStartTime(e.target.value)
-              // If duration was set, recalculate end time based on new start
-              if (currentDurationMinutes > 0 && e.target.value) {
-                const start = new Date(e.target.value)
-                const end = new Date(start.getTime() + currentDurationMinutes * 60 * 1000)
-                const pad = (n: number) => String(n).padStart(2, '0')
-                const endStr = `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}T${pad(end.getHours())}:${pad(end.getMinutes())}`
-                setters.setSleepEndTime(endStr)
-              }
             }}
             aria-invalid={showSleepError}
             className="w-full rounded-xl border border-border-strong px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand-500"
@@ -719,7 +726,10 @@ export default function HealthRecordFields({
                 key={preset.minutes}
                 type="button"
                 disabled={!values.sleepStartTime}
-                onClick={() => handleDurationSelect(preset.minutes)}
+                onClick={() => {
+                  setCustomDurationText('')
+                  handleDurationSelect(preset.minutes)
+                }}
                 className={`mobile-touch-target rounded-xl border-2 px-2 py-2 text-center text-xs font-medium transition ${
                   currentDurationMinutes === preset.minutes
                     ? 'border-clay-500 bg-clay-50 text-clay-700'
@@ -737,10 +747,12 @@ export default function HealthRecordFields({
               type="number"
               inputMode="numeric"
               min="1"
+              max={MAX_SLEEP_MINUTES}
               disabled={!values.sleepStartTime}
               placeholder="自定义分钟数"
-              value={currentDurationMinutes > 0 && !durationPresets.some(p => p.minutes === currentDurationMinutes) ? currentDurationMinutes : ''}
+              value={displayedCustomMinutes}
               onChange={(e) => handleCustomDuration(e.target.value)}
+              onBlur={() => setCustomDurationText('')}
               className="w-full rounded-xl border border-border-strong px-3 py-2 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand-500 disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-foreground-subtle"
             />
             <span className="shrink-0 text-xs text-foreground-muted">分钟</span>
@@ -758,7 +770,10 @@ export default function HealthRecordFields({
             type="datetime-local"
             value={values.sleepEndTime}
             disabled={!values.sleepStartTime}
-            onChange={(e) => setters.setSleepEndTime(e.target.value)}
+            onChange={(e) => {
+              setCustomDurationText('')
+              setters.setSleepEndTime(e.target.value)
+            }}
             className="w-full rounded-xl border border-border-strong px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand-500 disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-foreground-subtle"
           />
           {values.sleepStartTime && currentDurationMinutes > 0 ? (

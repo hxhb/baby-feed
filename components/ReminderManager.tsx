@@ -49,6 +49,7 @@ interface ReminderLogEntry {
 interface BabyOption {
   id: string
   name: string
+  role?: string
 }
 
 interface Props {
@@ -169,12 +170,15 @@ export default function ReminderManager({ onBack }: Props) {
   const [loading, setLoading] = useState(true)
   const [logsLoading, setLogsLoading] = useState(false)
   const [babies, setBabies] = useState<BabyOption[]>([])
+  const [defaultBabyId, setDefaultBabyId] = useState('')
+  const [pageError, setPageError] = useState('')
 
   // Modal state
   const [showModal, setShowModal] = useState(false)
   const [modalStep, setModalStep] = useState<'type' | 'form'>('type')
   const [saving, setSaving] = useState(false)
   const [editingRule, setEditingRule] = useState<ReminderRule | null>(null)
+  const [formError, setFormError] = useState('')
 
   // Kebab menu
   const [menuOpen, setMenuOpen] = useState<string | null>(null)
@@ -190,12 +194,14 @@ export default function ReminderManager({ onBack }: Props) {
   const [intervalHours, setIntervalHours] = useState(3)
   const [intervalMinutes, setIntervalMinutes] = useState(0)
   const [feedingTypes, setFeedingTypes] = useState<string[]>(['BREAST_MILK', 'BREAST_MILK_BOTTLE', 'FORMULA'])
+  const [intervalScheduleEnabled, setIntervalScheduleEnabled] = useState(true)
   const [scheduleStart, setScheduleStart] = useState('06:00')
   const [scheduleEnd, setScheduleEnd] = useState('23:00')
 
   // Cron form
   const [cronHour, setCronHour] = useState(11)
   const [cronMinute, setCronMinute] = useState(0)
+  const [cronSuffix, setCronSuffix] = useState('* * *')
   const [cronContent, setCronContent] = useState('')
 
   // Event window form
@@ -203,6 +209,7 @@ export default function ReminderManager({ onBack }: Props) {
   const [anchorTime, setAnchorTime] = useState('14:00')
   const [windowDays, setWindowDays] = useState(3)
   const [repeatHours, setRepeatHours] = useState(5)
+  const [ewScheduleEnabled, setEwScheduleEnabled] = useState(true)
   const [ewScheduleStart, setEwScheduleStart] = useState('09:00')
   const [ewScheduleEnd, setEwScheduleEnd] = useState('22:00')
   const [vaccineNote, setVaccineNote] = useState('')
@@ -212,6 +219,7 @@ export default function ReminderManager({ onBack }: Props) {
   const [healthDays, setHealthDays] = useState(14)
   const [healthHours, setHealthHours] = useState(0)
   const [healthContent, setHealthContent] = useState('')
+  const [healthScheduleEnabled, setHealthScheduleEnabled] = useState(true)
   const [healthScheduleStart, setHealthScheduleStart] = useState('06:00')
   const [healthScheduleEnd, setHealthScheduleEnd] = useState('23:00')
 
@@ -247,6 +255,12 @@ export default function ReminderManager({ onBack }: Props) {
     } catch { /* silent */ } finally { setLogsLoading(false) }
   }, [])
 
+  const writableBabies = babies.filter(b => b.role !== 'VIEWER')
+  const isRuleWritable = (babyId: string) => {
+    const baby = babies.find(b => b.id === babyId)
+    return !baby || baby.role !== 'VIEWER'
+  }
+
   const fetchBabies = useCallback(async () => {
     try {
       const [babiesRes, profileRes] = await Promise.all([
@@ -255,20 +269,26 @@ export default function ReminderManager({ onBack }: Props) {
       ])
       if (babiesRes.ok) {
         const data = await babiesRes.json()
-        setBabies(data.map((b: { id: string; name: string }) => ({ id: b.id, name: b.name })))
+        const mapped: BabyOption[] = data.map((b: { id: string; name: string; role?: string }) => ({
+          id: b.id,
+          name: b.name,
+          role: b.role,
+        }))
+        setBabies(mapped)
 
-        // Use activeBabyId from profile, fallback to first baby
-        let defaultId = data.length > 0 ? data[0].id : ''
+        const writable = mapped.filter(b => b.role !== 'VIEWER')
+        let defaultId = writable.length > 0 ? writable[0].id : ''
         if (profileRes.ok) {
           const profile = await profileRes.json()
-          if (profile.activeBabyId && data.some((b: { id: string }) => b.id === profile.activeBabyId)) {
+          if (profile.activeBabyId && writable.some(b => b.id === profile.activeBabyId)) {
             defaultId = profile.activeBabyId
           }
         }
-        if (!formBabyId) setFormBabyId(defaultId)
+        setDefaultBabyId(defaultId)
+        setFormBabyId(prev => prev || defaultId)
       }
     } catch { /* silent */ }
-  }, [formBabyId])
+  }, [])
 
   const fetchConfig = useCallback(async () => {
     try {
@@ -301,9 +321,11 @@ export default function ReminderManager({ onBack }: Props) {
 
   const saveAutoConfig = async (enabled: boolean) => {
     setConfigLoading(true)
+    setPageError('')
+    const previous = autoVaccineEnabled
     setAutoVaccineEnabled(enabled)
     try {
-      await fetch('/api/reminders/config', {
+      const res = await fetch('/api/reminders/config', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -316,14 +338,26 @@ export default function ReminderManager({ onBack }: Props) {
           },
         }),
       })
-    } catch { /* silent */ }
-    finally { setConfigLoading(false) }
+      if (!res.ok) {
+        const data = await res.json().catch(() => null)
+        setAutoVaccineEnabled(previous)
+        setPageError(data?.error || '保存疫苗自动提醒配置失败')
+      }
+    } catch {
+      setAutoVaccineEnabled(previous)
+      setPageError('保存疫苗自动提醒配置失败，请重试')
+    } finally { setConfigLoading(false) }
   }
 
   const saveAutoDefaults = async () => {
+    if (!autoScheduleStart || !autoScheduleEnd || autoScheduleStart === autoScheduleEnd) {
+      setPageError('疫苗自动提醒的活跃时段起止时间不能相同或为空')
+      return
+    }
     setConfigLoading(true)
+    setPageError('')
     try {
-      await fetch('/api/reminders/config', {
+      const res = await fetch('/api/reminders/config', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -336,114 +370,207 @@ export default function ReminderManager({ onBack }: Props) {
           },
         }),
       })
-    } catch { /* silent */ }
-    finally { setConfigLoading(false) }
+      if (!res.ok) {
+        const data = await res.json().catch(() => null)
+        setPageError(data?.error || '保存默认设置失败')
+      }
+    } catch {
+      setPageError('保存默认设置失败，请重试')
+    } finally { setConfigLoading(false) }
   }
 
   const openCreateModal = () => {
     setEditingRule(null)
+    setFormError('')
     setModalStep('type')
-    setShowModal(true)
-    // Set defaults
-    if (babies.length > 0) setFormBabyId(babies[0].id)
-    // Reset today as anchor date default
+    setFormBabyId(defaultBabyId || writableBabies[0]?.id || '')
+    setIntervalHours(3)
+    setIntervalMinutes(0)
+    setFeedingTypes(['BREAST_MILK', 'BREAST_MILK_BOTTLE', 'FORMULA'])
+    setIntervalScheduleEnabled(true)
+    setScheduleStart('06:00')
+    setScheduleEnd('23:00')
+    setCronHour(11)
+    setCronMinute(0)
+    setCronSuffix('* * *')
+    setCronContent('')
     setAnchorDate(getBeijingTodayStr())
+    setAnchorTime('14:00')
+    setWindowDays(3)
+    setRepeatHours(5)
+    setEwScheduleEnabled(true)
+    setEwScheduleStart('09:00')
+    setEwScheduleEnd('22:00')
+    setVaccineNote('')
+    setHealthTypes(['WEIGHT', 'HEIGHT'])
+    setHealthDays(14)
+    setHealthHours(0)
     setHealthContent('')
+    setHealthScheduleEnabled(true)
+    setHealthScheduleStart('06:00')
+    setHealthScheduleEnd('23:00')
+    setShowModal(true)
   }
 
   const handleTypeSelect = (type: TriggerType) => {
     setFormType(type)
+    setFormError('')
     setModalStep('form')
   }
 
   const handleCreate = async () => {
-    if (!formBabyId) return
+    if (!formBabyId) {
+      setFormError('请选择可编辑的宝宝')
+      return
+    }
+    setFormError('')
+
+    let body: Record<string, unknown> = { babyId: formBabyId }
+
+    if (formType === 'interval') {
+      if (feedingTypes.length === 0) {
+        setFormError('请至少选择一种喂养类型')
+        return
+      }
+      const totalMinutes = intervalHours * 60 + intervalMinutes
+      if (totalMinutes <= 0) {
+        setFormError('超时时长必须大于 0')
+        return
+      }
+      if (intervalScheduleEnabled && (!scheduleStart || !scheduleEnd || scheduleStart === scheduleEnd)) {
+        setFormError('活跃时段起止时间不能为空且不能相同')
+        return
+      }
+      const preservedSchedule = intervalScheduleEnabled
+        ? {
+            windows: [
+              { start: scheduleStart, end: scheduleEnd },
+              ...(editingRule?.activeSchedule?.windows?.slice(1) ?? []),
+            ],
+          }
+        : null
+      body = {
+        ...body,
+        name: editingRule?.name || '喂养超时提醒',
+        triggerType: 'interval',
+        triggerConfig: {
+          sourceType: 'feeding',
+          intervalMinutes: totalMinutes,
+          filterCondition: { type: feedingTypes },
+        },
+        activeSchedule: preservedSchedule,
+        advanceMinutes: editingRule?.advanceMinutes ?? 0,
+        notifyTitle: editingRule?.notifyTitle || '该给{{babyName}}喂奶了',
+        notifyBody: editingRule ? editingRule.notifyBody : '距离上次喂养已经{{elapsed}}',
+      }
+    } else if (formType === 'cron') {
+      if (!Number.isInteger(cronHour) || !Number.isInteger(cronMinute)) {
+        setFormError('请选择有效的提醒时间')
+        return
+      }
+      const resolvedName = cronContent.trim() || '每日定时提醒'
+      body = {
+        ...body,
+        name: resolvedName,
+        triggerType: 'cron',
+        triggerConfig: { cronExpr: `${cronMinute} ${cronHour} ${cronSuffix || '* * *'}` },
+        activeSchedule: editingRule?.activeSchedule ?? null,
+        advanceMinutes: editingRule?.advanceMinutes ?? 0,
+        notifyTitle: editingRule && editingRule.notifyTitle !== editingRule.name && !cronContent.trim()
+          ? editingRule.notifyTitle
+          : resolvedName,
+        notifyBody: editingRule ? editingRule.notifyBody : null,
+      }
+    } else if (formType === 'event_window') {
+      if (!anchorDate || !anchorTime) {
+        setFormError('请填写完整的接种日期与时间')
+        return
+      }
+      if (ewScheduleEnabled && (!ewScheduleStart || !ewScheduleEnd || ewScheduleStart === ewScheduleEnd)) {
+        setFormError('活跃时段起止时间不能为空且不能相同')
+        return
+      }
+      const anchorISO = `${anchorDate}T${anchorTime}:00+08:00`
+      const noteName = vaccineNote.trim() ? `疫苗后测体温 · ${vaccineNote.trim()}` : '疫苗后测体温'
+      const noteBody = vaccineNote.trim()
+        ? `疫苗接种后体温监测 · ${vaccineNote.trim()}`
+        : '疫苗接种后体温监测提醒'
+      const preservedSchedule = ewScheduleEnabled
+        ? {
+            windows: [
+              { start: ewScheduleStart, end: ewScheduleEnd },
+              ...(editingRule?.activeSchedule?.windows?.slice(1) ?? []),
+            ],
+          }
+        : null
+      body = {
+        ...body,
+        name: noteName,
+        triggerType: 'event_window',
+        triggerConfig: {
+          anchorTime: anchorISO,
+          windowHours: windowDays * 24,
+          repeatIntervalMinutes: repeatHours * 60,
+        },
+        activeSchedule: preservedSchedule,
+        advanceMinutes: editingRule?.advanceMinutes ?? 0,
+        notifyTitle: editingRule?.notifyTitle || '该给{{babyName}}测体温了',
+        notifyBody: noteBody,
+      }
+    } else if (formType === 'health_interval') {
+      if (healthTypes.length === 0) {
+        setFormError('请至少选择一项检测项目')
+        return
+      }
+      const totalMinutes = healthDays * 24 * 60 + healthHours * 60
+      if (totalMinutes <= 0) {
+        setFormError('提醒间隔必须大于 0')
+        return
+      }
+      if (healthScheduleEnabled && (!healthScheduleStart || !healthScheduleEnd || healthScheduleStart === healthScheduleEnd)) {
+        setFormError('活跃时段起止时间不能为空且不能相同')
+        return
+      }
+      const healthLabels = healthTypes
+        .map(t => HEALTH_TYPES.find(ht => ht.value === t)?.label)
+        .filter(Boolean)
+      const itemsText = healthLabels.length > 0 ? healthLabels.join('、') : '健康指标'
+      const baseBody = `定期提醒：${itemsText}`
+      const userNote = healthContent.trim()
+      const preservedSchedule = healthScheduleEnabled
+        ? {
+            windows: [
+              { start: healthScheduleStart, end: healthScheduleEnd },
+              ...(editingRule?.activeSchedule?.windows?.slice(1) ?? []),
+            ],
+          }
+        : null
+      body = {
+        ...body,
+        name: editingRule?.name || '健康定期提醒',
+        triggerType: 'interval',
+        triggerConfig: {
+          sourceType: 'health',
+          intervalMinutes: totalMinutes,
+          filterCondition: { type: healthTypes },
+        },
+        activeSchedule: preservedSchedule,
+        advanceMinutes: editingRule?.advanceMinutes ?? 0,
+        notifyTitle: `该关注一下{{babyName}}的${itemsText}了`,
+        notifyBody: userNote ? `${baseBody}\n${userNote}` : baseBody,
+      }
+    }
 
     setSaving(true)
     try {
-      let body: Record<string, unknown> = { babyId: formBabyId }
-
-      if (formType === 'interval') {
-        const totalMinutes = intervalHours * 60 + intervalMinutes
-        body = {
-          ...body,
-          name: '喂养超时提醒',
-          triggerType: 'interval',
-          triggerConfig: {
-            sourceType: 'feeding',
-            intervalMinutes: totalMinutes,
-            filterCondition: feedingTypes.length > 0 ? { type: feedingTypes } : undefined,
-          },
-          activeSchedule: { windows: [{ start: scheduleStart, end: scheduleEnd }] },
-          advanceMinutes: editingRule?.advanceMinutes ?? 0,
-          notifyTitle: '该给{{babyName}}喂奶了',
-          notifyBody: '距离上次喂养已经{{elapsed}}',
-        }
-      } else if (formType === 'cron') {
-        body = {
-          ...body,
-          name: cronContent || '每日定时提醒',
-          triggerType: 'cron',
-          triggerConfig: { cronExpr: `${cronMinute} ${cronHour} * * *` },
-          activeSchedule: null,
-          advanceMinutes: editingRule?.advanceMinutes ?? 0,
-          notifyTitle: cronContent || '每日定时提醒',
-          notifyBody: null,
-        }
-      } else if (formType === 'event_window') {
-        const anchorISO = `${anchorDate}T${anchorTime}:00+08:00`
-        const noteName = vaccineNote.trim() ? `疫苗后测体温 · ${vaccineNote.trim()}` : '疫苗后测体温'
-        const noteBody = vaccineNote.trim()
-          ? `疫苗接种后体温监测 · ${vaccineNote.trim()}`
-          : '疫苗接种后体温监测提醒'
-        body = {
-          ...body,
-          name: noteName,
-          triggerType: 'event_window',
-          triggerConfig: {
-            anchorTime: anchorISO,
-            windowHours: windowDays * 24,
-            repeatIntervalMinutes: repeatHours * 60,
-          },
-          activeSchedule: { windows: [{ start: ewScheduleStart, end: ewScheduleEnd }] },
-          advanceMinutes: editingRule?.advanceMinutes ?? 0,
-          notifyTitle: '该给{{babyName}}测体温了',
-          notifyBody: noteBody,
-        }
-      } else if (formType === 'health_interval') {
-        const totalMinutes = healthDays * 24 * 60 + healthHours * 60
-        const healthLabels = healthTypes
-          .map(t => HEALTH_TYPES.find(ht => ht.value === t)?.label)
-          .filter(Boolean)
-        const itemsText = healthLabels.length > 0 ? healthLabels.join('、') : '健康指标'
-        const baseBody = `定期提醒：${itemsText}`
-        const userNote = healthContent.trim()
-        body = {
-          ...body,
-          name: '健康定期提醒',
-          triggerType: 'interval',
-          triggerConfig: {
-            sourceType: 'health',
-            intervalMinutes: totalMinutes,
-            filterCondition: healthTypes.length > 0 ? { type: healthTypes } : undefined,
-          },
-          activeSchedule: { windows: [{ start: healthScheduleStart, end: healthScheduleEnd }] },
-          advanceMinutes: editingRule?.advanceMinutes ?? 0,
-          notifyTitle: `该关注一下{{babyName}}的${itemsText}了`,
-          notifyBody: userNote ? `${baseBody}\n${userNote}` : baseBody,
-        }
-      }
-
       let res: Response
       if (editingRule) {
-        // Edit mode: PUT
         res = await fetch(`/api/reminders/${editingRule.id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
         })
       } else {
-        // Create mode: POST
         res = await fetch('/api/reminders', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -454,20 +581,21 @@ export default function ReminderManager({ onBack }: Props) {
       if (res.ok) {
         setShowModal(false)
         setEditingRule(null)
+        setFormError('')
         fetchRules()
       } else {
-        const data = await res.json()
-        alert(data.error || (editingRule ? '更新失败' : '创建失败'))
+        const data = await res.json().catch(() => null)
+        setFormError(data?.error || (editingRule ? '更新失败' : '创建失败'))
       }
     } catch {
-      alert(editingRule ? '更新失败，请重试' : '创建失败，请重试')
+      setFormError(editingRule ? '更新失败，请重试' : '创建失败，请重试')
     } finally {
       setSaving(false)
     }
   }
 
   const handleToggle = async (ruleId: string, enabled: boolean) => {
-    // Optimistic update
+    setPageError('')
     setRules(prev => prev.map(r => r.id === ruleId ? { ...r, enabled } : r))
     try {
       const res = await fetch(`/api/reminders/${ruleId}`, {
@@ -476,23 +604,33 @@ export default function ReminderManager({ onBack }: Props) {
         body: JSON.stringify({ enabled }),
       })
       if (!res.ok) {
+        const data = await res.json().catch(() => null)
         setRules(prev => prev.map(r => r.id === ruleId ? { ...r, enabled: !enabled } : r))
+        setPageError(data?.error || '切换提醒状态失败')
       }
     } catch {
       setRules(prev => prev.map(r => r.id === ruleId ? { ...r, enabled: !enabled } : r))
+      setPageError('切换提醒状态失败，请重试')
     }
   }
 
   const handleDelete = async (ruleId: string) => {
     if (!confirm('确定要删除此提醒规则吗？')) return
+    setPageError('')
     try {
       const res = await fetch(`/api/reminders/${ruleId}`, { method: 'DELETE' })
-      if (res.ok) setRules(prev => prev.filter(r => r.id !== ruleId))
-    } catch { alert('删除失败') }
+      if (res.ok) {
+        setRules(prev => prev.filter(r => r.id !== ruleId))
+      } else {
+        const data = await res.json().catch(() => null)
+        setPageError(data?.error || '删除提醒规则失败')
+      }
+    } catch { setPageError('删除提醒规则失败，请重试') }
   }
 
   const handleEdit = (rule: ReminderRule) => {
     setMenuOpen(null)
+    setFormError('')
     setEditingRule(rule)
 
     // Determine effective form type
@@ -512,51 +650,51 @@ export default function ReminderManager({ onBack }: Props) {
         setHealthDays(Math.floor(mins / (24 * 60)))
         setHealthHours(Math.round((mins % (24 * 60)) / 60))
         const filter = config.filterCondition as { type?: string[] } | undefined
-        setHealthTypes(filter?.type || ['WEIGHT', 'HEIGHT'])
-        // Backfill custom health content
+        setHealthTypes(filter?.type?.length ? filter.type : ['WEIGHT', 'HEIGHT'])
         const body = rule.notifyBody || ''
         const newlineIdx = body.indexOf('\n')
         setHealthContent(newlineIdx >= 0 ? body.slice(newlineIdx + 1) : '')
-        // Pre-fill active schedule
-        if (rule.activeSchedule?.windows?.[0]) {
-          setHealthScheduleStart(rule.activeSchedule.windows[0].start)
-          setHealthScheduleEnd(rule.activeSchedule.windows[0].end)
-        }
+        const firstWin = rule.activeSchedule?.windows?.[0]
+        setHealthScheduleEnabled(Boolean(firstWin))
+        setHealthScheduleStart(firstWin?.start ?? '06:00')
+        setHealthScheduleEnd(firstWin?.end ?? '23:00')
       } else {
         setIntervalHours(Math.floor(mins / 60))
         setIntervalMinutes(mins % 60)
         const filter = config.filterCondition as { type?: string[] } | undefined
-        setFeedingTypes(filter?.type || ['BREAST_MILK', 'BREAST_MILK_BOTTLE', 'FORMULA'])
-        // Pre-fill active schedule
-        if (rule.activeSchedule?.windows?.[0]) {
-          setScheduleStart(rule.activeSchedule.windows[0].start)
-          setScheduleEnd(rule.activeSchedule.windows[0].end)
-        }
+        setFeedingTypes(filter?.type?.length ? filter.type : ['BREAST_MILK', 'BREAST_MILK_BOTTLE', 'FORMULA'])
+        const firstWin = rule.activeSchedule?.windows?.[0]
+        setIntervalScheduleEnabled(Boolean(firstWin))
+        setScheduleStart(firstWin?.start ?? '06:00')
+        setScheduleEnd(firstWin?.end ?? '23:00')
       }
     } else if (rule.triggerType === 'cron') {
       const cronExpr = (config.cronExpr as string) || '0 11 * * *'
-      const [min, hour] = cronExpr.split(' ')
+      const parts = cronExpr.trim().split(/\s+/)
+      const [min, hour] = parts
       const parsedHour = Number.parseInt(hour, 10)
       const parsedMinute = Number.parseInt(min, 10)
       setCronHour(Number.isNaN(parsedHour) ? 11 : parsedHour)
       setCronMinute(Number.isNaN(parsedMinute) ? 0 : parsedMinute)
+      setCronSuffix(parts.length === 5 ? parts.slice(2).join(' ') : '* * *')
       setCronContent(rule.name === '每日定时提醒' ? '' : rule.name)
     } else if (rule.triggerType === 'event_window') {
       const anchorISO = (config.anchorTime as string) || ''
       if (anchorISO) {
         setAnchorDate(getBeijingDateStr(anchorISO))
         setAnchorTime(getBeijingTimeStr(anchorISO))
+      } else {
+        setAnchorDate(getBeijingTodayStr())
+        setAnchorTime('14:00')
       }
       setWindowDays(Math.round(((config.windowHours as number) || 72) / 24))
       setRepeatHours(Math.round(((config.repeatIntervalMinutes as number) || 300) / 60))
-      // Extract vaccine note from rule name
       const noteMatch = rule.name.match(/疫苗后测体温 · (.+)/)
       setVaccineNote(noteMatch ? noteMatch[1] : '')
-      // Active schedule
-      if (rule.activeSchedule?.windows?.[0]) {
-        setEwScheduleStart(rule.activeSchedule.windows[0].start)
-        setEwScheduleEnd(rule.activeSchedule.windows[0].end)
-      }
+      const firstWin = rule.activeSchedule?.windows?.[0]
+      setEwScheduleEnabled(Boolean(firstWin))
+      setEwScheduleStart(firstWin?.start ?? '09:00')
+      setEwScheduleEnd(firstWin?.end ?? '22:00')
     }
 
     setModalStep('form')
@@ -565,10 +703,17 @@ export default function ReminderManager({ onBack }: Props) {
 
   const handleClearLogs = async () => {
     if (!confirm('确定要清理所有执行日志吗？')) return
+    setPageError('')
     try {
       const res = await fetch('/api/reminders/logs', { method: 'DELETE' })
-      if (res.ok) { setLogs([]); setLogsTotal(0) }
-    } catch { /* silent */ }
+      if (res.ok) {
+        setLogs([])
+        setLogsTotal(0)
+      } else {
+        const data = await res.json().catch(() => null)
+        setPageError(data?.error || '清理执行日志失败')
+      }
+    } catch { setPageError('清理执行日志失败，请重试') }
   }
 
   // ─── Loading state ──────────────────────────────────────────────────────
@@ -605,6 +750,12 @@ export default function ReminderManager({ onBack }: Props) {
           中配置接收端并订阅「提醒」事件。
         </p>
       </div>
+
+      {pageError && (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {pageError}
+        </div>
+      )}
 
       {/* Auto-Vaccine Config Card */}
       <div className="bg-white rounded-2xl p-4 shadow-sm sm:p-5">
@@ -689,7 +840,9 @@ export default function ReminderManager({ onBack }: Props) {
           </h2>
           <button
             onClick={openCreateModal}
-            className="mobile-touch-target inline-flex items-center rounded-xl px-2 py-2 text-brand-600 transition hover:text-brand-700"
+            disabled={writableBabies.length === 0}
+            title={writableBabies.length === 0 ? '暂无可编辑的宝宝' : undefined}
+            className="mobile-touch-target inline-flex items-center rounded-xl px-2 py-2 text-brand-600 transition hover:text-brand-700 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Plus size={20} className="mr-1" />
             创建
@@ -727,40 +880,46 @@ export default function ReminderManager({ onBack }: Props) {
                       )}
                     </div>
                     <div className="flex items-center gap-2 flex-shrink-0">
-                      {/* Toggle switch */}
-                      <button
-                        onClick={() => handleToggle(rule.id, !rule.enabled)}
-                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${rule.enabled ? 'bg-brand-500' : 'bg-surface-deep'}`}
-                      >
-                        <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${rule.enabled ? 'translate-x-6' : 'translate-x-1'}`} />
-                      </button>
-                      {/* Kebab menu */}
-                      <div className="relative">
-                        <button
-                          onClick={() => setMenuOpen(menuOpen === rule.id ? null : rule.id)}
-                          className="mobile-touch-target rounded-xl p-2 text-foreground-subtle transition hover:bg-surface-sunken hover:text-foreground-soft"
-                        >
-                          <MoreVertical size={16} />
-                        </button>
-                        {menuOpen === rule.id && (
-                          <div className="absolute right-0 top-full mt-1 z-20 bg-white rounded-xl shadow-lg border border-border-soft py-1 min-w-[100px]">
+                      {isRuleWritable(rule.babyId) ? (
+                        <>
+                          {/* Toggle switch */}
+                          <button
+                            onClick={() => handleToggle(rule.id, !rule.enabled)}
+                            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${rule.enabled ? 'bg-brand-500' : 'bg-surface-deep'}`}
+                          >
+                            <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${rule.enabled ? 'translate-x-6' : 'translate-x-1'}`} />
+                          </button>
+                          {/* Kebab menu */}
+                          <div className="relative">
                             <button
-                              onClick={() => handleEdit(rule)}
-                              className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-foreground-soft hover:bg-surface-muted transition"
+                              onClick={() => setMenuOpen(menuOpen === rule.id ? null : rule.id)}
+                              className="mobile-touch-target rounded-xl p-2 text-foreground-subtle transition hover:bg-surface-sunken hover:text-foreground-soft"
                             >
-                              <Edit2 size={14} />
-                              编辑
+                              <MoreVertical size={16} />
                             </button>
-                            <button
-                              onClick={() => { setMenuOpen(null); handleDelete(rule.id) }}
-                              className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-red-600 hover:bg-red-50 transition"
-                            >
-                              <Trash2 size={14} />
-                              删除
-                            </button>
+                            {menuOpen === rule.id && (
+                              <div className="absolute right-0 top-full mt-1 z-20 bg-white rounded-xl shadow-lg border border-border-soft py-1 min-w-[100px]">
+                                <button
+                                  onClick={() => handleEdit(rule)}
+                                  className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-foreground-soft hover:bg-surface-muted transition"
+                                >
+                                  <Edit2 size={14} />
+                                  编辑
+                                </button>
+                                <button
+                                  onClick={() => { setMenuOpen(null); handleDelete(rule.id) }}
+                                  className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-red-600 hover:bg-red-50 transition"
+                                >
+                                  <Trash2 size={14} />
+                                  删除
+                                </button>
+                              </div>
+                            )}
                           </div>
-                        )}
-                      </div>
+                        </>
+                      ) : (
+                        <span className="rounded-full bg-surface-sunken px-2 py-0.5 text-xs text-foreground-muted">只读</span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -796,6 +955,7 @@ export default function ReminderManager({ onBack }: Props) {
                             </div>
                             <p className="text-sm text-foreground-muted mt-1">{getRuleSummary(rule)}</p>
                           </div>
+                          {isRuleWritable(rule.babyId) && (
                           <div className="relative flex-shrink-0">
                             <button
                               onClick={() => setMenuOpen(menuOpen === rule.id ? null : rule.id)}
@@ -815,6 +975,7 @@ export default function ReminderManager({ onBack }: Props) {
                               </div>
                             )}
                           </div>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -969,7 +1130,7 @@ export default function ReminderManager({ onBack }: Props) {
                       onChange={e => setFormBabyId(e.target.value)}
                       className="w-full px-3 py-2.5 border border-border-strong rounded-lg bg-white focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
                     >
-                      {babies.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+                      {writableBabies.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
                     </select>
                   </div>
 
@@ -984,6 +1145,7 @@ export default function ReminderManager({ onBack }: Props) {
                               key={ft.value}
                               type="button"
                               onClick={() => {
+                                setFormError('')
                                 setFeedingTypes(prev =>
                                   prev.includes(ft.value)
                                     ? prev.filter(v => v !== ft.value)
@@ -1000,6 +1162,9 @@ export default function ReminderManager({ onBack }: Props) {
                             </button>
                           ))}
                         </div>
+                        {feedingTypes.length === 0 && (
+                          <p className="text-xs text-red-600 mt-1">请至少选择一种喂养类型</p>
+                        )}
                       </div>
 
                       <div>
@@ -1028,23 +1193,44 @@ export default function ReminderManager({ onBack }: Props) {
                       </div>
 
                       <div>
-                        <label className="block text-sm font-medium text-foreground-soft mb-1.5">活跃时段</label>
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="time"
-                            value={scheduleStart}
-                            onChange={e => setScheduleStart(e.target.value)}
-                            className="flex-1 px-3 py-2.5 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
-                          />
-                          <span className="text-foreground-subtle">—</span>
-                          <input
-                            type="time"
-                            value={scheduleEnd}
-                            onChange={e => setScheduleEnd(e.target.value)}
-                            className="flex-1 px-3 py-2.5 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
-                          />
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label className="text-sm font-medium text-foreground-soft">活跃时段</label>
+                          <label className="inline-flex items-center gap-1.5 text-xs text-foreground-muted cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={intervalScheduleEnabled}
+                              onChange={e => setIntervalScheduleEnabled(e.target.checked)}
+                              className="h-3.5 w-3.5 rounded border-border-strong text-brand-600"
+                            />
+                            限定时段
+                          </label>
                         </div>
-                        <p className="text-xs text-foreground-subtle mt-1">此时段外不会提醒（如夜间睡眠时）</p>
+                        {intervalScheduleEnabled ? (
+                          <>
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="time"
+                                value={scheduleStart}
+                                onChange={e => setScheduleStart(e.target.value)}
+                                className="flex-1 px-3 py-2.5 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
+                              />
+                              <span className="text-foreground-subtle">—</span>
+                              <input
+                                type="time"
+                                value={scheduleEnd}
+                                onChange={e => setScheduleEnd(e.target.value)}
+                                className="flex-1 px-3 py-2.5 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
+                              />
+                            </div>
+                            <p className="text-xs text-foreground-subtle mt-1">
+                              {scheduleStart > scheduleEnd
+                                ? `跨午夜时段：每天 ${scheduleStart} 至次日 ${scheduleEnd} 生效`
+                                : '此时段外不会提醒（如夜间睡眠时）'}
+                            </p>
+                          </>
+                        ) : (
+                          <p className="text-xs text-foreground-subtle">全天 24 小时均可触发提醒</p>
+                        )}
                       </div>
                     </>
                   )}
@@ -1060,13 +1246,21 @@ export default function ReminderManager({ onBack }: Props) {
                             value={`${String(cronHour).padStart(2, '0')}:${String(cronMinute).padStart(2, '0')}`}
                             onChange={e => {
                               const [h, m] = e.target.value.split(':')
-                              setCronHour(parseInt(h))
-                              setCronMinute(parseInt(m))
+                              const parsedH = Number.parseInt(h, 10)
+                              const parsedM = Number.parseInt(m, 10)
+                              if (!Number.isNaN(parsedH) && !Number.isNaN(parsedM)) {
+                                setCronHour(parsedH)
+                                setCronMinute(parsedM)
+                              }
                             }}
                             className="flex-1 px-3 py-2.5 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
                           />
                         </div>
-                        <p className="text-xs text-foreground-subtle mt-1">每天此时间触发提醒（北京时间）</p>
+                        <p className="text-xs text-foreground-subtle mt-1">
+                          {cronSuffix === '* * *'
+                            ? '每天此时间触发提醒（北京时间）'
+                            : `按原周期（${cronSuffix}）此时间触发提醒（北京时间）`}
+                        </p>
                       </div>
 
                       <div>
@@ -1149,23 +1343,44 @@ export default function ReminderManager({ onBack }: Props) {
                       </div>
 
                       <div>
-                        <label className="block text-sm font-medium text-foreground-soft mb-1.5">活跃时段</label>
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="time"
-                            value={ewScheduleStart}
-                            onChange={e => setEwScheduleStart(e.target.value)}
-                            className="flex-1 px-3 py-2.5 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
-                          />
-                          <span className="text-foreground-subtle">—</span>
-                          <input
-                            type="time"
-                            value={ewScheduleEnd}
-                            onChange={e => setEwScheduleEnd(e.target.value)}
-                            className="flex-1 px-3 py-2.5 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
-                          />
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label className="text-sm font-medium text-foreground-soft">活跃时段</label>
+                          <label className="inline-flex items-center gap-1.5 text-xs text-foreground-muted cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={ewScheduleEnabled}
+                              onChange={e => setEwScheduleEnabled(e.target.checked)}
+                              className="h-3.5 w-3.5 rounded border-border-strong text-brand-600"
+                            />
+                            限定时段
+                          </label>
                         </div>
-                        <p className="text-xs text-foreground-subtle mt-1">此时段外不会提醒</p>
+                        {ewScheduleEnabled ? (
+                          <>
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="time"
+                                value={ewScheduleStart}
+                                onChange={e => setEwScheduleStart(e.target.value)}
+                                className="flex-1 px-3 py-2.5 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
+                              />
+                              <span className="text-foreground-subtle">—</span>
+                              <input
+                                type="time"
+                                value={ewScheduleEnd}
+                                onChange={e => setEwScheduleEnd(e.target.value)}
+                                className="flex-1 px-3 py-2.5 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
+                              />
+                            </div>
+                            <p className="text-xs text-foreground-subtle mt-1">
+                              {ewScheduleStart > ewScheduleEnd
+                                ? `跨午夜时段：每天 ${ewScheduleStart} 至次日 ${ewScheduleEnd} 生效`
+                                : '此时段外不会提醒'}
+                            </p>
+                          </>
+                        ) : (
+                          <p className="text-xs text-foreground-subtle">全天 24 小时均可触发提醒</p>
+                        )}
                       </div>
                     </>
                   )}
@@ -1181,6 +1396,7 @@ export default function ReminderManager({ onBack }: Props) {
                               key={ht.value}
                               type="button"
                               onClick={() => {
+                                setFormError('')
                                 setHealthTypes(prev =>
                                   prev.includes(ht.value)
                                     ? prev.filter(v => v !== ht.value)
@@ -1197,6 +1413,9 @@ export default function ReminderManager({ onBack }: Props) {
                             </button>
                           ))}
                         </div>
+                        {healthTypes.length === 0 && (
+                          <p className="text-xs text-red-600 mt-1">请至少选择一项检测项目</p>
+                        )}
                       </div>
 
                       <div>
@@ -1238,31 +1457,63 @@ export default function ReminderManager({ onBack }: Props) {
                       </div>
 
                       <div>
-                        <label className="block text-sm font-medium text-foreground-soft mb-1.5">活跃时段</label>
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="time"
-                            value={healthScheduleStart}
-                            onChange={e => setHealthScheduleStart(e.target.value)}
-                            className="flex-1 px-3 py-2.5 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
-                          />
-                          <span className="text-foreground-subtle">—</span>
-                          <input
-                            type="time"
-                            value={healthScheduleEnd}
-                            onChange={e => setHealthScheduleEnd(e.target.value)}
-                            className="flex-1 px-3 py-2.5 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
-                          />
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label className="text-sm font-medium text-foreground-soft">活跃时段</label>
+                          <label className="inline-flex items-center gap-1.5 text-xs text-foreground-muted cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={healthScheduleEnabled}
+                              onChange={e => setHealthScheduleEnabled(e.target.checked)}
+                              className="h-3.5 w-3.5 rounded border-border-strong text-brand-600"
+                            />
+                            限定时段
+                          </label>
                         </div>
-                        <p className="text-xs text-foreground-subtle mt-1">此时段外不会提醒（如夜间睡眠时）</p>
+                        {healthScheduleEnabled ? (
+                          <>
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="time"
+                                value={healthScheduleStart}
+                                onChange={e => setHealthScheduleStart(e.target.value)}
+                                className="flex-1 px-3 py-2.5 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
+                              />
+                              <span className="text-foreground-subtle">—</span>
+                              <input
+                                type="time"
+                                value={healthScheduleEnd}
+                                onChange={e => setHealthScheduleEnd(e.target.value)}
+                                className="flex-1 px-3 py-2.5 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
+                              />
+                            </div>
+                            <p className="text-xs text-foreground-subtle mt-1">
+                              {healthScheduleStart > healthScheduleEnd
+                                ? `跨午夜时段：每天 ${healthScheduleStart} 至次日 ${healthScheduleEnd} 生效`
+                                : '此时段外不会提醒（如夜间睡眠时）'}
+                            </p>
+                          </>
+                        ) : (
+                          <p className="text-xs text-foreground-subtle">全天 24 小时均可触发提醒</p>
+                        )}
                       </div>
                     </>
+                  )}
+
+                  {formError && (
+                    <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                      {formError}
+                    </div>
                   )}
 
                   {/* Submit */}
                   <button
                     onClick={handleCreate}
-                    disabled={saving || !formBabyId || (formType === 'interval' && intervalHours === 0 && intervalMinutes === 0) || (formType === 'health_interval' && healthDays === 0 && healthHours === 0)}
+                    disabled={
+                      saving ||
+                      !formBabyId ||
+                      (formType === 'interval' && (intervalHours === 0 && intervalMinutes === 0 || feedingTypes.length === 0)) ||
+                      (formType === 'health_interval' && (healthDays === 0 && healthHours === 0 || healthTypes.length === 0))
+                    }
                     className="w-full py-3 px-4 bg-brand-600 hover:bg-brand-700 disabled:bg-brand-400 text-white font-medium rounded-lg transition"
                   >
                     {saving ? (editingRule ? '保存中...' : '创建中...') : (editingRule ? '保存修改' : '创建提醒')}

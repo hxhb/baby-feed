@@ -19,7 +19,7 @@ export type GuideState = { guideKey: string; starred: boolean; read: boolean; de
 export type GrowthMembership = NonNullable<GrowthReport['membership']>
 export type ItemDrawerTarget =
   | { kind: 'vaccine' | 'memo' | 'record' | 'checkup'; id: string; month?: number }
-  | { kind: 'milestone'; month?: number }
+  | { kind: 'milestone'; month?: number; skill?: string }
 export type DrawerTarget = ItemDrawerTarget
   | { kind: 'month'; month: number; section?: MonthDetailSection }
   | { kind: 'toolbox' | 'reminders' | 'attention' }

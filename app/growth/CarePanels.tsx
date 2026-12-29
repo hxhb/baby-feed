@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { changedVisitReadings, measurements, type Checkup, type MeasurementField } from '@/lib/checkups'
 import type { VisitSummary } from '@/lib/visit-summary'
-import { getBeijingDateStr, getBeijingTimeStr, monthAnchor } from '@/lib/beijing-date'
+import { getBeijingDateStr, getBeijingTimeStr, monthAnchor, shiftBeijingDate } from '@/lib/beijing-date'
 import type { CheckupReport } from '@/lib/growth-service'
 import { useCareResource } from '@/lib/growth-client'
 import { button, card, dangerButton, field, fieldLabel, primaryButton, type Compose, type Save } from './growth-ui'
@@ -142,6 +142,9 @@ function Fact({ title, identity, date, pending, save, edit, report, visit = fals
   const stale = !!draft && (draft.version !== version ||
     (visit && readings.some(row => draft.readingVersions[row.field] !== row.updatedAt)))
   const values = draft ? { ...draft.base, ...draft.changes } : latest
+  const clearedSavedMeasurements = Boolean(
+    visit && draft && measurements.some(m => draft.base[m.field] && !(values[m.field] ?? '').trim())
+  )
   function reset(changes: Partial<FactValues> = {}) {
     setDraft({ base: latest, version, readingVersions, changes })
     setConflict(false)
@@ -200,6 +203,11 @@ function Fact({ title, identity, date, pending, save, edit, report, visit = fals
       <input aria-label={`${title}日期`} name="date" className={field} type="date" required min={report.birth} max={report.today}
         disabled={saving} value={values.date} onChange={event => update('date', event.target.value)} />
       {visit && <p className="w-full text-xs text-foreground-muted">测量按到访日保存，留空保留原值。需要删除时请从时间轴处理。</p>}
+      {clearedSavedMeasurements && (
+        <p role="status" className="w-full rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">
+          清空留空不会删除已存测量（保存后仍保留原值）；如需删除，请到时间轴操作。
+        </p>
+      )}
       {visit ? readings.map(entry => <label key={entry.field}>{entry.label}（{entry.unit}）
         <input name={entry.field} className={`${field} w-24`} type="number" step="any" min="0.01" max={entry.max}
           disabled={saving} value={values[entry.field] ?? ''} onChange={event => update(entry.field, event.target.value)} />
@@ -233,29 +241,43 @@ function Fact({ title, identity, date, pending, save, edit, report, visit = fals
 }
 
 export function CareProfileEditor({ report, edit, save }: { report: CheckupReport; edit: boolean; save: Save }) {
+  const profileKey = JSON.stringify([report.profileRecorded, report.profile.premature, report.profile.dischargeDate ?? null, report.profile.dueDate ?? null])
+  return <CareProfileForm key={profileKey} report={report} edit={edit} save={save} />
+}
+
+function CareProfileForm({ report, edit, save }: { report: CheckupReport; edit: boolean; save: Save }) {
   const { profile, birth, today } = report
-  const [premature, setPremature] = useState<boolean>()
-  const choice = premature ?? (report.profileRecorded === false ? undefined : profile.premature)
-  const early = choice === true
+  const [premature, setPremature] = useState<boolean | undefined>(
+    report.profileRecorded === false ? undefined : profile.premature
+  )
+  const [dueDateInput, setDueDateInput] = useState(profile.dueDate ?? '')
+  const early = premature === true
+  const willClearSavedDueDate = !early && Boolean(profile.dueDate)
+  const minDueDate = shiftBeijingDate(birth, 1)
   return <section className={`${card} space-y-3`}>
     <h3 className="font-semibold">出院日与早产资料</h3>
-    <form key={JSON.stringify(profile)} className="grid gap-3" onSubmit={event => {
+    <form className="grid gap-3" onSubmit={event => {
       event.preventDefault()
+      if (premature === undefined) return
       const values = new FormData(event.currentTarget)
       void save({ action: 'profile', dischargeDate: values.get('discharge') || null, premature: early,
         dueDate: early ? values.get('due') || null : null }, '/api/checkups')
     }}>
       <label className={fieldLabel}>出院日<input className={`${field} block w-full`} type="date" name="discharge" min={birth} max={today} disabled={!edit} defaultValue={profile.dischargeDate ?? ''} /></label>
       <label className={fieldLabel}>早产情况<select required disabled={!edit} className={`${field} block w-full`}
-        value={choice === undefined ? '' : String(choice)}
+        value={premature === undefined ? '' : String(premature)}
         onChange={event => setPremature(event.target.value === 'true')}>
         <option value="" disabled>尚未确认</option>
         <option value="false">非早产</option>
         <option value="true">早产</option>
       </select></label>
-      {choice === undefined && <p className="text-xs text-foreground-muted">不确定时可暂不保存，仍可查看通用参考。请按出生资料确认后再填写。</p>}
-      {early && <label className={fieldLabel}>预产期<input className={`${field} block w-full`} type="date" name="due" min={birth} max={monthAnchor(birth, 6)} disabled={!edit} defaultValue={profile.dueDate ?? ''} /></label>}
-      {edit && <button className={primaryButton}>保存资料</button>}
+      {premature === undefined && <p className="text-xs text-foreground-muted">不确定时可暂不保存，仍可查看通用参考。请按出生资料确认后再填写。</p>}
+      {willClearSavedDueDate && <p role="status" className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">切换为非早产并保存后，将清除已记录的预产期（{profile.dueDate}）。</p>}
+      {early && <>
+        <label className={fieldLabel}>预产期<input className={`${field} block w-full`} type="date" name="due" min={minDueDate} max={monthAnchor(birth, 6)} disabled={!edit} value={dueDateInput} onChange={event => setDueDateInput(event.target.value)} /></label>
+        {!dueDateInput && <p className="text-xs text-foreground-muted">未填写预产期时无法计算矫正月龄，可按出生资料补充。</p>}
+      </>}
+      {edit && <button className={primaryButton} disabled={premature === undefined}>保存资料</button>}
     </form>
   </section>
 }

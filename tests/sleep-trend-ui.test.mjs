@@ -19,7 +19,7 @@ test('daily sleep chart uses sleep-cycle days, stacks night sleep with daytime n
   assert.match(statsSource, /<LabelList dataKey="labelTop" content=\{renderSleepValueLabel\(sleepLabelFontSizeValue\)\} \/>/)
   assert.match(statsSource, /const nightHours = Math\.round\(nightMinutes \/ 60 \* 10\) \/ 10/)
   assert.match(statsSource, /const daytimeHours = Math\.round\(daytimeMinutes \/ 60 \* 10\) \/ 10/)
-  assert.match(statsSource, /趋势总时长: day\.isIncomplete \? null : totalHours/)
+  assert.match(statsSource, /趋势总时长: day\.isIncomplete \|\| totalMinutes === 0 \? null : totalHours/)
   assert.match(statsSource, /fillOpacity=\{entry\.isIncomplete \? 0\.5 : 1\}/)
 })
 

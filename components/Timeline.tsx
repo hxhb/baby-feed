@@ -9,8 +9,8 @@ import { formatBeijingTime, getBeijingHour, formatDurationChinese, toBeijingISO 
 import { getBeijingDateStr, getBeijingDayRange, getBeijingDaysAgoStr, DAY_MS } from '@/lib/beijing-date'
 import { isCalendarDate } from '@/lib/timeline-location'
 import { notifyAccessFailure } from './record-composer/composer-context'
-import { summarizeSleepCoverage } from '@/lib/sleep-trend'
-import { summarizeDayMetrics } from '@/lib/daily-metrics'
+import { summarizeSleepCoverage, type SleepCycleDay } from '@/lib/sleep-trend'
+import { summarizeDayMetrics, type HealthMetricRecord } from '@/lib/daily-metrics'
 import { dedupeRequest, invalidateRequestCache } from '@/lib/client-request-cache'
 import type { PreloadedTimelineRecord } from '@/lib/server-timeline'
 import type { PrimaryToothCode } from '@/lib/tooth-eruptions'
@@ -58,6 +58,8 @@ interface HealthRecord {
   medicationName?: string | null
   medicationDose?: string | null
   vaccineName?: string | null
+  vaccineProduct?: string | null
+  vaccineKind?: string | null
   vaccineManufacturer?: string | null
   vaccineDoseNumber?: number | null
   vaccineTotalDoses?: number | null
@@ -102,6 +104,7 @@ interface Props {
   initialDate?: string
   preserveInitialDate?: boolean
   initialRecords?: PreloadedTimelineRecord[]
+  initialSleepSourceRecords?: HealthMetricRecord[]
   initialValidDates?: string[]
 }
 
@@ -341,6 +344,7 @@ export default function TimelineComponent({
   initialDate,
   preserveInitialDate = false,
   initialRecords = [],
+  initialSleepSourceRecords,
   initialValidDates = [],
 }: Props) {
   const [babies, setBabies] = useState<Baby[]>(initialBabies)
@@ -359,6 +363,10 @@ export default function TimelineComponent({
   const [deleting, setDeleting] = useState(false)
   const [actionError, setActionError] = useState('')
   const [editingRecord, setEditingRecord] = useState<TimelineRecord | null>(null)
+  const [editError, setEditError] = useState('')
+  const editingRecordRef = useRef<TimelineRecord | null>(null)
+  editingRecordRef.current = editingRecord
+  const [sleepCycleOverride, setSleepCycleOverride] = useState<{ key: string; cycle: SleepCycleDay | null } | null>(null)
   const [recordMenuOpenId, setRecordMenuOpenId] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [activeCategory, setActiveCategory] = useState<TimelineCategory>('all')
@@ -397,7 +405,9 @@ export default function TimelineComponent({
   }, [selectedBabyId])
 
   useEffect(() => {
-    const visible = () => { if (document.visibilityState === 'visible') refresh() }
+    const visible = () => {
+      if (document.visibilityState === 'visible' && !editingRecordRef.current) refresh()
+    }
     window.addEventListener('baby-feed:records-updated', refresh)
     document.addEventListener('visibilitychange', visible)
     return () => {
@@ -405,6 +415,29 @@ export default function TimelineComponent({
       document.removeEventListener('visibilitychange', visible)
     }
   }, [refresh])
+
+  useEffect(() => {
+    if (!selectedBabyId) return
+    if (revision === 0 && initialSleepSourceRecords && selectedBabyId === initialSelectedBabyId && currentDateStr === initialDate) {
+      return
+    }
+    const controller = new AbortController()
+    fetch(`/api/stats/day?babyId=${encodeURIComponent(selectedBabyId)}&date=${encodeURIComponent(currentDateStr)}&include=sleepCycle`, {
+      cache: 'no-store',
+      signal: controller.signal,
+    })
+      .then(async response => {
+        if (controller.signal.aborted || !response.ok) return null
+        return response.json() as Promise<{ sleepCycle?: { cycle: SleepCycleDay | null } }>
+      })
+      .then(data => {
+        if (!controller.signal.aborted && data?.sleepCycle) {
+          setSleepCycleOverride({ key: dayKey, cycle: data.sleepCycle.cycle })
+        }
+      })
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [selectedBabyId, currentDateStr, dayKey, revision, initialSleepSourceRecords, initialSelectedBabyId, initialDate])
   useEffect(() => {
     if (!selectedBabyId) return
     const controller = new AbortController()
@@ -580,10 +613,12 @@ export default function TimelineComponent({
 
   const handleEditStart = useCallback((record: TimelineRecord) => {
     if (record.recordType === 'health' && record.visitKey) return
+    setEditError('')
     setEditingRecord(record)
   }, [])
 
   const handleEditCancel = useCallback(() => {
+    setEditError('')
     setEditingRecord(null)
   }, [])
 
@@ -592,6 +627,7 @@ export default function TimelineComponent({
     if (editingRecord.recordType === 'health' && editingRecord.visitKey) return
 
     setSaving(true)
+    setEditError('')
     try {
       const isFeeding = editingRecord.recordType === 'feeding'
       const encodedBabyId = encodeURIComponent(selectedBabyId)
@@ -611,17 +647,17 @@ export default function TimelineComponent({
       })) return
       if (response.ok) {
         setEditingRecord(null)
+        setEditError('')
         window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))
       } else {
-        const err = await response.json()
-        if (response.status === 409) refresh()
-        alert(err.error || '保存失败')
+        const err = await response.json().catch(() => null) as { error?: string } | null
+        setEditError(err?.error || '保存失败，请重试')
       }
     } catch (error) {
       console.error('更新失败:', error)
-      if (mounted.current) alert('保存失败，请重试')
+      if (mounted.current) setEditError('保存失败，请重试')
     } finally {
-      setSaving(false)
+      if (mounted.current) setSaving(false)
     }
   }
 
@@ -750,10 +786,14 @@ export default function TimelineComponent({
   const { timelineSummary, sleep } = useMemo(() => {
     const feedingRecords = records.filter((record): record is FeedingRecord => record.recordType === 'feeding')
     const healthRecords = records.filter((record): record is HealthRecord => record.recordType === 'health')
-    const summary = summarizeDayMetrics(feedingRecords, healthRecords, currentDateStr)
+    const usePreloadedSleep = revision === 0 && initialSleepSourceRecords && selectedBabyId === initialSelectedBabyId && currentDateStr === initialDate
+    const summary = usePreloadedSleep
+      ? summarizeDayMetrics(feedingRecords, healthRecords, currentDateStr, { sleepSourceRecords: initialSleepSourceRecords })
+      : summarizeDayMetrics(feedingRecords, healthRecords, currentDateStr)
+    const effectiveCycle = sleepCycleOverride?.key === dayKey ? sleepCycleOverride.cycle : summary.sleepCycle
 
-    return { timelineSummary: summary, sleep: summarizeSleepCoverage(summary.sleepCycle ? [summary.sleepCycle] : []) }
-  }, [records, currentDateStr])
+    return { timelineSummary: summary, sleep: summarizeSleepCoverage(effectiveCycle ? [effectiveCycle] : []) }
+  }, [records, currentDateStr, revision, initialSleepSourceRecords, selectedBabyId, initialSelectedBabyId, initialDate, sleepCycleOverride, dayKey])
 
   if (babyError) {
     return <div role="alert" className="py-12 text-center text-foreground-soft">
@@ -994,7 +1034,9 @@ export default function TimelineComponent({
             <p className="text-lg font-extrabold text-foreground tabular-nums leading-tight mt-0.5">
               {timelineSummary.totalFormulaAmount > 0
                 ? <>{timelineSummary.totalFormulaAmount}<span className="text-xs font-medium text-stone-500 ml-0.5">ml</span></>
-                : <span className="text-xs font-medium">未记录奶量</span>}
+                : timelineSummary.formulaCount > 0
+                  ? <span className="text-xs font-medium">未记录奶量</span>
+                  : <span className="text-sm font-medium text-stone-400">—</span>}
             </p>
             <p className="text-[10px] text-stone-500 leading-tight mt-0.5">
               {timelineSummary.totalFormulaAmount > 0 ? '已记录 · ' : ''}喂养 {timelineSummary.formulaCount}次
@@ -1129,7 +1171,7 @@ export default function TimelineComponent({
       )}
 
       {canEdit && editingRecord && (
-        <TimelineEditRecordModal record={editingRecord} onSave={handleEditSave} onCancel={handleEditCancel} saving={saving} />
+        <TimelineEditRecordModal record={editingRecord} onSave={handleEditSave} onCancel={handleEditCancel} saving={saving} errorMessage={editError} />
       )}
       </>}
     </div>

@@ -1,9 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import { format } from 'date-fns'
 import { getBeijingDateStr } from '@/lib/beijing-date'
-import { zhCN } from 'date-fns/locale'
 import {
   Users,
   Shield,
@@ -265,9 +263,10 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
 
       if (response.ok) {
         setEditInfoSuccess(true)
+        const nextEmail = editEmail.trim() ? editEmail.trim().toLowerCase() : null
         setUsers(prev => prev.map(u =>
           u.id === selectedUser.id
-            ? { ...u, name: editName.trim(), email: editEmail.trim().toLowerCase() }
+            ? { ...u, name: editName.trim(), email: nextEmail }
             : u
         ))
         setTimeout(closeUserModal, 1500)
@@ -505,7 +504,7 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
                     <p className="text-sm text-foreground-muted mt-0.5 truncate">{user.email || '未绑定邮箱（微信账号）'}</p>
                     <div className="flex items-center space-x-3 mt-1.5 text-xs text-foreground-subtle">
                       <span>
-                        注册于 {format(new Date(user.createdAt), 'yyyy-MM-dd', { locale: zhCN })}
+                        注册于 {getBeijingDateStr(user.createdAt)}
                       </span>
                       <span>·</span>
                       <span>{user._count.babies} 个宝宝</span>
@@ -609,16 +608,16 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
 
               <div>
                 <label className="block text-sm font-medium text-foreground-soft mb-2">
-                  邮箱
+                  邮箱{!selectedUser.email ? <span className="ml-1 text-xs font-normal text-foreground-subtle">（微信账号可留空）</span> : null}
                 </label>
                 <input
                   type="email"
                   value={editEmail}
                   onChange={(e) => setEditEmail(e.target.value)}
-                  required
+                  required={Boolean(selectedUser.email)}
                   maxLength={255}
                   className="w-full px-4 py-3 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
-                  placeholder="请输入邮箱"
+                  placeholder={selectedUser.email ? '请输入邮箱' : '选填，留空保持未绑定'}
                 />
               </div>
 

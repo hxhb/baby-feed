@@ -335,7 +335,7 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
     const controller = new AbortController()
     babiesRequest.current = controller
     const { signal } = controller
-    setBabiesLoading(true)
+    if (account.snapshot.members === null) setBabiesLoading(true)
     setBabiesError('')
     try {
       const profileRequest = fetch('/api/user/profile', { signal, cache: 'no-store' }).catch(() => null)
@@ -455,8 +455,12 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
     const key = draftKey(userId, babyId, type)
     setDrafts(current => {
       const existing = current[key]
-      const sameRecord = patch.editingRecordId === undefined || patch.editingRecordId === existing?.editingRecordId
-      const base = existing && sameRecord ? existing : createComposerDraft(babyId, getBeijingNow())
+      const sameRecord = patch.editingRecordId === undefined
+        ? !existing?.editingRecordId
+        : patch.editingRecordId === existing?.editingRecordId
+      // Reuse an existing draft only if it has unsaved user edits for the same record;
+      // otherwise start fresh with current Beijing time so reopening never saves stale timestamps.
+      const base = existing && existing.dirty && sameRecord ? existing : createComposerDraft(babyId, getBeijingNow())
       return {
         ...current,
         [key]: mergeDraft(base, patch, dirty),
@@ -502,13 +506,21 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
   }, [openComposer, pathname, status])
 
   const closeImmediately = useCallback(() => {
+    if (selectedKey && !selectedDraft?.dirty) {
+      setDrafts(current => {
+        if (!(selectedKey in current)) return current
+        const next = { ...current }
+        delete next[selectedKey]
+        return next
+      })
+    }
     setIsOpen(false)
     setSelectedType(null)
     setOpeningPatch(null)
     setShowDiscardConfirm(false)
     window.setTimeout(() => previousFocusRef.current?.focus(), 0)
     if (pathname === '/add') router.replace('/')
-  }, [pathname, router])
+  }, [pathname, router, selectedDraft?.dirty, selectedKey])
 
   const openBabySettings = useCallback(() => {
     setIsOpen(false)
@@ -608,6 +620,10 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
       setActiveTimer(current => (
         current?.kind === 'sleep' && current.babyId === record.babyId ? null : current
       ))
+    } else if (selectedType === 'BREAST_MILK') {
+      setActiveTimer(current => (
+        current?.kind === 'breast' && current.babyId === record.babyId ? null : current
+      ))
     }
     clearDraft()
     setSavedRecord(record)
@@ -620,7 +636,10 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
 
   const startBreastTimer = useCallback((side: 'left' | 'right', babyId: string) => {
     if (!account.writable.has(babyId) || sleepTimerBusy) return
-    if (activeTimer && !window.confirm('当前有一项计时正在进行。要结束它并开始新的亲喂计时吗？')) return
+    const prompt = activeTimer?.kind === 'sleep' && activeTimer.recordId
+      ? '当前有一项睡眠计时正在后台记录（切换后入睡记录仍保留为进行中）。要开始亲喂计时吗？'
+      : '当前有一项计时正在进行。要结束它并开始新的亲喂计时吗？'
+    if (activeTimer && !window.confirm(prompt)) return
     setActiveTimer({ kind: 'breast', babyId, side, startedAt: Date.now(), leftSeconds: 0, rightSeconds: 0 })
   }, [account, activeTimer, setActiveTimer, sleepTimerBusy])
 
@@ -640,7 +659,10 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
 
   const startSleepTimer = useCallback(async (babyId: string) => {
     if (!account.writable.has(babyId) || sleepTimerBusy) return
-    if (activeTimer && !window.confirm('当前有一项计时正在进行。要结束它并开始睡眠计时吗？')) return
+    const prompt = activeTimer?.kind === 'sleep' && activeTimer.recordId
+      ? '当前已有进行中的入睡记录（不会自动结束原记录）。要新建一条睡眠计时吗？'
+      : '当前有一项计时正在进行。要结束它并开始睡眠计时吗？'
+    if (activeTimer && !window.confirm(prompt)) return
     setSleepTimerBusy(true)
     setSleepTimerError('')
     try {
@@ -735,7 +757,7 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
       }
       setSelectedType('BREAST_MILK')
       ensureDraft('BREAST_MILK', babyId, patch, true)
-      setActiveTimer(null)
+      // 保留亲喂计时到真正保存后再清除，避免误点「完成」后无法继续
       setIsOpen(true)
     } else {
       const nowLocal = getBeijingNow()
@@ -801,7 +823,13 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
     ? '亲喂 · ' + (activeTimer.side === 'left' ? '左侧' : '右侧')
     : '宝宝正在睡')
   const timerElapsedSeconds = activeTimer
-    ? Math.max(0, Math.floor((timerNow - activeTimer.startedAt) / 1000))
+    ? (() => {
+        const live = Math.max(0, Math.floor((timerNow - activeTimer.startedAt) / 1000))
+        if (activeTimer.kind === 'breast') {
+          return live + (activeTimer.side === 'left' ? activeTimer.leftSeconds : activeTimer.rightSeconds)
+        }
+        return live
+      })()
     : 0
   const timerAccent = activeTimer?.kind === 'breast'
     ? {
@@ -915,7 +943,11 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
         >
             <header className="flex min-h-16 items-center gap-2 border-b border-border-strong px-3 sm:px-5">
               {selectedType ? (
-                <button type="button" onClick={() => { setSelectedType(null); setLauncherScope(null) }} aria-label="返回记录类型" data-autofocus className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-foreground-soft hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+                <button type="button" onClick={() => {
+                  if (selectedKey && !selectedDraft?.dirty) clearDraft()
+                  setSelectedType(null)
+                  setLauncherScope(null)
+                }} aria-label="返回记录类型" data-autofocus className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-foreground-soft hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
                   <ArrowLeft size={20} />
                 </button>
               ) : null}
