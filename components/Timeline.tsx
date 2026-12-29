@@ -2,7 +2,9 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef, memo, useLayoutEffect } from 'react'
 import TimelineEditRecordModal from '@/components/TimelineEditRecordModal'
+import ConfirmDialog from '@/components/ConfirmDialog'
 import RecordActionMenu from '@/components/RecordActionMenu'
+import { statsHref } from '@/lib/stats-navigation'
 import { formatBeijingTime, getBeijingHour, formatDurationChinese, toBeijingISO } from '@/lib/time'
 import { getBeijingDateStr, getBeijingDayRange, getBeijingDaysAgoStr, DAY_MS } from '@/lib/beijing-date'
 import { isCalendarDate } from '@/lib/timeline-location'
@@ -194,39 +196,6 @@ function findAdjacentValidDate(validDates: string[], currentDateStr: string, dir
   return newerDates[0] ?? null
 }
 
-function DeleteConfirmDialog({
-  onConfirm, 
-  onCancel 
-}: { 
-  onConfirm: () => void
-  onCancel: () => void 
-}) {
-  return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 px-4">
-      <div className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-xl">
-        <h3 className="text-lg font-bold text-foreground mb-2">确认删除</h3>
-        <p className="text-foreground-soft mb-6">确定要删除这条记录吗？此操作不可恢复。</p>
-        <div className="flex gap-3">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="flex-1 py-2.5 px-4 bg-surface-sunken text-foreground-soft font-medium rounded-lg hover:bg-surface-deep transition"
-          >
-            取消
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            className="flex-1 py-2.5 px-4 bg-red-500 text-white font-medium rounded-lg hover:bg-red-600 transition"
-          >
-            删除
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
 const TimelineRecordItem = memo(function TimelineRecordItem({
   growthEnabled,
   record,
@@ -385,7 +354,10 @@ export default function TimelineComponent({
     initialDate ? dateStringToBeijingDate(initialDate) : new Date()
   ))
   const [isCalendarOpen, setIsCalendarOpen] = useState(false)
+  const [calendarHint, setCalendarHint] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; type: 'feeding' | 'health' } | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [actionError, setActionError] = useState('')
   const [editingRecord, setEditingRecord] = useState<TimelineRecord | null>(null)
   const [recordMenuOpenId, setRecordMenuOpenId] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -396,7 +368,6 @@ export default function TimelineComponent({
     return () => { mounted.current = false }
   }, [])
   const datePickerWrapperRef = useRef<HTMLDivElement | null>(null)
-  const calendarInputRef = useRef<HTMLInputElement | null>(null)
   const currentDateStr = getBeijingDateStr(currentDate)
   const canEdit = !writeDenied && babies.some(baby => baby.id === selectedBabyId && (baby.role === 'OWNER' || baby.role === 'EDITOR'))
   const hasInitialData = !!initialDate && selectedBabyId === initialSelectedBabyId
@@ -576,8 +547,10 @@ export default function TimelineComponent({
   }, [])
 
   const handleDeleteConfirm = async () => {
-    if (!deleteTarget || !selectedBabyId || !canEdit) return
+    if (!deleteTarget || !selectedBabyId || !canEdit || deleting) return
 
+    setDeleting(true)
+    setActionError('')
     try {
       const encodedBabyId = encodeURIComponent(selectedBabyId)
       const endpoint = deleteTarget.type === 'feeding'
@@ -589,13 +562,19 @@ export default function TimelineComponent({
         setWriteDenied(true)
         refresh()
       })) return
-      if (!response.ok) throw new Error('删除失败')
+      if (!response.ok) {
+        const result = await response.json().catch(() => null) as { error?: string } | null
+        throw new Error(result?.error || '删除失败，请重试')
+      }
       window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))
     } catch (error) {
       console.error('删除失败:', error)
-      if (mounted.current) alert('删除失败，请重试')
+      if (mounted.current) setActionError(error instanceof Error ? error.message : '删除失败，请重试')
     } finally {
-      setDeleteTarget(null)
+      if (mounted.current) {
+        setDeleting(false)
+        setDeleteTarget(null)
+      }
     }
   }
 
@@ -674,10 +653,15 @@ export default function TimelineComponent({
 
   const handleCalendarDateChange = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
     const nextDateStr = event.target.value
-    if (!nextDateStr || nextDateStr === currentDateStr || !validDates.includes(nextDateStr)) {
+    if (!nextDateStr || nextDateStr === currentDateStr) {
+      return
+    }
+    if (!validDates.includes(nextDateStr)) {
+      setCalendarHint(`${nextDateStr} 暂无记录，请从下方有记录的日期中选择`)
       return
     }
 
+    setCalendarHint('')
     if (selectedBabyId) {
       prefetchAdjacentDates(selectedBabyId, nextDateStr)
     }
@@ -687,18 +671,8 @@ export default function TimelineComponent({
   }, [currentDateStr, prefetchAdjacentDates, selectedBabyId, validDates])
 
   const openCalendarPicker = useCallback(() => {
-    const input = calendarInputRef.current as (HTMLInputElement & { showPicker?: () => void }) | null
-    if (!input) {
-      setIsCalendarOpen(true)
-      return
-    }
-
-    if (typeof input.showPicker === 'function') {
-      input.showPicker()
-      return
-    }
-
-    setIsCalendarOpen(true)
+    setCalendarHint('')
+    setIsCalendarOpen(prev => !prev)
   }, [])
 
   const formatDateLabel = (date: Date) => {
@@ -820,15 +794,30 @@ export default function TimelineComponent({
     { key: 'health', label: '健康' },
   ]
 
+  const selectedBaby = babies.find(baby => baby.id === selectedBabyId)
+  const showReadOnlyBadge = selectedBaby?.role === 'VIEWER' || (writeDenied && selectedBabyId === initialSelectedBabyId)
+
   return (
     <div className="max-w-4xl mx-auto px-3 sm:px-4 py-3.5 space-y-3.5">
-      <div className="flex items-center justify-between gap-2 text-sm text-foreground-soft">
-        <select aria-label="切换宝宝" value={selectedBabyId ?? ''} onChange={event => onSelectBaby(event.target.value)}
-          className="min-h-10 max-w-full rounded-lg bg-white px-3 font-semibold">
-          {babies.map(baby => <option key={baby.id} value={baby.id}>{baby.name}</option>)}
-        </select>
-        {!canEdit && <span className="shrink-0 text-xs">只读</span>}
-      </div>
+      {(babies.length > 1 || showReadOnlyBadge) && (
+        <div className="flex items-center justify-between gap-2 text-sm text-foreground-soft">
+          {babies.length > 1 ? (
+            <select aria-label="切换宝宝" value={selectedBabyId ?? ''} onChange={event => onSelectBaby(event.target.value)}
+              className="min-h-10 max-w-full rounded-xl border border-orange-100/80 bg-surface px-3 font-semibold shadow-card">
+              {babies.map(baby => <option key={baby.id} value={baby.id}>{baby.name}{baby.role === 'VIEWER' ? ' · 只读' : ''}</option>)}
+            </select>
+          ) : (
+            <span className="font-semibold text-foreground">{selectedBaby?.name}</span>
+          )}
+          {showReadOnlyBadge && <span className="shrink-0 rounded-full bg-surface-muted px-2.5 py-0.5 text-xs font-medium text-foreground-muted">只读</span>}
+        </div>
+      )}
+      {actionError && (
+        <div role="alert" className="flex items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+          <span>{actionError}</span>
+          <button type="button" onClick={() => setActionError('')} className="shrink-0 text-red-600 hover:underline">关闭</button>
+        </div>
+      )}
 
       <div className="bg-white rounded-card p-3 shadow-card border border-orange-100/80">
         <div className="flex items-center justify-between gap-2">
@@ -867,18 +856,6 @@ export default function TimelineComponent({
               >
                 {currentDateStr.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$1年$2月$3日')}
               </button>
-              <input
-                ref={calendarInputRef}
-                type="date"
-                value={currentDateStr}
-                min={validDates[validDates.length - 1] || currentDateStr}
-                max={validDates[0] || currentDateStr}
-                onChange={handleCalendarDateChange}
-                list="timeline-valid-dates"
-                className="sr-only"
-                tabIndex={-1}
-                aria-hidden="true"
-              />
             </div>
 
             {isCalendarOpen && (
@@ -896,6 +873,7 @@ export default function TimelineComponent({
                   list="timeline-valid-dates"
                   className="w-full rounded-xl border border-orange-200/80 bg-orange-50/40 px-3 py-2.5 text-sm text-foreground outline-none transition focus:border-brand-500 focus:bg-white"
                 />
+                {calendarHint && <p role="status" className="mt-1.5 text-xs text-amber-700">{calendarHint}</p>}
                 <datalist id="timeline-valid-dates">
                   {validDates.map((dateStr) => (
                     <option key={dateStr} value={dateStr} />
@@ -1085,9 +1063,19 @@ export default function TimelineComponent({
           {observationError && <div role="alert" className="px-3 py-2 text-sm text-foreground-soft">
             成长观察读取失败，<button type="button" onClick={refresh} className="text-brand-600">重试</button>
           </div>}
-          {['all', 'health'].includes(activeCategory) && dayObservations.map(entry => <div key={entry.id} className="my-2 rounded-xl bg-sage-50 p-3 text-sm">
-            <strong>{entry.first ? '首次观察' : '成长观察'} · {entry.title}</strong>　{entry.description}
-          </div>)}
+          {['all', 'health'].includes(activeCategory) && dayObservations.map(entry => (
+            <div key={entry.id} className="mx-3 my-2 flex items-center justify-between gap-2 rounded-xl border border-sage-200/70 bg-sage-50 p-3 text-sm">
+              <div className="min-w-0">
+                <strong className="text-sage-800">{entry.first ? '首次观察' : '成长观察'} · {entry.title}</strong>
+                {entry.description ? <span className="ml-1.5 text-foreground-soft">{entry.description}</span> : null}
+              </div>
+              {growthEnabled && selectedBabyId ? (
+                <Link href={statsHref('growth', selectedBabyId, entry.age?.months)} className="shrink-0 text-xs font-semibold text-sage-700 hover:underline">
+                  查看
+                </Link>
+              ) : null}
+            </div>
+          ))}
           {!filteredRecords.length && ['all', 'health'].includes(activeCategory) && (dayObservations.length > 0 || observationError || !observations) ? (
             !observationError && !observations ? <p role="status" className="py-4 text-center text-sm">正在读取成长观察…</p> : null
           ) : records.length === 0 && !dayObservations.length ? (
@@ -1128,7 +1116,16 @@ export default function TimelineComponent({
       )}
 
       {canEdit && deleteTarget && (
-        <DeleteConfirmDialog onConfirm={handleDeleteConfirm} onCancel={() => setDeleteTarget(null)} />
+        <ConfirmDialog
+          title="确认删除"
+          message="确定要删除这条记录吗？此操作不可恢复。"
+          confirmLabel="删除"
+          loadingLabel="删除中..."
+          variant="danger"
+          loading={deleting}
+          onConfirm={handleDeleteConfirm}
+          onCancel={() => { if (!deleting) setDeleteTarget(null) }}
+        />
       )}
 
       {canEdit && editingRecord && (

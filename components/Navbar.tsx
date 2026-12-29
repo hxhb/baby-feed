@@ -166,7 +166,7 @@ export default function Navbar() {
                   aria-haspopup="dialog"
                   aria-expanded={isRecordComposerOpen}
                   onClick={() => openComposer()}
-                  className="flex min-w-[5rem] flex-col items-center justify-end self-start border-0 !bg-transparent p-0 pt-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                  className="flex min-w-[5rem] flex-col items-center justify-end self-start border-0 bg-transparent p-0 pt-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                 >
                   <div className="mobile-touch-target -mt-5 flex h-[52px] w-[52px] items-center justify-center rounded-full gradient-primary shadow-elevated ring-4 ring-surface transition-transform active:scale-95">
                     <Icon size={24} className="text-white" />

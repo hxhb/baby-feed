@@ -163,19 +163,30 @@ export default function GrowthCalendar({ babies, babyId, initial, start, legacyT
   const edit = report.membership?.role === 'EDITOR' || report.membership?.role === 'OWNER'
   const corrected = correctedAge(report, checkups.data?.profile)
   const agenda = careAgenda(report, checkups.data)
+  const growthBabies = babies.filter(baby => baby.growthEnabled !== false)
+  const currentBaby = babies.find(baby => baby.id === babyId)
   return <div className="max-w-4xl mx-auto px-3 sm:px-4 py-4 pb-24 space-y-4 text-sm leading-relaxed text-foreground">
     <GrowthStatsToolbar babyId={babyId}>
       <div className="flex min-w-0 items-center justify-between gap-2 pb-1">
         <div className="min-w-0 flex-1">
           <h1 className="sr-only">成长</h1>
-          <label className="relative -my-1 inline-flex min-h-11 max-w-full items-center gap-1 rounded-lg text-base font-bold text-foreground focus-within:ring-2 focus-within:ring-brand-500">
-            <span aria-hidden className="min-w-0 truncate">{babies.find(baby => baby.id === babyId)?.name ?? '选择宝宝'}</span>
-            <ChevronDown aria-hidden size={16} className="shrink-0 text-foreground-muted" />
-            <select aria-label="切换宝宝" value={babyId} className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-              onChange={event => router.replace(growthHref(event.target.value), { scroll: false })}>
-              {babies.filter(baby => baby.growthEnabled !== false).map(baby => <option key={baby.id} value={baby.id}>{baby.name}</option>)}
-            </select>
-          </label>
+          <div className="flex items-center gap-1.5">
+            {growthBabies.length > 1 ? (
+              <label className="relative -my-1 inline-flex min-h-11 max-w-full items-center gap-1 rounded-lg text-base font-bold text-foreground focus-within:ring-2 focus-within:ring-brand-500">
+                <span aria-hidden className="min-w-0 truncate">{currentBaby?.name ?? '选择宝宝'}</span>
+                <ChevronDown aria-hidden size={16} className="shrink-0 text-foreground-muted" />
+                <select aria-label="切换宝宝" value={babyId} className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                  onChange={event => router.replace(growthHref(event.target.value), { scroll: false })}>
+                  {growthBabies.map(baby => <option key={baby.id} value={baby.id}>{baby.name}</option>)}
+                </select>
+              </label>
+            ) : (
+              <span className="truncate text-base font-bold text-foreground">{currentBaby?.name ?? '宝宝'}</span>
+            )}
+            {report.membership?.role === 'VIEWER' && (
+              <span className="shrink-0 rounded-full bg-surface-muted px-2 py-0.5 text-[11px] font-medium text-foreground-muted">只读</span>
+            )}
+          </div>
           <p className="break-words text-xs leading-5 text-foreground-muted">{report.age ? `满 ${report.age.months} 个月 ${report.age.days} 天` : '请核对出生日期'}</p>
           {checkups.data?.profile.premature && report.age && report.age.months < 24 && <p className="break-words text-[11px] leading-4 text-sage-700">
             {corrected ? `矫正 ${corrected.months} 个月 ${corrected.days} 天` : '早产 · 矫正月龄待核对'}

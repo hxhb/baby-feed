@@ -461,7 +461,7 @@ export default function RecordComposerEditor({
           <button type="button" onClick={onSwitchBreastSide} className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-pink-200 bg-white px-3 text-sm font-medium text-pink-700 hover:bg-pink-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500">
             <RotateCcw size={16} />切换到{activeBreastTimer.side === 'left' ? '右侧' : '左侧'}
           </button>
-          <button type="button" onClick={() => { onFinishTimer(); setTimerMode('manual') }} className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-slate-900 px-3 text-sm font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400">
+          <button type="button" onClick={() => { onFinishTimer(); setTimerMode('manual') }} className="flex min-h-11 items-center justify-center gap-2 rounded-lg gradient-primary px-3 text-sm font-semibold text-white shadow-elevated transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400">
             <Pause size={16} />完成计时
           </button>
         </div>
@@ -499,7 +499,7 @@ export default function RecordComposerEditor({
         {sleepTimerError ? (
           <p role="alert" className="mt-2 text-xs text-red-600">{sleepTimerError}</p>
         ) : null}
-        <button type="button" disabled={sleepTimerBusy} onClick={() => { onFinishTimer(); setTimerMode('manual') }} className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:opacity-70">
+        <button type="button" disabled={sleepTimerBusy} onClick={() => { onFinishTimer(); setTimerMode('manual') }} className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-plum-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-plum-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-plum-400 disabled:opacity-70">
           <Check size={17} />醒了，确认时间
         </button>
         <button
@@ -574,12 +574,12 @@ export default function RecordComposerEditor({
             setTemperature: value => update({ temperature: value }),
             setMedicationName: value => update({ medicationName: value }),
             setMedicationDose: value => update({ medicationDose: value }),
-            setVaccineName: value => update({ vaccineName: value, vaccineProduct: '' }),
-            setVaccineProduct: (code, name) => update({ vaccineProduct: code, vaccineName: name || draft.vaccineName }),
+            setVaccineName: value => { setSelectedVaccineSuggestionKey(''); update({ vaccineName: value, vaccineProduct: '' }) },
+            setVaccineProduct: (code, name) => { setSelectedVaccineSuggestionKey(''); update({ vaccineProduct: code, vaccineName: name || draft.vaccineName }) },
             setVaccineKind: value => update({ vaccineKind: value }),
-            setVaccineManufacturer: value => update({ vaccineManufacturer: value }),
-            setVaccineDoseNumber: value => update({ vaccineDoseNumber: value }),
-            setVaccineTotalDoses: value => update({ vaccineTotalDoses: value }),
+            setVaccineManufacturer: value => { setSelectedVaccineSuggestionKey(''); update({ vaccineManufacturer: value }) },
+            setVaccineDoseNumber: value => { setSelectedVaccineSuggestionKey(''); update({ vaccineDoseNumber: value }) },
+            setVaccineTotalDoses: value => { setSelectedVaccineSuggestionKey(''); update({ vaccineTotalDoses: value }) },
             setDiaperType: value => update({ diaperType: value }),
             setDiaperStatus: value => update({ diaperStatus: value }),
             setAdGiven: value => update({ adGiven: value }),

@@ -15,8 +15,8 @@ export function MonthGuideActions({ data, states, save }: { data?: GuideReport; 
   const preference = (field: 'starred' | 'read') => save({ guideKey: guide.guideKey, field, value: !state?.[field] }, '/api/age-guide')
   return <div className="flex flex-wrap items-center gap-2">
     <p className="min-w-0 flex-1 text-xs text-foreground-muted">{guide.corrected ? `矫正 ${guide.corrected.months} 个月 ${guide.corrected.days} 天` : guide.audience}</p>
-    <button className={button} aria-pressed={!!state?.starred} onClick={() => preference('starred')}><Star size={15} fill={state?.starred ? 'currentColor' : 'none'} />{state?.starred ? '已收藏' : '收藏'}</button>
-    <button className={button} aria-pressed={!!state?.read} onClick={() => preference('read')}><Check size={15} />{state?.read ? '已读' : '标为已读'}</button>
+    <button className={state?.starred ? 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-100' : button} aria-pressed={!!state?.starred} onClick={() => preference('starred')}><Star size={15} fill={state?.starred ? 'currentColor' : 'none'} />{state?.starred ? '已收藏' : '收藏'}</button>
+    <button className={state?.read ? 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-sage-200 bg-sage-50 px-3.5 py-2 text-sm font-semibold text-sage-700 transition-colors hover:bg-sage-100' : button} aria-pressed={!!state?.read} onClick={() => preference('read')}><Check size={15} />{state?.read ? '已读' : '标为已读'}</button>
   </div>
 }
 

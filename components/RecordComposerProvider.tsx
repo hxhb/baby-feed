@@ -825,7 +825,7 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
       <PageBabyContext.Provider value={pageContext}>{children}</PageBabyContext.Provider>
 
       {activeTimer ? (
-        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(6.5rem+env(safe-area-inset-bottom,0px))] z-[60] flex justify-end px-3 md:bottom-5 md:px-6">
+        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(6.5rem+env(safe-area-inset-bottom,0px))] z-[45] flex justify-end px-3 md:bottom-5 md:px-6">
           <div
             data-active-timer-bar=""
             className={'pointer-events-auto flex max-w-full items-center gap-1 rounded-full border bg-[color:var(--surface-glass)] p-1 shadow-card backdrop-blur-md ' + timerAccent.border}
@@ -959,8 +959,22 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
                 <button type="button" onClick={openBabySettings} className="mt-5 min-h-11 rounded-button gradient-primary px-4 text-sm font-semibold text-white shadow-elevated hover:opacity-95">前往设置</button>
               </div>
             ) : !canWrite(selectedBaby) ? (
-              <div role="status" className="flex min-h-80 flex-1 items-center justify-center px-6 text-center text-foreground-soft">
-                {selectedBaby?.role === 'VIEWER' ? '当前宝宝仅可查看，无法添加记录。' : '当前宝宝不可用，请检查访问权限或重新选择宝宝。'}
+              <div role="status" className="flex min-h-80 flex-1 flex-col items-center justify-center gap-3 px-6 text-center text-foreground-soft">
+                <p>{selectedBaby?.role === 'VIEWER' ? '当前宝宝仅可查看，无法添加记录。' : '当前宝宝不可用，请检查访问权限或重新选择宝宝。'}</p>
+                {!pageBaby?.babyId && babies.some(canWrite) ? (
+                  <div className="flex flex-wrap justify-center gap-2 pt-1">
+                    {babies.filter(canWrite).map(baby => (
+                      <button
+                        key={baby.id}
+                        type="button"
+                        onClick={() => setTargetBabyId(baby.id)}
+                        className="min-h-10 rounded-full border border-brand-200 bg-brand-50 px-3.5 text-sm font-medium text-brand-700 transition-colors hover:bg-brand-100"
+                      >
+                        切换到 {baby.name}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
               </div>
             ) : selectedType && selectedDraft ? (
               <RecordComposerEditor

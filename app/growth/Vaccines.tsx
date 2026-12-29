@@ -8,7 +8,7 @@ import { preferences } from '@/lib/optional-vaccines'
 import type { GrowthReport } from '@/lib/growth-service'
 import type { OptionalItem, VaccineItem, VaccineMemo, VaccineRecord } from '@/lib/growth-timeline'
 import { formatBeijingDateTimeLabel, toBeijingDatetimeLocal, toBeijingISO } from '@/lib/time'
-import { button, card, field, type Compose, type Save } from './growth-ui'
+import { button, card, dangerButton, field, fieldLabel, primaryButton, type Compose, type Save } from './growth-ui'
 
 type Props = { plan: GrowthReport; edit: boolean; save: Save; compose: Compose }
 type Target = VaccineItem | OptionalItem
@@ -49,8 +49,8 @@ function TargetPicker({ plan, save, memo, preferred, close }: Pick<Props, 'plan'
           <span className="min-w-0">{entry.title}{'month' in entry && ` · ${entry.month} 月龄`}</span>
         </label>)}
     </div>
-    {problem && <p role="alert">{problem}</p>}
-    <div className="flex gap-2"><button className={button}>{memo ? '确认关联' : '保存到待办'}</button>
+    {problem && <p role="alert" className="text-xs font-medium text-red-600">{problem}</p>}
+    <div className="flex flex-wrap gap-2"><button className={primaryButton}>{memo ? '确认关联' : '保存到待办'}</button>
       <button type="button" className={button} onClick={close}>取消</button></div>
   </form>
 }
@@ -76,20 +76,20 @@ export function RecordDetail({ entry, edit, save }: Props & { entry: VaccineReco
         vaccineDoseNumber: Number(form.get('dose')), vaccineTotalDoses: Number(form.get('total')),
       }, `/api/health/${entry.id}`)
     }}>
-      <label>接种证上的名称<input className={`${field} block w-full`} name="name" required maxLength={200} defaultValue={entry.vaccineName ?? ''} /></label>
-      <label>核实产品<select className={`${field} block w-full`} name="product" required={entry.productConflict} defaultValue={entry.productConflict ? '' : entry.product ?? entry.candidate ?? ''}>
+      <label className={fieldLabel}>接种证上的名称<input className={`${field} block w-full`} name="name" required maxLength={200} defaultValue={entry.vaccineName ?? ''} /></label>
+      <label className={fieldLabel}>核实产品<select className={`${field} block w-full`} name="product" required={entry.productConflict} defaultValue={entry.productConflict ? '' : entry.product ?? entry.candidate ?? ''}>
         <option value="">产品待核实</option>
         {productCodes.map(code => <option key={code} value={code}>{products[code][0]}</option>)}
       </select></label>
       <div className="grid grid-cols-2 gap-2">
-        <label>当前针次<input className={`${field} block w-full`} name="dose" type="number" required min={1} max={20} defaultValue={entry.vaccineDoseNumber ?? ''} /></label>
-        <label>总针数<input className={`${field} block w-full`} name="total" type="number" required min={1} max={20} defaultValue={entry.vaccineTotalDoses ?? ''} /></label>
+        <label className={fieldLabel}>当前针次<input className={`${field} block w-full`} name="dose" type="number" required min={1} max={20} defaultValue={entry.vaccineDoseNumber ?? ''} /></label>
+        <label className={fieldLabel}>总针数<input className={`${field} block w-full`} name="total" type="number" required min={1} max={20} defaultValue={entry.vaccineTotalDoses ?? ''} /></label>
       </div>
       <p className="text-xs text-foreground-muted">请按接种证核对名称、产品和针次，无法确认时先保留原记录。</p>
-      <label>接种性质<select className={`${field} block w-full`} name="kind" defaultValue={entry.vaccineKind ?? 'routine'}>
+      <label className={fieldLabel}>接种性质<select className={`${field} block w-full`} name="kind" defaultValue={entry.vaccineKind ?? 'routine'}>
         <option value="routine">常规接种</option><option value="emergency">应急接种</option>
       </select></label>
-      <button className={button}>确认记录</button>
+      <button className={primaryButton}>确认记录</button>
     </form>}
   </section>
 }
@@ -111,19 +111,21 @@ export function MemoDetail({ plan, edit, save, memo, compose }: Props & { memo: 
       </span>}
     </p>)}
     {edit && !memo.completed && <>
-      {!memo.consultation && <button className={button} onClick={() => compose('VACCINE', recordPatch(plan, targets[0]))}>去记录接种</button>}
+      {!memo.consultation && <button className={primaryButton} onClick={() => compose('VACCINE', recordPatch(plan, targets[0]))}>去记录接种</button>}
       <form key={memo.scheduledAt} className="flex flex-wrap gap-2" onSubmit={event => {
         event.preventDefault()
         void save({ scheduledAt: toBeijingISO(String(new FormData(event.currentTarget).get('time'))), expectedUpdatedAt: memo.updatedAt }, `/api/memo/${memo.id}`)
       }}>
         <input className={`${field} w-full`} name="time" aria-label="修改待办时间" required type="datetime-local" defaultValue={toBeijingDatetimeLocal(memo.scheduledAt)} />
         <button className={button}>改期</button>
-        {!confirm && <button className={button} type="button" onClick={() => setConfirm(true)}>结束待办</button>}
+        {!confirm && <button className={dangerButton} type="button" onClick={() => setConfirm(true)}>结束待办</button>}
       </form>
       {confirm && <div className="space-y-2 rounded-xl bg-surface-muted p-3">
-        <p>只结束这条待办，不会新增接种记录。</p>
-        <button className={button} onClick={async () => { if (await save({ completed: true, expectedUpdatedAt: memo.updatedAt }, `/api/memo/${memo.id}`)) setConfirm(false) }}>确认结束</button>
-        <button className={button} onClick={() => setConfirm(false)}>取消</button>
+        <p className="text-xs text-foreground-soft">只结束这条待办，不会新增接种记录。</p>
+        <div className="flex flex-wrap gap-2">
+          <button className={dangerButton} onClick={async () => { if (await save({ completed: true, expectedUpdatedAt: memo.updatedAt }, `/api/memo/${memo.id}`)) setConfirm(false) }}>确认结束</button>
+          <button className={button} onClick={() => setConfirm(false)}>取消</button>
+        </div>
       </div>}
     </>}
     {edit && !memo.consultation && !memo.keys.length && !linking && <button className={button} onClick={() => setLinking(true)}>关联接种项目</button>}
@@ -163,21 +165,23 @@ export function VaccineDetail({ plan, target, edit, save, compose }: Props & { t
         </span>
       </p>}
       {edit && !target.fact && <div className="flex flex-wrap gap-2">
-        <button className={button} onClick={() => compose('VACCINE', recordPatch(plan, target))}>去记录接种</button>
+        <button className={primaryButton} onClick={() => compose('VACCINE', recordPatch(plan, target))}>去记录接种</button>
         {(!memo || memo.completed) && !booking && <button className={button} onClick={() => book(true)}>加入接种待办</button>}
       </div>}
       {booking && <TargetPicker plan={plan} save={save} preferred={target.itemKey} close={() => book(false)} />}
-      {'override' in target && edit && !target.fact && <details>
-        <summary className="cursor-pointer font-semibold">{target.override ? '修改医生安排' : '记录医生安排'}</summary>
-        <form className="mt-2 space-y-2" onSubmit={event => {
+      {'override' in target && edit && !target.fact && <details className="rounded-xl border border-border-soft bg-surface-muted p-3">
+        <summary className="cursor-pointer font-semibold text-foreground-soft">{target.override ? '修改医生安排' : '记录医生安排'}</summary>
+        <form className="mt-3 space-y-2.5" onSubmit={event => {
           event.preventDefault()
           const values = new FormData(event.currentTarget)
           void save({ action: 'override', itemKeys: [target.itemKey], date: values.get('date'), reason: values.get('reason') })
         }}>
           <input required type="date" className={`${field} w-full`} name="date" aria-label="医生建议日期" defaultValue={target.override?.date} />
           <input required name="reason" maxLength={200} className={`${field} w-full`} placeholder="安排原因" defaultValue={target.override?.reason} />
-          <button className={button}>保存安排</button>
-          {target.override && <button type="button" className={button} onClick={() => save({ action: 'override', itemKeys: [target.itemKey], date: null })}>移除安排</button>}
+          <div className="flex flex-wrap gap-2">
+            <button className={primaryButton}>保存安排</button>
+            {target.override && <button type="button" className={dangerButton} onClick={() => save({ action: 'override', itemKeys: [target.itemKey], date: null })}>移除安排</button>}
+          </div>
         </form>
       </details>}
       <VaccineExplainer topic={target.fact?.product ?? targetTopic(target)} expanded />
@@ -195,7 +199,7 @@ export function VaccineHistory(props: Props) {
     <div className="flex flex-wrap items-center justify-between gap-2">
       <strong>实际接种 · {props.plan.history.length} 条</strong>
       <button className={button} aria-pressed={pendingOnly} onClick={() => filter(!pendingOnly)}>{pendingOnly ? '查看全部' : `只看需核实的 ${pending.length} 条`}</button>
-      {props.edit && <button className={button} onClick={() => props.compose('VACCINE', recordPatch(props.plan))}>+ 记录接种</button>}
+      {props.edit && <button className={primaryButton} onClick={() => props.compose('VACCINE', recordPatch(props.plan))}>+ 记录接种</button>}
     </div>
     {entries.map(entry => <details key={entry.id} className={card}>
       <summary className="cursor-pointer font-semibold">{entry.vaccineName || '接种记录'} · 第 {entry.vaccineDoseNumber ?? '?'} 剂

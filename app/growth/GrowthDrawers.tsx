@@ -72,7 +72,7 @@ function Reminders({ report, save }: { report: GrowthReport; save: Save }) {
     <p className="text-xs text-foreground-muted">通过已配置的通知渠道发送，仅影响你自己。</p>
     {report.reminderAlias && <p className="text-xs text-foreground-soft">你收到的成长和测温提醒使用代号「{report.reminderAlias}」，不显示宝宝姓名。</p>}
     {reminders.map(([key, label]) => <label key={key} className="flex min-h-11 items-center justify-between border-b border-border-soft">
-      {label}<input type="checkbox" className="size-5 accent-sage-700" checked={membership[key]} onChange={event => {
+      {label}<input type="checkbox" className="size-5 accent-brand-500" checked={membership[key]} onChange={event => {
         const updated = { ...membership, [key]: event.target.checked }
         void save({ action: 'alerts', due: updated.growthDue, booking: updated.growthBooking, checkupAlert: updated.checkupAlert,
           monthAlert: updated.monthAlert, followupAlert: updated.followupAlert })
@@ -114,8 +114,8 @@ function Toolbox({ report, checkups, states, edit, save, compose, focus, close }
   const [tool, select] = useState<typeof tools[number][0]>(checkups?.profileRecorded === false ? 'profile' : 'optional')
   const props = { plan: report, edit, save, compose }
   return <>
-    <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface-muted p-1 sm:grid-cols-4">
-      {tools.map(([key, label]) => <button key={key} aria-pressed={tool === key} className={`min-h-11 rounded-lg px-2 font-medium ${tool === key ? 'bg-sage-700 text-white' : 'text-foreground-soft'}`} onClick={() => select(key)}>{label}</button>)}
+    <div className="grid grid-cols-2 gap-1 rounded-2xl border border-orange-100/80 bg-surface-muted p-1 sm:grid-cols-4">
+      {tools.map(([key, label]) => <button key={key} aria-pressed={tool === key} className={`min-h-10 rounded-xl px-2 text-sm font-medium transition-colors ${tool === key ? 'bg-surface font-semibold text-foreground shadow-card' : 'text-foreground-muted hover:text-foreground'}`} onClick={() => select(key)}>{label}</button>)}
     </div>
     {tool === 'optional' && <OptionalVaccines {...props} />}
     {tool === 'summary' && <VisitOverview babyId={report.babyId} />}

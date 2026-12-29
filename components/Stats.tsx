@@ -1031,6 +1031,30 @@ export default function StatsComponent({
   return (
     <div className="max-w-4xl mx-auto px-3 sm:px-4 py-4 space-y-4">
 
+      <StatsToolbar value={activeSubpage} onChange={handleSubpageChange}
+          rangePicker={activeSubpage !== 'memos' ? (
+              <StatsRangePicker
+                value={rangeSelection.kind === 'preset' ? rangeSelection.days : 'custom'}
+                onChange={(days) => setRangeSelection({ kind: 'preset', days })}
+                customStartDate={customRange.startDate}
+                customEndDate={customRange.endDate}
+                maxDate={today}
+                onApplyCustomRange={(startDate, endDate) => {
+                  setCustomRange({ startDate, endDate })
+                  setRangeSelection({ kind: 'custom', startDate, endDate })
+                }}
+                loading={statsRefreshing}
+              />
+          ) : undefined}>
+        {babies.length > 1 && <label className="flex min-h-11 items-center justify-between gap-3 text-sm text-foreground-soft">
+          <span>正在查看</span>
+          <select aria-label="切换宝宝" className="min-h-11 min-w-0 max-w-[65%] truncate rounded-xl bg-surface-muted px-3 font-semibold"
+            value={selectedBabyId ?? ''} onChange={event => router.replace(statsHref(activeSubpage, event.target.value), { scroll: false })}>
+            {babies.map(baby => <option key={baby.id} value={baby.id}>{baby.name}{baby.role === 'VIEWER' ? ' · 只读' : ''}</option>)}
+          </select>
+        </label>}
+      </StatsToolbar>
+
       {statsError && !stats ? (
         <StatsPanel className="text-center">
           <AlertTriangle size={24} className="mx-auto text-amber-600" aria-hidden="true" />
@@ -1039,7 +1063,7 @@ export default function StatsComponent({
           <button
             type="button"
             onClick={() => void fetchStats()}
-            className="mt-4 min-h-11 rounded-button bg-brand-500 px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+            className="mt-4 min-h-11 rounded-button gradient-primary px-4 text-sm font-semibold text-white shadow-elevated transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
           >
             重新加载
           </button>
@@ -1048,29 +1072,6 @@ export default function StatsComponent({
 
       {stats && summary && (
         <>
-          <StatsToolbar value={activeSubpage} onChange={handleSubpageChange}
-              rangePicker={activeSubpage !== 'memos' ? (
-                  <StatsRangePicker
-                    value={rangeSelection.kind === 'preset' ? rangeSelection.days : 'custom'}
-                    onChange={(days) => setRangeSelection({ kind: 'preset', days })}
-                    customStartDate={customRange.startDate}
-                    customEndDate={customRange.endDate}
-                    maxDate={today}
-                    onApplyCustomRange={(startDate, endDate) => {
-                      setCustomRange({ startDate, endDate })
-                      setRangeSelection({ kind: 'custom', startDate, endDate })
-                    }}
-                    loading={statsRefreshing}
-                  />
-              ) : undefined}>
-            {babies.length > 1 && <label className="flex min-h-11 items-center justify-between gap-3 text-sm text-foreground-soft">
-              <span>正在查看</span>
-              <select aria-label="切换宝宝" className="min-h-11 min-w-0 max-w-[65%] truncate rounded-xl bg-surface-muted px-3 font-semibold"
-                value={selectedBabyId ?? ''} onChange={event => router.replace(statsHref(activeSubpage, event.target.value), { scroll: false })}>
-                {babies.map(baby => <option key={baby.id} value={baby.id}>{baby.name}{baby.role === 'VIEWER' ? ' · 只读' : ''}</option>)}
-              </select>
-            </label>}
-          </StatsToolbar>
 
           {activeSubpage === 'dashboard' && (
             <>
@@ -1793,7 +1794,7 @@ export default function StatsComponent({
 
                 {/* Feeding type tags */}
                 <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
-                  <span className="rounded-full bg-slate-800 px-2.5 py-0.5 font-semibold text-white">亲喂{summary.nursingCount ?? 0}次 · {summary.nursingDays}天</span>
+                  <span className="rounded-full border border-pink-200/70 bg-pink-50 px-2.5 py-0.5 font-semibold text-pink-700">亲喂{summary.nursingCount ?? 0}次 · {summary.nursingDays}天</span>
                   <span className="rounded-full bg-orange-100 px-2.5 py-0.5 font-semibold text-brand-700">母乳瓶喂{summary.breastBottleCount}次</span>
                   <span className="rounded-full bg-sage-100 px-2.5 py-0.5 font-semibold text-sage-700">奶粉{summary.formulaCount}次</span>
                   <span className="rounded-full bg-surface-muted px-2.5 py-0.5 font-semibold text-foreground-soft">辅食{summary.solidMeals}次 · {summary.solidDays}天</span>

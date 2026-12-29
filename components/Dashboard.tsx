@@ -660,6 +660,39 @@ function BabyDashboard({
       </div>
 
       </>}
+
+      {writable && <div className="bg-white rounded-card p-3.5 shadow-card border border-orange-100/80">
+        <div className="flex items-center justify-between mb-2.5">
+          <h3 className="text-sm font-bold text-foreground">快捷记录</h3>
+          <Link
+            href="/settings/quick-records"
+            className="inline-flex items-center gap-1 text-xs font-medium text-stone-400 hover:text-brand-600 transition"
+          >
+            <SlidersHorizontal size={12} />
+            自定义
+          </Link>
+        </div>
+        <div className="grid grid-cols-4 gap-2">
+          {initialQuickRecordKeys.map(key => {
+            const item = getQuickRecordMeta(key)
+            const tone = quickRecordToneClasses[item.tone]
+            const Icon = item.icon
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => openQuickRecord(key)}
+                aria-label={`添加${item.label}记录`}
+                className={`flex w-full flex-col items-center rounded-button border bg-gradient-to-b py-2.5 transition hover:shadow-pressed active:scale-95 focus-visible:outline-none focus-visible:ring-2 ${tone.button}`}
+              >
+                <span className="mb-1"><Icon size={20} className={tone.icon} /></span>
+                <span className={`max-w-full truncate px-1 text-[11px] font-semibold ${tone.text}`}>{item.label}</span>
+              </button>
+            )
+          })}
+        </div>
+      </div>}
+
       {resolvedSelectedBabyId && selectedBaby?.growthEnabled !== false && <GrowthSummary babyId={resolvedSelectedBabyId} />}
 
       {/* 近3天备忘提醒 - 紧凑控件 */}
@@ -705,38 +738,6 @@ function BabyDashboard({
           </div>
         </div>
       )}
-
-      {writable && <div className="bg-white rounded-card p-3.5 shadow-card border border-orange-100/80">
-        <div className="flex items-center justify-between mb-2.5">
-          <h3 className="text-sm font-bold text-foreground">快捷记录</h3>
-          <Link
-            href="/settings"
-            className="inline-flex items-center gap-1 text-xs font-medium text-stone-400 hover:text-brand-600 transition"
-          >
-            <SlidersHorizontal size={12} />
-            自定义
-          </Link>
-        </div>
-        <div className="grid grid-cols-4 gap-2">
-          {initialQuickRecordKeys.map(key => {
-            const item = getQuickRecordMeta(key)
-            const tone = quickRecordToneClasses[item.tone]
-            const Icon = item.icon
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => openQuickRecord(key)}
-                aria-label={`添加${item.label}记录`}
-                className={`flex w-full flex-col items-center rounded-button border bg-gradient-to-b py-2.5 transition hover:shadow-pressed active:scale-95 focus-visible:outline-none focus-visible:ring-2 ${tone.button}`}
-              >
-                <span className="mb-1"><Icon size={20} className={tone.icon} /></span>
-                <span className={`max-w-full truncate px-1 text-[11px] font-semibold ${tone.text}`}>{item.label}</span>
-              </button>
-            )
-          })}
-        </div>
-      </div>}
 
       <div className="bg-white rounded-card p-3.5 shadow-card border border-orange-100/80">
         <div className="flex items-center justify-between mb-2.5">

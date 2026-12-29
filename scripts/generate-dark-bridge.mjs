@@ -183,6 +183,39 @@ for (const file of files) {
 
 const escapeClass = (cls) => cls.replace(/[:/[\].%()+]/g, (ch) => '\\' + ch)
 
+const BREAKPOINTS = {
+  sm: '(min-width: 640px)',
+  md: '(min-width: 768px)',
+  lg: '(min-width: 1024px)',
+  xl: '(min-width: 1280px)',
+}
+
+const PSEUDOS = {
+  hover: ':hover',
+  focus: ':focus',
+  'focus-visible': ':focus-visible',
+  'focus-within': ':focus-within',
+  active: ':active',
+  disabled: ':disabled',
+  placeholder: '::placeholder',
+}
+
+const buildSelector = (token) => {
+  const variants = token.variant ? token.variant.split(':').filter(Boolean) : []
+  let media = null
+  let prefix = ''
+  let suffix = ''
+  for (const v of variants) {
+    if (BREAKPOINTS[v]) media = BREAKPOINTS[v]
+    else if (v === 'group-hover') prefix = '.group:hover '
+    else if (PSEUDOS[v]) suffix += PSEUDOS[v]
+    else return null // unsupported variant — skip rather than applying unconditionally
+  }
+  const base = prefix + '.' + escapeClass(token.raw) + suffix
+  const selector = token.util === 'divide' ? base + ' > :not([hidden]) ~ :not([hidden])' : base
+  return { selector, media }
+}
+
 const buildRule = (token) => {
   const util = token.util
   const family = token.family
@@ -190,6 +223,9 @@ const buildRule = (token) => {
   const alpha = token.alpha
   const prop = PROP[util]
   if (!prop) return null
+
+  const sel = buildSelector(token)
+  if (!sel) return null
 
   const isWhite = family === 'white'
   const isNeutral = NEUTRAL.has(family)
@@ -199,7 +235,7 @@ const buildRule = (token) => {
     const tokenName = WHITE_TOKEN[util]
     if (!tokenName) return null
     const value = alpha !== null ? tokenWithAlpha(tokenName, alpha) : 'var(' + tokenName + ')'
-    return { selector: '.' + escapeClass(token.raw), body: prop + ': ' + value + ';' }
+    return { ...sel, body: prop + ': ' + value + ';' }
   }
 
   if (isNeutral) {
@@ -209,11 +245,10 @@ const buildRule = (token) => {
     const tokenName = map[shade]
     if (!tokenName) return null
     const value = alpha !== null ? tokenWithAlpha(tokenName, alpha) : 'var(' + tokenName + ')'
-    return { selector: '.' + escapeClass(token.raw), body: prop + ': ' + value + ';' }
+    return { ...sel, body: prop + ': ' + value + ';' }
   }
 
   const fam = FAMILY[family]
-  const selector = '.' + escapeClass(token.raw)
 
   if (util === 'text') {
     if (shade === null) return null
@@ -221,7 +256,7 @@ const buildRule = (token) => {
     if (shade >= TEXT_LIGHTEN_MIN) value = fam.light
     else if (TEXT_MIX[shade] !== undefined) value = mixHex(fam.base, fam.light, TEXT_MIX[shade])
     else return null
-    return { selector, body: prop + ': ' + (alpha !== null ? withAlpha(value, alpha) : value) + ';' }
+    return { ...sel, body: prop + ': ' + (alpha !== null ? withAlpha(value, alpha) : value) + ';' }
   }
 
   const isStrokeUtil = util === 'border' || util === 'ring' || util === 'divide' || util === 'stroke'
@@ -229,18 +264,18 @@ const buildRule = (token) => {
   if (isStrokeUtil && shade !== null) {
     if (shade >= STROKE_MIX_MIN) {
       const value = mixHex(fam.base, fam.light, STROKE_MIX)
-      return { selector, body: prop + ': ' + (alpha !== null ? withAlpha(value, alpha) : value) + ';' }
+      return { ...sel, body: prop + ': ' + (alpha !== null ? withAlpha(value, alpha) : value) + ';' }
     }
     if (shade >= 400) {
       const value = fam.base
-      return { selector, body: prop + ': ' + (alpha !== null ? withAlpha(value, alpha) : value) + ';' }
+      return { ...sel, body: prop + ': ' + (alpha !== null ? withAlpha(value, alpha) : value) + ';' }
     }
   }
 
   // 实心彩色底/渐变：暗色下保留原色（自带白字对比足够）
   if ((util === 'bg' || util === 'fill' || util === 'from' || util === 'via' || util === 'to') && shade !== null && shade >= 400) {
     if (alpha === null) return null
-    return { selector, body: prop + ': ' + withAlpha(fam.base, alpha) + ';' }
+    return { ...sel, body: prop + ': ' + withAlpha(fam.base, alpha) + ';' }
   }
 
   const ratioTable = TINT_RATIO[util]
@@ -249,7 +284,7 @@ const buildRule = (token) => {
   if (ratio === undefined) return null
   const mixed = mixHex(DARK_SURFACE, fam.base, ratio)
   const value = alpha !== null ? withAlpha(mixed, alpha) : mixed
-  return { selector, body: prop + ': ' + value + ';' }
+  return { ...sel, body: prop + ': ' + value + ';' }
 }
 
 const rules = []
@@ -261,17 +296,14 @@ for (const token of tokens) {
   else skipped.push(token.raw + '  (' + token.util + ')')
 }
 
-const finalRules = rules.map((r) =>
-  r.selector.includes('divide-')
-    ? { selector: r.selector + ' > :not([hidden]) ~ :not([hidden])', body: r.body }
-    : r
-)
-
-const cssBody = finalRules.map((r) => r.selector + ' { ' + r.body + ' }').join('\n')
+const cssBody = rules.map((r) => {
+  const line = r.selector + ' { ' + r.body + ' }'
+  return r.media ? '@media ' + r.media + ' { ' + line + ' }' : line
+}).join('\n')
 const css = '@media (prefers-color-scheme: dark) {\n' + cssBody + '\n}'
 
 if (DRY) {
-  console.log('tokens: ' + tokens.length + ', rules: ' + finalRules.length + ', skipped: ' + skipped.length)
+  console.log('tokens: ' + tokens.length + ', rules: ' + rules.length + ', skipped: ' + skipped.length)
   console.log('--- skipped ---')
   console.log(skipped.join('\n'))
 } else {
@@ -283,6 +315,6 @@ if (DRY) {
   if (s === -1 || e === -1) throw new Error('DARK-BRIDGE markers not found in app/globals.css')
   const block = start + '\n' + css + '\n' + end
   writeFileSync(TARGET, file.slice(0, s) + block + file.slice(e + end.length))
-  console.log('wrote ' + finalRules.length + ' rules (' + skipped.length + ' skipped) into app/globals.css')
+  console.log('wrote ' + rules.length + ' rules (' + skipped.length + ' skipped) into app/globals.css')
 }
 

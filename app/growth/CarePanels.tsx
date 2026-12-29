@@ -6,7 +6,7 @@ import type { VisitSummary } from '@/lib/visit-summary'
 import { getBeijingDateStr, getBeijingTimeStr, monthAnchor } from '@/lib/beijing-date'
 import type { CheckupReport } from '@/lib/growth-service'
 import { useCareResource } from '@/lib/growth-client'
-import { button, card, field, type Compose, type Save } from './growth-ui'
+import { button, card, dangerButton, field, fieldLabel, primaryButton, type Compose, type Save } from './growth-ui'
 import { CheckupPreparation } from './CheckupPreparation'
 
 export function VisitOverview({ babyId }: { babyId: string }) {
@@ -88,10 +88,10 @@ function VisitNotes({ node, report, edit, save }: { node: Checkup; report: Check
         const isDate = key !== 'questions' && key !== 'advice' && key !== 'facility'
         const props = { name: key, value: value(key), ...(isDate ? { disabled: !edit || saving } : { readOnly: !edit || saving }),
           onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => update(key, event.target.value) }
-        return <label key={key}>{noteFields[key]} {key === 'questions' || key === 'advice'
-          ? <textarea className={`${field} mt-1 block w-full`} maxLength={1000} {...props} />
-          : key === 'facility' ? <input className={`${field} mt-1 block w-full`} maxLength={100} {...props} />
-            : <input type="date" className={field} min={report.birth} max={key === 'reviewedOn' ? report.today : undefined} {...props} />}
+        return <label key={key} className={fieldLabel}>{noteFields[key]}{key === 'questions' || key === 'advice'
+          ? <textarea className={`${field} block w-full`} maxLength={1000} rows={3} {...props} />
+          : key === 'facility' ? <input className={`${field} block w-full`} maxLength={100} {...props} />
+            : <input type="date" className={`${field} block w-full`} min={report.birth} max={key === 'reviewedOn' ? report.today : undefined} {...props} />}
         </label>
       })}
       {edit && draft && (stale || conflict) && <div role="alert" className="space-y-2 rounded-xl bg-surface-muted p-3">
@@ -106,7 +106,7 @@ function VisitNotes({ node, report, edit, save }: { node: Checkup; report: Check
           <button type="button" className={button} disabled={saving} onClick={discard}>放弃我的改动，重载最新资料</button>
         </> : <button type="button" className={button} onClick={() => window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))}>重新读取最新资料</button>}
       </div>}
-      {edit && <button className={button} disabled={!draft || stale || conflict || saving}>保存就诊资料</button>}
+      {edit && <button className={primaryButton} disabled={!draft || stale || conflict || saving}>保存就诊资料</button>}
     </form>
   </section>
 }
@@ -217,12 +217,16 @@ function Fact({ title, identity, date, pending, save, edit, report, visit = fals
           <button type="button" className={button} disabled={saving} onClick={() => reset()}>放弃我的改动，重载最新资料</button>
         </> : <button type="button" className={button} onClick={() => window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))}>重新读取最新资料</button>}
       </div>}
-      <button className={button} disabled={saving || stale || conflict}>保存</button>
-      {date && !confirm && <button type="button" className={button} disabled={saving || stale || conflict} onClick={() => setConfirm(true)}>撤销</button>}
+      <div className="flex w-full flex-wrap gap-2 pt-1">
+        <button className={primaryButton} disabled={saving || stale || conflict}>保存</button>
+        {date && !confirm && <button type="button" className={dangerButton} disabled={saving || stale || conflict} onClick={() => setConfirm(true)}>撤销</button>}
+      </div>
       {confirm && !stale && !conflict && <div className="w-full rounded-xl bg-surface-muted p-3 space-y-2">
-        <p>撤销「{title}」记录？{visit ? '既有健康测量将保留。' : '共享窗口内的清单会同步更新。'}</p>
-        <button type="button" className={button} disabled={saving} onClick={() => void record(true)}>确认撤销</button>
-        <button type="button" className={button} onClick={() => setConfirm(false)}>取消</button>
+        <p className="text-xs text-foreground-soft">撤销「{title}」记录？{visit ? '既有健康测量将保留。' : '共享窗口内的清单会同步更新。'}</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={dangerButton} disabled={saving} onClick={() => void record(true)}>确认撤销</button>
+          <button type="button" className={button} onClick={() => setConfirm(false)}>取消</button>
+        </div>
       </div>}
     </form>}
   </div>
@@ -241,8 +245,8 @@ export function CareProfileEditor({ report, edit, save }: { report: CheckupRepor
       void save({ action: 'profile', dischargeDate: values.get('discharge') || null, premature: early,
         dueDate: early ? values.get('due') || null : null }, '/api/checkups')
     }}>
-      <label>出院日 <input className={field} type="date" name="discharge" min={birth} max={today} disabled={!edit} defaultValue={profile.dischargeDate ?? ''} /></label>
-      <label>早产情况 <select required disabled={!edit} className={field}
+      <label className={fieldLabel}>出院日<input className={`${field} block w-full`} type="date" name="discharge" min={birth} max={today} disabled={!edit} defaultValue={profile.dischargeDate ?? ''} /></label>
+      <label className={fieldLabel}>早产情况<select required disabled={!edit} className={`${field} block w-full`}
         value={choice === undefined ? '' : String(choice)}
         onChange={event => setPremature(event.target.value === 'true')}>
         <option value="" disabled>尚未确认</option>
@@ -250,8 +254,8 @@ export function CareProfileEditor({ report, edit, save }: { report: CheckupRepor
         <option value="true">早产</option>
       </select></label>
       {choice === undefined && <p className="text-xs text-foreground-muted">不确定时可暂不保存，仍可查看通用参考。请按出生资料确认后再填写。</p>}
-      {early && <label>预产期 <input className={field} type="date" name="due" min={birth} max={monthAnchor(birth, 6)} disabled={!edit} defaultValue={profile.dueDate ?? ''} /></label>}
-      {edit && <button className={button}>保存资料</button>}
+      {early && <label className={fieldLabel}>预产期<input className={`${field} block w-full`} type="date" name="due" min={birth} max={monthAnchor(birth, 6)} disabled={!edit} defaultValue={profile.dueDate ?? ''} /></label>}
+      {edit && <button className={primaryButton}>保存资料</button>}
     </form>
   </section>
 }
