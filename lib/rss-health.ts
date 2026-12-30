@@ -1,6 +1,6 @@
 import { getBeijingDateStartMs } from './beijing-date.ts'
 import { beijingDate, beijingTime, shiftDate, DAY_MS } from './rss-dates.ts'
-import { MAX_SLEEP_MINUTES } from './sleep-trend.ts'
+import { isValidCompletedSleep } from './sleep-trend.ts'
 import { formatToothNames } from './tooth-eruptions.ts'
 
 export interface RssHealthRecord {
@@ -76,7 +76,7 @@ export function summarizeHealthDays(records: RssHealthRecord[], rangeStart: Date
         day.unfinishedSleeps.push(`${beijingDate(new Date(start))} ${beijingTime(new Date(start))} 入睡，尚无有效结束时间`)
         continue
       }
-      if (Math.round((end - start) / 60_000) > MAX_SLEEP_MINUTES) continue
+      if (!isValidCompletedSleep(start, end)) continue
       let cursor = Math.max(start, lower)
       const clippedEnd = Math.min(end, upper)
       while (cursor < clippedEnd) {

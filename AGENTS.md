@@ -2,6 +2,11 @@
 
 Follow these non-negotiable engineering constraints whenever modifying this repository. For full details and examples, read [`docs/DEVELOPMENT_STANDARDS.md`](docs/DEVELOPMENT_STANDARDS.md).
 
+## Reuse requirements for every change
+- **Before implementation**, describe the capability independently of the requested page or platform. Search the repository by behavior, data shape and call sites across Web, Mini Program and relevant server or automation consumers. Reuse, compose or extend an existing implementation before adding one. If none fits, explain what you checked and why.
+- **During implementation**, share the highest cohesive unit with the same semantics, including complete workflows and React components where possible. Keep platform APIs in adapters. Give new code an explicit contract usable by another caller without copying logic, importing the original page or adding page-specific flags. See [design rules](docs/DEVELOPMENT_STANDARDS.md#reuse-design).
+- **After implementation**, perform a separate [reuse review](docs/DEVELOPMENT_STANDARDS.md#reuse-review) of the final diff, new files and related callers before committing or reporting completion. Check both missed existing reuse and reusability of the additions. Fix findings, rerun affected checks and review again. Include the review evidence and any justified differences in the PR or handoff, including when no PR is opened. Passing tests alone does not complete this review.
+
 ## 1. Single Source of Truth (No Duplicate Calculations)
 - **Beijing time primitives**: Always import from `lib/beijing-date.ts` (or its re-exports in `lib/api-helpers.ts`, `lib/time.ts`, `lib/rss-dates.ts`). Never hand-roll `+ 8 * 3600 * 1000` offsets or build date tables with `Date.now()` inside loops.
 - **Daily & range metrics**: Put all feeding/health/sleep aggregation rules in `lib/daily-metrics.ts` (`summarizeDayMetrics`, `buildStatsRangeAggregation`, `isNightMilkFeeding`) and `lib/sleep-trend.ts`. Never duplicate counting loops in API routes, `lib/server-*.ts`, React components, or RSS helpers.
@@ -30,4 +35,5 @@ Follow these non-negotiable engineering constraints whenever modifying this repo
 - `npm test`
 - `npx tsc --noEmit`
 - `npm run lint` (0 warnings, 0 errors)
+- `npm run build`, `npm --prefix miniprogram run typecheck` and `npm --prefix miniprogram run build:weapp` for shared client code, UI or platform adapter changes
 - `bash .agents/skills/baby-feed-assistant/scripts/test-skill.sh` (if Skill or API contracts changed)

@@ -7,9 +7,10 @@ import { noStoreHeaders } from '@/lib/api-helpers'
 import { issueTokens, verifyBindTicket } from '@/lib/miniprogram-token'
 import { getWechatConfig } from '@/lib/wechat'
 import { getAllowRegistration } from '@/lib/site-settings'
-import { validateInviteCode, consumeInviteCode } from '@/lib/invite'
-import { BABY_ROLES } from '@/lib/baby-access'
+import { applyRegistrationInvite } from '@/lib/invite'
+import { Prisma } from '@/app/generated/prisma/client'
 import { logError } from '@/lib/logger'
+import { checkTextContent } from '@/lib/wechat-security'
 
 const PROVIDER = 'wechat-miniprogram'
 
@@ -38,41 +39,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: '绑定凭证已过期，请重新登录' }, { status: 401, headers: noStoreHeaders })
     }
 
+    if (body?.inviteCode !== undefined && typeof body.inviteCode !== 'string') {
+      return NextResponse.json({ error: '邀请码格式不正确' }, { status: 400, headers: noStoreHeaders })
+    }
     const url = new URL(request.url)
     const rawInvite = typeof body?.inviteCode === 'string'
       ? body.inviteCode
       : url.searchParams.get('code')
     const inviteCode = rawInvite?.trim().toLowerCase() || null
 
-    const allowRegistration = await getAllowRegistration()
-    const inviteRequired = !allowRegistration
-    let adminInvite = false
-    let babyInvite: {
-      id: string
-      babyId: string
-      role: string
-      createdBy: string
-      maxUses: number
-      usedCount: number
-    } | null = null
-
-    if (inviteCode) {
-      if (await validateInviteCode(inviteCode)) {
-        adminInvite = true
-      } else {
-        const candidate = await prisma.babyInvite.findUnique({ where: { code: inviteCode } })
-        const now = new Date()
-        const usable = candidate
-          && !candidate.revokedAt
-          && (!candidate.expiresAt || candidate.expiresAt > now)
-          && (candidate.maxUses === 0 || candidate.usedCount < candidate.maxUses)
-        if (usable && candidate) {
-          babyInvite = candidate
-        } else if (inviteRequired) {
-          return NextResponse.json({ error: '管理员已关闭注册功能' }, { status: 403, headers: noStoreHeaders })
-        }
-      }
-    } else if (inviteRequired) {
+    if (!inviteCode && !await getAllowRegistration()) {
       return NextResponse.json({ error: '管理员已关闭注册功能' }, { status: 403, headers: noStoreHeaders })
     }
 
@@ -90,13 +66,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: '该微信已注册，请直接登录' }, { status: 409, headers: noStoreHeaders })
     }
 
+    const moderation = await checkTextContent(rawName, { openId: ticket.openId, scene: 1 })
+    if (!moderation.ok) {
+      return NextResponse.json({ error: moderation.reason }, { status: 400, headers: noStoreHeaders })
+    }
+
     const result = await prisma.$transaction(async tx => {
       const user = await tx.user.create({
         data: {
           name: rawName || '微信用户',
-          activeBabyId: babyInvite?.babyId ?? null,
         },
-        select: { id: true, name: true, passwordVersion: true, activeBabyId: true },
+        select: { id: true, name: true, passwordVersion: true },
       })
       await tx.authIdentity.create({
         data: {
@@ -107,46 +87,20 @@ export async function POST(request: NextRequest) {
           unionId: ticket.unionId,
         },
       })
-      if (babyInvite) {
-        const now = new Date()
-        const claimed = await tx.babyInvite.updateMany({
-          where: {
-            id: babyInvite.id,
-            revokedAt: null,
-            OR: [
-              { expiresAt: null },
-              { expiresAt: { gt: now } },
-            ],
-            AND: [
-              { OR: [{ maxUses: 0 }, { usedCount: { lt: babyInvite.maxUses } }] },
-            ],
-          },
-          data: { usedCount: { increment: 1 } },
-        })
-        if (claimed.count !== 1) throw new Error('INVITE_CONFLICT')
-        await tx.babyMember.create({
-          data: {
-            babyId: babyInvite.babyId,
-            userId: user.id,
-            role: (BABY_ROLES as readonly string[]).includes(babyInvite.role) ? babyInvite.role : 'EDITOR',
-            invitedBy: babyInvite.createdBy,
-          },
-        })
-      } else if (adminInvite && inviteCode) {
-        const consumed = await consumeInviteCode(inviteCode, user.id, tx)
-        if (inviteRequired && !consumed) throw new Error('INVITE_CONFLICT')
-      }
-      return user
+      const activeBabyId = await applyRegistrationInvite(tx, inviteCode, user.id)
+      const tokens = await issueTokens(user.id, user.passwordVersion, tx)
+      return { user: { id: user.id, name: user.name, email: null, activeBabyId }, ...tokens }
     })
 
-    const tokens = await issueTokens(result.id, result.passwordVersion)
-    return NextResponse.json({
-      status: 'registered',
-      user: { id: result.id, name: result.name, email: null, activeBabyId: result.activeBabyId },
-      ...tokens,
-    }, { status: 201, headers: noStoreHeaders })
+    return NextResponse.json({ status: 'registered', ...result }, { status: 201, headers: noStoreHeaders })
   } catch (error) {
-    if (error instanceof Error && error.message === 'INVITE_CONFLICT') {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      return NextResponse.json({ error: '该微信已注册，请直接登录' }, { status: 409, headers: noStoreHeaders })
+    }
+    if (error instanceof Error && error.message === 'REGISTRATION_CLOSED') {
+      return NextResponse.json({ error: '管理员已关闭注册功能' }, { status: 403, headers: noStoreHeaders })
+    }
+    if (error instanceof Error && ['INVITE_CONFLICT', 'INVITE_INVALID'].includes(error.message)) {
       return NextResponse.json({ error: '邀请码已失效或已被使用' }, { status: 409, headers: noStoreHeaders })
     }
     logError('微信注册失败', error)

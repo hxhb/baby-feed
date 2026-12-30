@@ -98,7 +98,7 @@ export async function fireReminder({ rule, context, now, eventId }: FireReminder
           context,
         },
       },
-      { eventId, skipFanout: rule.sourceKey?.startsWith('auto-vaccine:') },
+      { eventId, skipFanout: personal },
     )
 
     // Log to activity-logger

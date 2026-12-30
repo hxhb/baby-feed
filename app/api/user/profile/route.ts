@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { safeParseBody, validateSameOrigin } from '@/lib/validation'
+import { safeParseBody, validateId, validateSameOrigin } from '@/lib/validation'
 import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
 import { noStoreHeaders } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
+import { checkUserTextContent } from '@/lib/wechat-security'
+import { requireBabyAccess } from '@/lib/baby-access'
+import { getWechatConfig } from '@/lib/wechat'
 
 export async function GET(request: NextRequest) {
   try {
@@ -28,6 +31,7 @@ export async function GET(request: NextRequest) {
       })
     }
 
+    const appId = getWechatConfig()?.appId
     const user = await prisma.user.findUnique({
       where: { id: session.user.id },
       select: {
@@ -36,6 +40,12 @@ export async function GET(request: NextRequest) {
         name: true,
         activeBabyId: true,
         createdAt: true,
+        password: true,
+        authIdentities: {
+          where: { provider: 'wechat-miniprogram', appId: appId ?? '' },
+          select: { id: true },
+          take: 1,
+        },
       }
     })
 
@@ -43,7 +53,15 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: '用户不存在' }, { status: 404, headers: noStoreHeaders })
     }
 
-    return NextResponse.json(user, { headers: noStoreHeaders })
+    return NextResponse.json({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      activeBabyId: user.activeBabyId,
+      createdAt: user.createdAt,
+      hasPassword: Boolean(user.password),
+      wechatBound: user.authIdentities.length > 0,
+    }, { headers: noStoreHeaders })
   } catch (error) {
     logError('获取用户信息失败', error)
     return NextResponse.json({ error: '获取用户信息失败' }, { status: 500, headers: noStoreHeaders })
@@ -83,7 +101,7 @@ export async function PUT(request: NextRequest) {
 
     const { name, activeBabyId } = body
 
-    const updateData: Record<string, unknown> = {}
+    const updateData: { name?: string; activeBabyId?: string | null } = {}
 
     // Handle name update
     if (name !== undefined) {
@@ -99,7 +117,7 @@ export async function PUT(request: NextRequest) {
 
     // Handle activeBabyId update
     if (activeBabyId !== undefined) {
-      if (activeBabyId !== null && typeof activeBabyId !== 'string') {
+      if (activeBabyId !== null && (typeof activeBabyId !== 'string' || !validateId(activeBabyId).valid)) {
         return NextResponse.json({ error: 'activeBabyId 格式不正确' }, { status: 400, headers: noStoreHeaders })
       }
       updateData.activeBabyId = activeBabyId
@@ -109,16 +127,23 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: '没有需要更新的字段' }, { status: 400, headers: noStoreHeaders })
     }
 
+    if (updateData.activeBabyId) {
+      const access = await requireBabyAccess(session.user.id, updateData.activeBabyId, 'VIEWER')
+      if (!access.ok) {
+        return NextResponse.json({ error: access.error }, { status: access.status, headers: noStoreHeaders })
+      }
+    }
+    if (updateData.name !== undefined) {
+      const moderation = await checkUserTextContent(session.user.id, [updateData.name], 1)
+      if (!moderation.ok) {
+        return NextResponse.json({ error: moderation.reason }, { status: 400, headers: noStoreHeaders })
+      }
+    }
+
     const updatedUser = await prisma.$transaction(async tx => {
-      if (typeof activeBabyId === 'string' && activeBabyId) {
-        const baby = await tx.baby.findFirst({
-          where: {
-            id: activeBabyId,
-            OR: [
-              { members: { some: { userId: session.user.id } } },
-              { createdBy: session.user.id },
-            ],
-          },
+      if (updateData.activeBabyId) {
+        const baby = await tx.babyMember.findUnique({
+          where: { babyId_userId: { babyId: updateData.activeBabyId, userId: session.user.id } },
           select: { id: true },
         })
         if (!baby) throw new Error('BABY_NOT_FOUND')

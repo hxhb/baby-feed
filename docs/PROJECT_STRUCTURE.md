@@ -31,7 +31,8 @@ baby-feed/
 │       ├── site/                 # 公开站点信息（注册状态）
 │       ├── system/               # 版本与更新检查
 │       └── user/                 # 资料、密码、注销、API Key、快捷记录偏好
-├── components/                   # React 组件
+├── components/                   # Web 页面组件与平台适配
+│   ├── platform-ui.tsx           # @platform/ui 的浏览器控件实现
 │   ├── Dashboard.tsx             # 首页今日概览
 │   ├── Timeline.tsx              # 时间轴与当日概览
 │   ├── Stats.tsx                 # 统计页图表与洞察
@@ -51,7 +52,15 @@ baby-feed/
 │   ├── Navbar.tsx · RecordTabBar.tsx · RecordActionBar.tsx              # 导航与记录入口
 │   ├── AdminPanel.tsx            # 管理员面板
 │   └── AdaptiveDialog.tsx · ConfirmDialog.tsx · CopyToast.tsx          # 通用交互组件
-├── lib/                          # 纯逻辑与数据访问
+├── miniprogram/                  # 微信小程序工程
+│   ├── src/pages/                # 页面入口、生命周期与微信分享
+│   ├── src/components/platform-ui.tsx  # @platform/ui 的微信控件实现
+│   └── src/services/             # 微信认证、存储与请求适配
+├── lib/                          # 共享界面、领域逻辑与服务端数据访问
+│   ├── ui/                       # 双端业务组件、Hooks、控件契约、主题和样式
+│   ├── family.ts · family-client.ts  # 家庭模型、角色、邀请和共享请求方法
+│   ├── dashboard.ts · record-text.ts # 首页展示数据和记录文本
+│   ├── day-records-service.ts    # 单日数据查询（SSR 与 HTTP 共用，仅服务端）
 │   ├── beijing-date.ts           # 北京时间（UTC+8）唯一基础日期/区间原语
 │   ├── daily-metrics.ts          # 统一领域聚合层（单日/多日指标、夜奶判定，纯函数）
 │   ├── sleep-trend.ts            # 夜睡/自然日/醒来日聚合与异常过滤（纯函数，含单元测试）
@@ -99,7 +108,7 @@ baby-feed/
 
 | 文档 | 内容 |
 |---|---|
-| [开发规范与架构约束](DEVELOPMENT_STANDARDS.md) | 单一真源、统计口径、API/迁移安全与 Skill 同步规范 |
+| [开发规范与架构约束](DEVELOPMENT_STANDARDS.md) | [开发前复用评估](DEVELOPMENT_STANDARDS.md#reuse-design)与[修改后复用审查](DEVELOPMENT_STANDARDS.md#reuse-review) |
 | [HTTP API](HTTP_REQUESTS.md) | 全部端点、字段与示例 |
 | [Webhook](WEBHOOKS.md) · [部署指南](WEBHOOK_SETUP.md) | 事件、签名、接收端 |
 | [RSS](RSS.md) | 宝宝日报订阅与统计口径 |

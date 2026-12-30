@@ -9,7 +9,8 @@ const auth = readFileSync(new URL('../lib/auth.ts', import.meta.url), 'utf8')
 test('profile changes reload the session using the current database name', () => {
   assert.match(auth, /select: \{ name: true, passwordVersion: true, role: true \}/)
   assert.match(auth, /name: userEntry\.name/)
-  assert.match(settings, /setNameSuccess\(true\)\s+window\.location\.reload\(\)/)
+  assert.match(settings, /<NicknameForm\b[^>]*save=\{handleUpdateName\}/)
+  assert.match(settings, /await webFamily\.updateProfile\(\{ name \}\)\s+setDisplayName\(data\.name\)\s+window\.location\.reload\(\)/)
 })
 
 test('password changes sign out revoked sessions and clear private state', () => {

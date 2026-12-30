@@ -4,6 +4,8 @@ import { NextRequest } from 'next/server'
 import Image from 'next/image'
 import localFont from "next/font/local";
 import "./globals.css";
+import "@/lib/ui/theme.css";
+import "@/lib/ui/shared.css";
 import { Providers } from "@/components/Providers";
 import { auth } from '@/lib/auth'
 

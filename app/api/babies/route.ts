@@ -8,7 +8,7 @@ import { getRateLimit } from '@/lib/rate-limit-config'
 import { noStoreHeaders } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
 import { getBabiesForUser } from '@/lib/baby-access'
-import { checkTextContent } from '@/lib/wechat-security'
+import { checkUserTextContent } from '@/lib/wechat-security'
 
 export async function GET(request: NextRequest) {
   try {
@@ -91,7 +91,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: '无效的性别值' }, { status: 400, headers: noStoreHeaders })
     }
 
-    const moderation = await checkTextContent(name)
+    const moderation = await checkUserTextContent(session.user.id, [name], 1)
     if (!moderation.ok) {
       return NextResponse.json({ error: moderation.reason }, { status: 400, headers: noStoreHeaders })
     }
@@ -99,7 +99,7 @@ export async function POST(request: NextRequest) {
     const baby = await prisma.$transaction(async tx => {
       const created = await tx.baby.create({
         data: {
-          name,
+          name: name.trim(),
           birthDate: new Date(birthDate),
           gender: typedGender,
           createdBy: session.user.id

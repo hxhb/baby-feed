@@ -2,14 +2,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { authorizeGrowth as authorize, growthError as error } from '@/lib/growth-api'
 import { noStoreHeaders } from '@/lib/api-helpers'
-import { requireBabyAccess } from '@/lib/baby-access'
+import { requireBabyAccess, withBabyWrite } from '@/lib/baby-access'
 import { calendarAge } from '@/lib/beijing-date'
 import { growthReport, loadPlan } from '@/lib/growth-service'
 import { logError } from '@/lib/logger'
 import { prisma } from '@/lib/prisma'
 import { safeParseBody, validateId, validateMemoInput } from '@/lib/validation'
 import { emitMemoCreated } from '@/lib/webhook-service'
-import { checkTextContent } from '@/lib/wechat-security'
+import { checkUserTextContent } from '@/lib/wechat-security'
 import { optionalCodes, preferences } from '@/lib/optional-vaccines'
 
 export async function GET(request: NextRequest) {
@@ -56,33 +56,34 @@ export async function PUT(request: NextRequest) {
     if (!['alerts', 'region', 'choice'].includes(action) && (!Array.isArray(keys) || !keys.length ||
       keys.length > (action === 'override' ? 1 : 20) || keys.some(key => typeof key !== 'string') ||
       new Set(keys).size !== keys.length)) return error('请选择计划事项')
-    const access = await requireBabyAccess(userId, babyId, action === 'alerts' ? 'VIEWER' : 'EDITOR')
+    const minimum = action === 'alerts' ? 'VIEWER' : 'EDITOR'
+    const access = await requireBabyAccess(userId, babyId, minimum)
     if (!access.ok) return error(access.error, access.status)
     const text = action === 'region' ? region : action === 'override' && date ? reason : null
-    if (typeof text === 'string' && text && !(await checkTextContent(text)).ok) return error('请检查输入内容')
+    if (typeof text === 'string' && text && !(await checkUserTextContent(userId, [text], 2)).ok) return error('请检查输入内容')
 
-    const createdMemo = await prisma.$transaction(async db => {
+    const createdMemo = await withBabyWrite(access.access, minimum, async db => {
       if (action === 'choice') {
         const identity = { babyId, product: data.product as string }
         const preference = data.preference as string
         await db.vaccineChoice.upsert({ where: { babyId_product: identity }, create: { ...identity, preference }, update: { preference } })
-        return null
+        return
       }
       if (action === 'alerts') {
         await db.babyMember.update({ where: { babyId_userId: { babyId, userId } },
           data: { growthDue: due as boolean, growthBooking: booking as boolean,
             followupAlert: data.followupAlert as boolean | undefined,
             checkupAlert: data.checkupAlert as boolean | undefined, monthAlert: data.monthAlert as boolean | undefined } })
-        return null
+        return
       }
       if (action === 'region') {
         await db.baby.update({ where: { id: babyId }, data: { vaccineRegion: (region as string).trim() || null } })
-        return null
+        return
       }
       const itemKeys = keys as string[]
       if (action === 'unlink') {
         await db.growthMemoLink.deleteMany({ where: { babyId, memoId: memoId as string, itemKey: { in: itemKeys } } })
-        return null
+        return
       }
       const plan = await loadPlan(db, babyId)
       const pool = action === 'override' ? plan.items : [...plan.items, ...plan.optionalTargets]
@@ -96,7 +97,7 @@ export async function PUT(request: NextRequest) {
           const fields = { date: date as string, reason: (reason as string).trim(), updatedBy: userId }
           await db.vaccineOverride.upsert({ where: { babyId_itemKey: identity }, create: { ...identity, ...fields }, update: fields })
         }
-        return null
+        return
       }
       if (action === 'link' && !await db.memo.findFirst({ where: { id: memoId as string, babyId } })) throw new Conflict('待办不可用')
       if (action === 'book' && targets.some(item => item.fact)) throw new Conflict('已有接种记录，请刷新核对')
@@ -107,7 +108,7 @@ export async function PUT(request: NextRequest) {
       if (targets.some(item => item.memo && (action !== 'book' || !item.memo.completed))) {
         if (targets.every(item => item.memo && (action === 'link' ? item.memo.id === memoId :
           !item.memo.completed && item.memo.id === targets[0].memo?.id &&
-          item.memo.scheduledAt === new Date(scheduledAt as string).toISOString()))) return null
+          item.memo.scheduledAt === new Date(scheduledAt as string).toISOString()))) return
         throw new Conflict('已有关联，请先解除原关联')
       }
       const memo = action === 'link' ? null : await db.memo.create({
@@ -116,8 +117,9 @@ export async function PUT(request: NextRequest) {
       })
       const targetId = action === 'link' ? memoId as string : memo!.id
       await db.growthMemoLink.createMany({ data: itemKeys.map(itemKey => ({ babyId, itemKey, memoId: targetId })) })
-      return memo
+      return memo ?? undefined
     })
+    if (createdMemo === null) return error('成员权限已变更', 403)
     if (createdMemo) {
       await emitMemoCreated(userId, createdMemo, createdMemo.baby).catch(err => {
         logError('Failed to emit memo created webhook', err)

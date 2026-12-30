@@ -7,15 +7,18 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import ts from 'typescript'
 import { babyNavigationHref } from '../lib/stats-navigation.ts'
-import * as composerContext from '../components/record-composer/composer-context.ts'
+import { createJiti } from 'jiti'
+import { canUndoCreation, saveRecord, undoRecord } from '../lib/record-client.ts'
+import { createComposerDraft } from '../lib/record-types.ts'
+import { cancelSleep, wakeDraft, wakePatch } from '../lib/record-timer.ts'
 import {
-  canUndoCreation,
   canWrite,
   clearSavedTimer,
   draftKey,
   editDraft,
   mergeDraft,
   notifyAccessFailure,
+  recordRequest,
   resolveTarget,
   syncSleepTimer,
   withoutBaby,
@@ -81,6 +84,65 @@ test('只允许撤销明确新建且有 ID 的记录，不删除自动合并的�
   assert.equal(canUndoCreation('milestones', 200, 'new'), true)
 })
 
+test('发育观察按北京时间日期创建，撤销时只删除本次创建的记录', async () => {
+  const writes = []
+  const request = async (path, { method, data, onSuccessStatus }) => {
+    writes.push([path, method, data])
+    onSuccessStatus?.(200)
+    return { id: 'new' }
+  }
+  const draft = createComposerDraft('A', '2026-01-01T00:05')
+  await assert.rejects(saveRecord(assert.fail, 'MILESTONE', draft), /请选择/)
+  const saved = await saveRecord(request, 'MILESTONE', { ...draft, skill: 'roll', notes: ' 翻身 ' })
+  await undoRecord(request, saved)
+  assert.deepEqual(writes, [
+    ['/api/milestones?babyId=A', 'PUT', { action: 'save', skill: 'roll', date: '2026-01-01', description: '翻身' }],
+    ['/api/milestones?babyId=A', 'PUT', { action: 'remove', id: 'new' }],
+  ])
+})
+
+test('结束睡眠保留秒和版本；同一分钟内更改入睡时间也拒绝结束和取消', async context => {
+  context.mock.method(Date, 'now', () => Date.parse('2026-01-02T07:00:00+08:00'))
+  const start = '2026-01-01T14:00:23.456Z'
+  const draft = wakeDraft('A', start, 'sleep', '2026-01-02T06:35')
+  const restored = mergeDraft({ ...draft, notes: '夜醒', sleepQuality: '一般' }, wakePatch('A', start, 'sleep'), false)
+  assert.equal(restored.notes, '夜醒')
+  assert.equal(restored.sleepQuality, '一般')
+  const row = { id: 'sleep', sleepStartTime: start, sleepEndTime: null }
+  const writes = []
+  const request = async (path, options) => {
+    if (!options) return [row]
+    writes.push([path, options])
+    return row
+  }
+  const version = '2026-01-01T14:02:00.000Z'
+  const saved = await saveRecord(request, 'SLEEP', draft, version)
+  assert.equal(saved.undo, null)
+  assert.match(writes[0][0], /expectOpen=true/)
+  assert.equal(writes[0][1].data.sleepStartTime, start)
+  assert.equal(writes[0][1].data.expectedUpdatedAt, version)
+  await cancelSleep(request, 'A', 'sleep', start)
+  assert.match(writes[1][0], /expectedOngoingStart=2026-01-01T14%3A00%3A23.456Z/)
+  row.sleepStartTime = '2026-01-01T14:00:55.000Z'
+  await assert.rejects(saveRecord(request, 'SLEEP', draft, version), /已变更/)
+  await assert.rejects(cancelSleep(request, 'A', 'sleep', start), /已变更/)
+  assert.equal(writes.length, 2)
+})
+
+test('条件写入的记录冲突不撤销宝宝权限；已切换对象不会再发起写入', async context => {
+  const denied = []
+  let active = true
+  const request = recordRequest('A', babyId => denied.push(babyId), () => active)
+  const fetch = context.mock.method(globalThis, 'fetch', async () => Response.json({ error: '已删除' }, { status: 404 }))
+  await assert.rejects(request('/api/health/id?babyId=A&expectOpen=true', { method: 'DELETE' }), /已变更/)
+  assert.deepEqual(denied, [])
+  await assert.rejects(request('/api/memo', { method: 'POST' }), /已删除/)
+  assert.deepEqual(denied, ['A'])
+  active = false
+  await assert.rejects(request('/api/memo', { method: 'POST' }), /记录对象已变更/)
+  assert.equal(fetch.mock.callCount(), 2)
+})
+
 test('保存只结束对应计时，保留已替换的睡眠或亲喂计时', () => {
   const breast = { kind: 'breast', babyId: 'A', startedAt: 1000 }
   const sleep = { kind: 'sleep', babyId: 'A', startedAt: 1000, recordId: 'sleep-A' }
@@ -123,29 +185,22 @@ function loadComponent(name, imports = {}) {
 }
 
 test('亲喂完成可在保留后台计时的同时核对时长并保存', () => {
-  const { default: Editor } = loadComponent('record-composer/RecordComposerEditor', {
-    './composer-context': composerContext,
-    './record-types': { getRecordTypeMeta: () => ({ label: '亲喂' }), getRecordKind: () => 'feeding' },
-    '@/components/FeedingRecordFields': { default: () => '核对时长' },
-    '@/components/HealthRecordFields': {},
-    '@/components/MemoDraft': {},
-    '@/lib/cache-helpers': {},
-    '@/lib/feeding-records': { getFeedingValidationMessage: () => '' },
-    '@/lib/health-records': {},
-    '@/lib/vaccine-suggestions': {},
-    '@/lib/milestones': {},
-    '@/lib/time': {},
+  const load = createJiti(import.meta.url, {
+    alias: { '@platform/ui': `${process.cwd()}/components/platform-ui.tsx`, '@': process.cwd() },
+    jsx: { runtime: 'automatic' }, tryNative: false, fsCache: false,
+    virtualModules: { react: { ...React, useLayoutEffect: React.useEffect } },
   })
+  const { default: Editor } = load('../components/record-composer/RecordComposerEditor.tsx')
   const render = reviewingTimer => renderToStaticMarkup(React.createElement(Editor, {
     type: 'BREAST_MILK', babies: [{ id: 'A', role: 'OWNER' }],
-    draft: { babyId: 'A', leftBreastDuration: '1', notes: '' },
+    draft: { ...createComposerDraft('A', ''), leftBreastDuration: '1' },
     timer: { kind: 'breast', babyId: 'A', side: 'left', startedAt: 1000, leftSeconds: 0, rightSeconds: 0 },
     timerNow: 61000, reviewingTimer,
   }))
   assert.match(render(false), /正在计时/)
   assert.doesNotMatch(render(false), /保存亲喂记录/)
-  assert.match(render(true), /核对时长.*保存亲喂记录/)
-  assert.doesNotMatch(render(true), /正在计时/)
+  assert.match(render(true), /左侧 · 分钟.*保存亲喂记录/)
+  assert.doesNotMatch(render(true), /正在计时|实时计时/)
 })
 
 test('在 A 页刷新成员列表时清理 B；后退到 B 的预载页面不会恢复旧资料', () => {

@@ -69,3 +69,13 @@ Desktop.ini
 .codebuddy/
 .claude/settings.local.json
 CLAUDE.md
+
+# WeChat Mini Program
+miniprogram/node_modules/
+miniprogram/dist/
+miniprogram/**/*.key
+miniprogram/preview*.png
+miniprogram/preview*.jpg
+miniprogram/.env.local
+miniprogram/project.private.config.json
+miniprogram/.swc/

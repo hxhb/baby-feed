@@ -321,6 +321,10 @@ function intervalMinutes(interval: SleepInterval): number {
 /**
  * 收集所有合法的「已完成」睡眠区间，用于判定某条未结束记录是否已被后续真实记录覆盖。
  */
+export function isValidCompletedSleep(startMs: number, endMs: number): boolean {
+  return sleepDurationError(startMs, endMs) === ''
+}
+
 function collectCompletedSleepBounds(
   records: readonly SleepRecordLike[],
 ): Array<{ startMs: number; endMs: number }> {
@@ -329,8 +333,7 @@ function collectCompletedSleepBounds(
     if (!record.startTime || record.endTime == null) return
     const startMs = toMs(record.startTime)
     const endMs = toMs(record.endTime)
-    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return
-    if (Math.round((endMs - startMs) / MINUTE_MS) > MAX_SLEEP_MINUTES) return
+    if (!isValidCompletedSleep(startMs, endMs)) return
     completed.push({ startMs, endMs })
   })
   return completed
@@ -372,8 +375,7 @@ export function findActiveOngoingSleep(
   records.forEach((record) => {
     if (!record.startTime || record.endTime != null) return
     const startMs = toMs(record.startTime)
-    if (!Number.isFinite(startMs) || startMs >= nowMs) return
-    if (Math.round((nowMs - startMs) / MINUTE_MS) > MAX_SLEEP_MINUTES) return
+    if (!isValidCompletedSleep(startMs, nowMs)) return
     if (isOngoingSupersededByCompleted(startMs, completedBounds, nowMs)) return
     if (!latest || startMs > latest.startMs) {
       latest = { id: record.id, startMs }
@@ -404,8 +406,7 @@ export function calculateMergedDaySleep(
     if (!record.startTime || record.endTime == null) return
     const startMs = toMs(record.startTime)
     const endMs = toMs(record.endTime)
-    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return
-    if (Math.round((endMs - startMs) / MINUTE_MS) > MAX_SLEEP_MINUTES) return
+    if (!isValidCompletedSleep(startMs, endMs)) return
 
     const segStart = Math.max(startMs, dayStartMs)
     const segEnd = Math.min(endMs, dayEndMs)
@@ -458,7 +459,7 @@ export function findReconcilableOpenSleep(
     if (incomingEndMs !== null) {
       if (openStartMs < incomingStartMs - OPEN_SLEEP_RECONCILE_TOLERANCE_MS) return
       if (openStartMs > incomingEndMs) return
-      if (Math.round((incomingEndMs - openStartMs) / MINUTE_MS) > MAX_SLEEP_MINUTES) return
+      if (incomingEndMs - openStartMs > MAX_SLEEP_MINUTES * MINUTE_MS) return
     } else if (Math.abs(openStartMs - incomingStartMs) > OPEN_SLEEP_DUPLICATE_WINDOW_MS) {
       return
     }
@@ -532,8 +533,7 @@ function classifySleepRecords(
     if (ongoing && isOngoingSupersededByCompleted(startMs, completedBounds, nowMs)) return
 
     const endMsRaw = ongoing ? nowMs : toMs(record.endTime as string | Date)
-    if (!Number.isFinite(endMsRaw) || endMsRaw <= startMs) return
-    if (Math.round((endMsRaw - startMs) / MINUTE_MS) > MAX_SLEEP_MINUTES) return
+    if (!isValidCompletedSleep(startMs, endMsRaw)) return
 
     const classification = classifySleepInterval(new Date(startMs), new Date(endMsRaw))
     intervals.push({

@@ -8,9 +8,10 @@ import { statsHref } from '@/lib/stats-navigation'
 import { formatBeijingTime, getBeijingHour, formatDurationChinese, toBeijingISO } from '@/lib/time'
 import { getBeijingDateStr, getBeijingDayRange, getBeijingDaysAgoStr, DAY_MS } from '@/lib/beijing-date'
 import { isCalendarDate } from '@/lib/timeline-location'
-import { notifyAccessFailure } from './record-composer/composer-context'
+import { notifyAccessFailure, recordRequest } from './record-composer/composer-context'
 import { summarizeSleepCoverage, type SleepCycleDay } from '@/lib/sleep-trend'
-import { summarizeDayMetrics, type HealthMetricRecord } from '@/lib/daily-metrics'
+import { breastMilkCount, isMilkFeedingType, summarizeDayMetrics, type HealthMetricRecord } from '@/lib/daily-metrics'
+import { createFamilyClient } from '@/lib/family-client'
 import { dedupeRequest, invalidateRequestCache } from '@/lib/client-request-cache'
 import type { PreloadedTimelineRecord } from '@/lib/server-timeline'
 import type { PrimaryToothCode } from '@/lib/tooth-eruptions'
@@ -89,10 +90,7 @@ function getRecordCategory(record: TimelineRecord): Exclude<TimelineCategory, 'a
 }
 
 function isMilkFeedingRecord(record: TimelineRecord): record is FeedingRecord {
-  return (
-    record.recordType === 'feeding' &&
-    (record.type === 'BREAST_MILK' || record.type === 'BREAST_MILK_BOTTLE' || record.type === 'FORMULA')
-  )
+  return record.recordType === 'feeding' && isMilkFeedingType(record.type)
 }
 
 interface Props {
@@ -468,12 +466,12 @@ export default function TimelineComponent({
     if (revision === 0 && initialBabies.length > 0 && selectedBabyId && selectedBabyId === initialSelectedBabyId) return
     const controller = new AbortController()
     setBabyError(false)
-    readTimeline('/api/babies', selectedBabyId ?? '', controller.signal)
-      .then((data: Baby[]) => {
+    const request = recordRequest(selectedBabyId ?? '', undefined, () => !controller.signal.aborted)
+    createFamilyClient(request).listBabies()
+      .then(data => {
         if (controller.signal.aborted) return
-        if (!Array.isArray(data)) throw new Error('宝宝列表格式错误')
         if (selectedBabyId && !data.some(baby => baby.id === selectedBabyId)) {
-          notifyAccessFailure(new Response(null, { status: 404 }), selectedBabyId)
+          notifyAccessFailure({ status: 404 }, selectedBabyId)
           return
         }
         setBabies(data)
@@ -1021,7 +1019,7 @@ export default function TimelineComponent({
           <div className="rounded-element bg-pink-50/50 border border-pink-100/80 px-2.5 py-2">
             <p className="text-[11px] font-semibold text-pink-600">母乳</p>
             <p className="text-lg font-extrabold text-foreground tabular-nums leading-tight mt-0.5">
-              {timelineSummary.breastFeedingCount + timelineSummary.breastBottleCount}
+              {breastMilkCount(timelineSummary)}
               <span className="text-xs font-medium text-stone-500 ml-0.5">次</span>
             </p>
             <p className="text-[10px] text-stone-500 leading-tight mt-0.5 truncate">

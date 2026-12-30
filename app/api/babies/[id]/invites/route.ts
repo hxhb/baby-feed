@@ -1,15 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import crypto from 'crypto'
 import { auth } from '@/lib/auth'
-import { prisma } from '@/lib/prisma'
 import { noStoreHeaders } from '@/lib/api-helpers'
 import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
 import { safeParseBody, validateId, validateSameOrigin } from '@/lib/validation'
-import { requireBabyAccess } from '@/lib/baby-access'
+import { requireBabyAccess, withBabyWrite } from '@/lib/baby-access'
 import { logError } from '@/lib/logger'
 
-const INVITE_ROLES = ['EDITOR', 'VIEWER'] as const
+import { isInviteRole } from '@/lib/invite'
 
 // POST /api/babies/[id]/invites - create a share code
 export async function POST(
@@ -49,14 +48,17 @@ export async function POST(
       return NextResponse.json({ error: access.error }, { status: access.status, headers: noStoreHeaders })
     }
 
-    const { data: body } = await safeParseBody(request)
-    const requestedRole = typeof body?.role === 'string' ? body.role : 'EDITOR'
-    const role = (INVITE_ROLES as readonly string[]).includes(requestedRole) ? requestedRole : 'EDITOR'
-    const expiresInDays = typeof body?.expiresInDays === 'number' && body.expiresInDays > 0
-      ? Math.min(body.expiresInDays, 30)
-      : 7
+    const { data: body, error } = await safeParseBody(request)
+    if (!body) return NextResponse.json({ error }, { status: 400, headers: noStoreHeaders })
+    const { role = 'EDITOR', expiresInDays = 7 } = body
+    if (!isInviteRole(role)) {
+      return NextResponse.json({ error: '邀请角色必须为 EDITOR 或 VIEWER' }, { status: 400, headers: noStoreHeaders })
+    }
+    if (typeof expiresInDays !== 'number' || !Number.isInteger(expiresInDays) || expiresInDays < 1 || expiresInDays > 30) {
+      return NextResponse.json({ error: '有效期必须为 1 至 30 天的整数' }, { status: 400, headers: noStoreHeaders })
+    }
 
-    const invite = await prisma.babyInvite.create({
+    const invite = await withBabyWrite(access.access, 'OWNER', tx => tx.babyInvite.create({
       data: {
         babyId: id,
         code: crypto.randomBytes(6).toString('hex'),
@@ -66,7 +68,8 @@ export async function POST(
         maxUses: 0,
       },
       select: { id: true, code: true, role: true, expiresAt: true, maxUses: true, usedCount: true },
-    })
+    }))
+    if (!invite) return NextResponse.json({ error: '成员权限已变更' }, { status: 403, headers: noStoreHeaders })
 
     return NextResponse.json({
       ...invite,

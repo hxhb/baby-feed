@@ -5,6 +5,7 @@ import { generateRssToken } from '@/lib/rss-token'
 import { authorizeRssManagement, rssJson, rssMetadataSelect } from '@/lib/rss-management'
 import { safeParseBody, validateId } from '@/lib/validation'
 import { logError } from '@/lib/logger'
+import { requireBabyAccess, withBabyWrite } from '@/lib/baby-access'
 
 type Context = { params: Promise<{ id: string }> }
 
@@ -19,6 +20,10 @@ async function mutate(request: NextRequest, context: Context, action: 'update' |
       const result = await prisma.rssSubscription.deleteMany({ where })
       return result.count ? rssJson({ success: true }) : rssJson({ error: '订阅不存在' }, 404)
     }
+    const existing = await prisma.rssSubscription.findFirst({ where, select: { babyId: true } })
+    if (!existing) return rssJson({ error: '订阅不存在' }, 404)
+    const babyAccess = await requireBabyAccess(access.userId!, existing.babyId)
+    if (!babyAccess.ok) return rssJson({ error: babyAccess.error }, babyAccess.status)
     let config
     const secret = action === 'rotate' ? generateRssToken() : undefined
     if (action === 'update') {
@@ -29,7 +34,7 @@ async function mutate(request: NextRequest, context: Context, action: 'update' |
       config = pickRssConfig(data)
     }
     // Keep the update and returned metadata in one transaction. Ownership is checked on every write.
-    const subscription = await prisma.$transaction(async tx => {
+    const subscription = await withBabyWrite(babyAccess.access, 'VIEWER', async tx => {
       const result = await tx.rssSubscription.updateMany({
         where, data: secret ? { tokenHash: secret.tokenHash } : config!,
       })

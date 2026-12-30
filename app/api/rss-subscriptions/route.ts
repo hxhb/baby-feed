@@ -5,14 +5,15 @@ import { generateRssToken } from '@/lib/rss-token'
 import { authorizeRssManagement, rssJson, rssMetadataSelect } from '@/lib/rss-management'
 import { safeParseBody, validateId } from '@/lib/validation'
 import { logError } from '@/lib/logger'
-import { requireBabyAccess } from '@/lib/baby-access'
+import { getAccessibleBabyIds, requireBabyAccess, withBabyWrite } from '@/lib/baby-access'
 
 export async function GET(request: NextRequest) {
   try {
     const access = await authorizeRssManagement(request)
     if (access.response) return access.response
     const subscriptions = await prisma.rssSubscription.findMany({
-      where: { userId: access.userId }, select: rssMetadataSelect, orderBy: { createdAt: 'desc' },
+      where: { userId: access.userId, babyId: { in: await getAccessibleBabyIds(access.userId!) } },
+      select: rssMetadataSelect, orderBy: { createdAt: 'desc' },
     })
     return rssJson(subscriptions)
   } catch (error) {
@@ -39,7 +40,7 @@ export async function POST(request: NextRequest) {
       return rssJson({ error: babyAccess.error }, babyAccess.status)
     }
 
-    const subscription = await prisma.$transaction(async tx => {
+    const subscription = await withBabyWrite(babyAccess.access, 'VIEWER', async tx => {
       const count = await tx.rssSubscription.count({ where: { userId: access.userId } })
       if (count >= 20) throw new Error('RSS_LIMIT')
       return tx.rssSubscription.create({
@@ -47,6 +48,7 @@ export async function POST(request: NextRequest) {
         select: rssMetadataSelect,
       })
     })
+    if (!subscription) return rssJson({ error: '宝宝不存在' }, 404)
     return rssJson({ ...subscription, token }, 201)
   } catch (error) {
     if (error instanceof Error && error.message === 'BABY_NOT_FOUND') return rssJson({ error: '宝宝不存在' }, 404)

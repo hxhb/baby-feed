@@ -7,7 +7,7 @@ import { validateString, validateId, safeParseBody, validateSameOrigin } from '@
 import { validateActiveSchedule, validateTriggerConfig } from '@/lib/reminder-validation'
 import { noStoreHeaders } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
-import { getAccessibleBabyIds, requireBabyAccess } from '@/lib/baby-access'
+import { getAccessibleBabyIds, requireBabyAccess, withBabyWrite } from '@/lib/baby-access'
 
 // Maximum reminder rules per user
 const MAX_RULES_PER_USER = 50
@@ -162,6 +162,9 @@ export async function POST(request: NextRequest) {
     } = body
 
     // Validate name
+    if (typeof name !== 'string' || !name.trim() || typeof notifyTitle !== 'string' || !notifyTitle.trim()) {
+      return NextResponse.json({ error: '规则名称和通知标题不能为空' }, { status: 400, headers: noStoreHeaders })
+    }
     const nameCheck = validateString(name, '规则名称', 100)
     if (!nameCheck.valid) {
       return NextResponse.json({ error: nameCheck.error }, { status: 400, headers: noStoreHeaders })
@@ -253,7 +256,7 @@ export async function POST(request: NextRequest) {
     // Enforce per-user limit using a transaction
     let rule
     try {
-      rule = await prisma.$transaction(async (tx) => {
+      rule = await withBabyWrite(access.access, 'EDITOR', async tx => {
         const count = await tx.reminderRule.count({
           where: { userId: session.user.id },
         })
@@ -264,13 +267,13 @@ export async function POST(request: NextRequest) {
           data: {
             userId: session.user.id,
             babyId: babyId as string,
-            name: (name as string).trim(),
+            name: name.trim(),
             enabled: typeof enabled === 'boolean' ? enabled : true,
             triggerType: triggerType as string,
             triggerConfig: JSON.stringify(triggerConfig),
             activeSchedule: activeSchedule != null ? JSON.stringify(activeSchedule) : null,
             advanceMinutes: typeof advanceMinutes === 'number' ? advanceMinutes : 0,
-            notifyTitle: (notifyTitle as string).trim(),
+            notifyTitle: notifyTitle.trim(),
             notifyBody: notifyBody != null ? String(notifyBody).trim() : null,
             startsAt: startsAtDate,
             expiresAt: expiresAtDate,
@@ -290,6 +293,7 @@ export async function POST(request: NextRequest) {
       throw txError
     }
 
+    if (!rule) return NextResponse.json({ error: '成员权限已变更' }, { status: 403, headers: noStoreHeaders })
     const response = {
       ...rule,
       babyName: rule.baby.name,

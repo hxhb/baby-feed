@@ -23,7 +23,7 @@ export async function getSiteSettings(): Promise<SiteSettings> {
   } catch (error) {
     logError('查询站点设置失败', error)
     return {
-      allowRegistration: true,
+      allowRegistration: false,
     }
   }
 }

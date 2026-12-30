@@ -4,6 +4,10 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { formatDistanceToNow } from 'date-fns'
 import { zhCN } from 'date-fns/locale'
 import { getBeijingDateStr, getBeijingTimeStr, getBeijingTodayStr } from '@/lib/beijing-date'
+import { currentBaby } from '@/lib/family'
+import type { BabyOption } from '@/lib/record-types'
+import { canWrite } from '@/components/record-composer/composer-context'
+import { webFamily } from '@/lib/web-family-client'
 import {
   Bell,
   Plus,
@@ -45,12 +49,6 @@ interface ReminderLogEntry {
   status: 'success' | 'failed' | 'pending'
   summary: string
   groupLabel: string
-}
-
-interface BabyOption {
-  id: string
-  name: string
-  role?: string
 }
 
 interface Props {
@@ -172,7 +170,7 @@ export default function ReminderManager({ onBack }: Props) {
   const [logsTotal, setLogsTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [logsLoading, setLogsLoading] = useState(false)
-  const [babies, setBabies] = useState<BabyOption[]>([])
+  const [writableBabies, setWritableBabies] = useState<BabyOption[]>([])
   const [defaultBabyId, setDefaultBabyId] = useState('')
   const [pageError, setPageError] = useState('')
 
@@ -258,38 +256,19 @@ export default function ReminderManager({ onBack }: Props) {
     } catch { /* silent */ } finally { setLogsLoading(false) }
   }, [])
 
-  const writableBabies = babies.filter(b => b.role !== 'VIEWER')
-  const isRuleWritable = (babyId: string) => {
-    const baby = babies.find(b => b.id === babyId)
-    return !baby || baby.role !== 'VIEWER'
-  }
+  const isRuleWritable = (babyId: string) => writableBabies.some(baby => baby.id === babyId)
 
   const fetchBabies = useCallback(async () => {
     try {
-      const [babiesRes, profileRes] = await Promise.all([
-        fetch('/api/babies'),
-        fetch('/api/user/profile'),
+      const [choices, profile] = await Promise.all([
+        webFamily.listBabies(),
+        webFamily.getProfile().catch(() => null),
       ])
-      if (babiesRes.ok) {
-        const data = await babiesRes.json()
-        const mapped: BabyOption[] = data.map((b: { id: string; name: string; role?: string }) => ({
-          id: b.id,
-          name: b.name,
-          role: b.role,
-        }))
-        setBabies(mapped)
-
-        const writable = mapped.filter(b => b.role !== 'VIEWER')
-        let defaultId = writable.length > 0 ? writable[0].id : ''
-        if (profileRes.ok) {
-          const profile = await profileRes.json()
-          if (profile.activeBabyId && writable.some(b => b.id === profile.activeBabyId)) {
-            defaultId = profile.activeBabyId
-          }
-        }
-        setDefaultBabyId(defaultId)
-        setFormBabyId(prev => prev || defaultId)
-      }
+      const writable = choices.filter(canWrite)
+      const defaultId = currentBaby(writable, profile?.activeBabyId, 'first')?.id ?? ''
+      setWritableBabies(writable)
+      setDefaultBabyId(defaultId)
+      setFormBabyId(previous => previous || defaultId)
     } catch { /* silent */ }
   }, [])
 

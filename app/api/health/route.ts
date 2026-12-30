@@ -6,12 +6,13 @@ import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
 import { noStoreHeaders, getBeijingDayRange, buildSleepAwareOrClause } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
-import { prepareHealthChange, publishHealthChanges } from '@/lib/health-write-effects'
+import { healthRelations, prepareHealthChange, publishHealthChanges } from '@/lib/health-write-effects'
 import { findReconcilableOpenSleep } from '@/lib/sleep-trend'
 import { syncAutoVaccineReminders } from '@/lib/reminder-auto-vaccine'
 import { completeGrowthBookings } from '@/lib/growth-service'
 import { formatToothNames, groupToothEruptionsByRecord, type PrimaryToothCode } from '@/lib/tooth-eruptions'
-import { requireBabyAccess } from '@/lib/baby-access'
+import { requireBabyAccess, withBabyWrite } from '@/lib/baby-access'
+import { checkHealthTextContent } from '@/lib/wechat-security'
 
 export async function GET(request: NextRequest) {
   try {
@@ -239,7 +240,12 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const result = await prisma.$transaction(async tx => {
+    const moderation = await checkHealthTextContent(session.user.id, typedType, body)
+    if (!moderation.ok) {
+      return NextResponse.json({ error: moderation.reason }, { status: 400, headers: noStoreHeaders })
+    }
+
+    const result = await withBabyWrite(access.access, 'EDITOR', async tx => {
       if (typedType === 'SLEEP' && typedSleepStartTime) {
         const incomingStart = new Date(typedSleepStartTime)
         const incomingEnd = typedSleepEndTime ? new Date(typedSleepEndTime) : null
@@ -253,7 +259,7 @@ export async function POST(request: NextRequest) {
               lte: incomingEnd ?? new Date(incomingStart.getTime() + 24 * 60 * 60 * 1000),
             },
           },
-          include: { baby: true, toothEruptions: true },
+          include: healthRelations,
           orderBy: { sleepStartTime: 'desc' },
         })
 
@@ -280,7 +286,7 @@ export async function POST(request: NextRequest) {
               recordedAt: new Date(recordedAt),
               notes: typedNotes !== undefined ? typedNotes : matchedOpen.notes,
             },
-            include: { baby: true, toothEruptions: true },
+            include: healthRelations,
           })
 
           const change = await prepareHealthChange(tx, session.user.id, matchedOpen, closed)
@@ -316,7 +322,7 @@ export async function POST(request: NextRequest) {
           notes: typedNotes,
           createdBy: session.user.id,
         },
-        include: { baby: true, toothEruptions: true },
+        include: healthRelations,
       })
 
       if (typedType === 'TOOTH_ERUPTION') {
@@ -332,7 +338,7 @@ export async function POST(request: NextRequest) {
       const completed = typedType === 'TOOTH_ERUPTION'
         ? await tx.healthRecord.findFirst({
             where: { id: created.id, babyId },
-            include: { baby: true, toothEruptions: true },
+            include: healthRelations,
           })
         : created
       if (!completed) throw new Error('RECORD_CREATE_CONFLICT')
@@ -350,6 +356,7 @@ export async function POST(request: NextRequest) {
       return { record: completed, change, mode: 'created' as const }
     })
 
+    if (!result) return NextResponse.json({ error: '成员权限已变更' }, { status: 403, headers: noStoreHeaders })
     const { record, change, mode } = result
     if (change) await publishHealthChanges(session.user.id, [change])
 

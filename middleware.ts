@@ -1,6 +1,7 @@
 import { withAuth } from 'next-auth/middleware'
 import type { NextRequestWithAuth } from 'next-auth/middleware'
 import { NextResponse, NextRequest, NextFetchEvent } from 'next/server'
+import { noStoreHeaders } from './lib/api-helpers'
 
 const useSecureCookies = process.env.NEXTAUTH_URL?.startsWith('https://') ?? false
 const cookiePrefix = useSecureCookies ? '__Secure-' : ''
@@ -102,7 +103,7 @@ export default async function middleware(req: NextRequest, event: NextFetchEvent
     if (location) {
       const target = new URL(location, req.nextUrl.origin)
       if (target.pathname === '/login') {
-        return NextResponse.json({ error: '未授权' }, { status: 401 })
+        return NextResponse.json({ error: '未授权' }, { status: 401, headers: noStoreHeaders })
       }
     }
   }

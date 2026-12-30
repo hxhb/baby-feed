@@ -64,19 +64,20 @@ export async function POST(request: NextRequest) {
     }
 
     if (identity) {
-      const user = await prisma.user.findUnique({
-        where: { id: identity.userId },
-        select: { id: true, name: true, email: true, passwordVersion: true, activeBabyId: true },
+      const identityId = identity.id
+      const result = await prisma.$transaction(async tx => {
+        const user = await tx.user.findFirst({
+          where: { authIdentities: { some: { id: identityId } } },
+          select: { id: true, name: true, email: true, passwordVersion: true, activeBabyId: true },
+        })
+        if (!user) return null
+        const { passwordVersion, ...profile } = user
+        return { user: profile, ...await issueTokens(user.id, passwordVersion, tx) }
       })
-      if (!user) {
+      if (!result) {
         return NextResponse.json({ error: '账号不存在' }, { status: 404, headers: noStoreHeaders })
       }
-      const tokens = await issueTokens(user.id, user.passwordVersion)
-      return NextResponse.json({
-        status: 'logged-in',
-        user: { id: user.id, name: user.name, email: user.email, activeBabyId: user.activeBabyId },
-        ...tokens,
-      }, { headers: noStoreHeaders })
+      return NextResponse.json({ status: 'logged-in', ...result }, { headers: noStoreHeaders })
     }
 
     return NextResponse.json({

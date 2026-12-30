@@ -7,7 +7,7 @@ import { getRateLimit } from '@/lib/rate-limit-config'
 import { safeParseBody, validateSameOrigin } from '@/lib/validation'
 import { logError } from '@/lib/logger'
 
-const INVITE_CODE_REGEX = /^[a-f0-9]{12}$/
+import { FAMILY_INVITE_CODE, joinBabyByInvite } from '@/lib/invite'
 
 // POST /api/baby-invites/accept - join a baby through a share code
 export async function POST(request: NextRequest) {
@@ -35,51 +35,20 @@ export async function POST(request: NextRequest) {
 
     const { data: body } = await safeParseBody(request)
     const rawCode = typeof body?.code === 'string' ? body.code.trim().toLowerCase() : ''
-    if (!INVITE_CODE_REGEX.test(rawCode)) {
+    if (!FAMILY_INVITE_CODE.test(rawCode)) {
       return NextResponse.json({ error: '邀请码格式不正确' }, { status: 400, headers: noStoreHeaders })
     }
 
-    const invite = await prisma.babyInvite.findUnique({
-      where: { code: rawCode },
-      include: { baby: { select: { id: true, name: true } } },
-    })
-
-    if (!invite || invite.revokedAt || (invite.expiresAt && invite.expiresAt < new Date())) {
+    const result = await prisma.$transaction(tx => joinBabyByInvite(tx, rawCode, session.user.id))
+    return NextResponse.json(result, { headers: noStoreHeaders })
+  } catch (error) {
+    if (error instanceof Error && error.message === 'INVITE_INVALID') {
       return NextResponse.json({ error: '邀请码已失效' }, { status: 404, headers: noStoreHeaders })
     }
-    if (invite.maxUses > 0 && invite.usedCount >= invite.maxUses) {
+    if (error instanceof Error && error.message === 'INVITE_CONFLICT') {
       return NextResponse.json({ error: '邀请码使用次数已达上限' }, { status: 409, headers: noStoreHeaders })
     }
 
-    const existing = await prisma.babyMember.findUnique({
-      where: { babyId_userId: { babyId: invite.babyId, userId: session.user.id } },
-      select: { id: true },
-    })
-
-    if (!existing) {
-      await prisma.$transaction(async tx => {
-        await tx.babyMember.create({
-          data: {
-            babyId: invite.babyId,
-            userId: session.user.id,
-            role: invite.role,
-            invitedBy: invite.createdBy,
-          },
-        })
-        await tx.babyInvite.update({
-          where: { id: invite.id },
-          data: { usedCount: { increment: 1 } },
-        })
-      })
-    }
-
-    return NextResponse.json({
-      babyId: invite.baby.id,
-      name: invite.baby.name,
-      role: existing ? null : invite.role,
-      alreadyMember: Boolean(existing),
-    }, { headers: noStoreHeaders })
-  } catch (error) {
     logError('加入共享宝宝失败', error)
     return NextResponse.json({ error: '加入失败' }, { status: 500, headers: noStoreHeaders })
   }

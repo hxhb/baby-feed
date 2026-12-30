@@ -4,7 +4,7 @@ import { getServerSession } from '@/lib/server-auth'
 import { getBabyAccess } from '@/lib/baby-access'
 import { getBeijingToday } from '@/lib/time'
 import { getBeijingDateStr, getBeijingDayRange, buildSleepAwareOrClause, splitDurationByBeijingDay, SLEEP_QUERY_PADDING_MS } from '@/lib/api-helpers'
-import { MAX_SLEEP_MINUTES } from '@/lib/sleep-trend'
+import { isValidCompletedSleep } from '@/lib/sleep-trend'
 import type { PrimaryToothCode } from '@/lib/tooth-eruptions'
 import { selectTimelineLocation, type TimelineLocation } from '@/lib/timeline-location'
 import { notFound } from 'next/navigation'
@@ -129,8 +129,7 @@ export async function getTimelineValidDates(userId: string, babyId: string): Pro
     if (record.type === 'SLEEP' && record.sleepStartTime) {
       validDates.add(getBeijingDateStr(record.sleepStartTime))
       if (record.sleepEndTime) {
-        const durationMin = Math.round((record.sleepEndTime.getTime() - record.sleepStartTime.getTime()) / 60_000)
-        if (durationMin > 0 && durationMin <= MAX_SLEEP_MINUTES) {
+        if (isValidCompletedSleep(record.sleepStartTime.getTime(), record.sleepEndTime.getTime())) {
           splitDurationByBeijingDay(record.sleepStartTime.getTime(), record.sleepEndTime.getTime(), date => validDates.add(date))
         }
       }

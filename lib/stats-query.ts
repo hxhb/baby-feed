@@ -1,5 +1,5 @@
 import { getBeijingDateStr, getBeijingDayRange } from './api-helpers.ts'
-import { MAX_SLEEP_MINUTES } from './sleep-trend.ts'
+import { isValidCompletedSleep } from './sleep-trend.ts'
 
 export const STATS_DAY_INCLUDE_TOKENS = [
   'feeding',
@@ -107,8 +107,7 @@ export function buildMergedDaySleepSegments(
 
     const recordStartMs = record.sleepStartTime.getTime()
     const recordEndMs = record.sleepEndTime.getTime()
-    if (recordEndMs <= recordStartMs) continue
-    if (Math.round((recordEndMs - recordStartMs) / 60000) > MAX_SLEEP_MINUTES) continue
+    if (!isValidCompletedSleep(recordStartMs, recordEndMs)) continue
 
     const startMs = Math.max(recordStartMs, dayStartMs)
     const endMs = Math.min(recordEndMs, dayEndMs + 1)

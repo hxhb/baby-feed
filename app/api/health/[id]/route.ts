@@ -2,20 +2,31 @@ import { NextRequest, NextResponse } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { validateHealthInput, validateId, safeParseBody, validateSameOrigin } from '@/lib/validation'
+import { validateEnum, validateHealthInput, validateId, safeParseBody, validateSameOrigin, type HealthType } from '@/lib/validation'
 import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
 import { noStoreHeaders } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
 import { emitHealthDeleted } from '@/lib/webhook-service'
-import { healthFieldsChanged, prepareHealthChange, publishHealthChanges } from '@/lib/health-write-effects'
+import { healthFieldsChanged, healthRelations, prepareHealthChange, publishHealthChanges } from '@/lib/health-write-effects'
 import { assertCurrentVersion, isWriteVersion, nextWriteVersion } from '@/lib/write-version'
 import type { Prisma } from '@/app/generated/prisma/client'
 import { rescheduleIntervalRulesForRecordChange } from '@/lib/reminder-rescheduler'
 import { syncAutoVaccineReminders } from '@/lib/reminder-auto-vaccine'
 import { completeGrowthBookings } from '@/lib/growth-service'
 import { formatToothNames, type PrimaryToothCode } from '@/lib/tooth-eruptions'
-import { requireBabyAccess } from '@/lib/baby-access'
+import { requireBabyAccess, withBabyWrite } from '@/lib/baby-access'
+import { checkHealthTextContent } from '@/lib/wechat-security'
+
+function sleepWriteCondition(request: NextRequest, record: { type: string; sleepEndTime: Date | null }, expectedStart?: string) {
+  const flags = request.nextUrl.searchParams.getAll('expectOpen')
+  if (flags.length > 1 || !validateEnum(flags[0], ['true', 'false'], 'expectOpen').valid) {
+    return NextResponse.json({ error: 'expectOpen 参数无效' }, { status: 400, headers: noStoreHeaders })
+  }
+  if (!expectedStart && flags[0] !== 'true') return {}
+  if (record.type !== 'SLEEP' || record.sleepEndTime !== null) throw new Error('RECORD_UPDATE_CONFLICT')
+  return { type: 'SLEEP', sleepEndTime: null }
+}
 
 async function touchLinkedVisit(tx: Prisma.TransactionClient, babyId: string, visitKey: string | null, userId: string) {
   if (!visitKey) return
@@ -111,7 +122,7 @@ export async function PUT(
         id,
         babyId,
       },
-      include: { baby: true, toothEruptions: true }
+      include: healthRelations,
     })
 
     if (!existingRecord) {
@@ -121,6 +132,8 @@ export async function PUT(
       return NextResponse.json({ error: '记录已被其他请求修改，请刷新后重试' }, { status: 409, headers: noStoreHeaders })
     }
 
+    const condition = sleepWriteCondition(request, existingRecord)
+    if (condition instanceof NextResponse) return condition
     const nextType = typeof type === 'string' ? type : existingRecord.type
     if (existingRecord.visitKey && (nextType !== existingRecord.type || existingRecord.headCircumference != null)) {
       return NextResponse.json({ error: '请从成长日历的儿保到访记录修改此项测量' }, { status: 409, headers: noStoreHeaders })
@@ -173,7 +186,8 @@ export async function PUT(
       vitaminDGiven: vitaminDGiven === undefined ? existingRecord.vitaminDGiven : vitaminDGiven,
       customName: customName === undefined ? existingRecord.customName : customName,
       toothCodes: toothCodes === undefined && nextType === 'TOOTH_ERUPTION'
-        ? existingRecord.toothEruptions.map(item => item.toothCode) : toothCodes,
+        ? existingRecord.toothEruptions.map(item => item.toothCode)
+        : toothCodes,
       sleepStartTime: body.sleepStartTime === undefined ? (existingRecord.sleepStartTime ? existingRecord.sleepStartTime.toISOString() : null) : body.sleepStartTime,
       sleepEndTime: body.sleepEndTime === undefined ? (existingRecord.sleepEndTime ? existingRecord.sleepEndTime.toISOString() : null) : body.sleepEndTime,
       sleepQuality: body.sleepQuality === undefined ? existingRecord.sleepQuality : body.sleepQuality,
@@ -278,10 +292,15 @@ export async function PUT(
       return NextResponse.json(existingRecord, { headers: noStoreHeaders })
     }
 
-    const change = await prisma.$transaction(async tx => {
+    const moderation = await checkHealthTextContent(session.user.id, nextType as HealthType, body)
+    if (!moderation.ok) {
+      return NextResponse.json({ error: moderation.reason }, { status: 400, headers: noStoreHeaders })
+    }
+
+    const change = await withBabyWrite(access.access, 'EDITOR', async tx => {
       await assertCurrentVersion(tx.healthRecord.findFirst({ where: { id, babyId }, select: { updatedAt: true } }), existingRecord.updatedAt)
       const claimed = await tx.healthRecord.updateMany({
-        where: { id, babyId },
+        where: { id, babyId, ...condition },
         data: { ...normalizedData, updatedAt: nextWriteVersion(existingRecord.updatedAt) },
       })
       if (claimed.count !== 1) throw new Error('RECORD_UPDATE_CONFLICT')
@@ -297,7 +316,7 @@ export async function PUT(
       }
       const updated = await tx.healthRecord.findFirst({
         where: { id, babyId },
-        include: { baby: true, toothEruptions: true },
+        include: healthRelations,
       })
       if (!updated) throw new Error('RECORD_UPDATE_CONFLICT')
       await touchLinkedVisit(tx, babyId, updated.visitKey, session.user.id)
@@ -314,6 +333,7 @@ export async function PUT(
       return change
     })
 
+    if (!change) return NextResponse.json({ error: '成员权限已变更' }, { status: 403, headers: noStoreHeaders })
     await publishHealthChanges(session.user.id, [change])
     return NextResponse.json(change.newRecord, { headers: noStoreHeaders })
   } catch (error) {
@@ -393,15 +413,16 @@ export async function DELETE(
       return NextResponse.json({ error: '记录不存在' }, { status: 404, headers: noStoreHeaders })
     }
 
-    if (expectedStart && (existingRecord.type !== 'SLEEP' || existingRecord.sleepEndTime ||
-      existingRecord.sleepStartTime?.toISOString() !== expectedStart)) {
+    const condition = sleepWriteCondition(request, existingRecord, expectedStart)
+    if (condition instanceof NextResponse) return condition
+    if (expectedStart && existingRecord.sleepStartTime?.toISOString() !== expectedStart) {
       return NextResponse.json({ error: '睡眠已结束或入睡时间已变更，未删除记录' }, { status: 409, headers: noStoreHeaders })
     }
 
-    await prisma.$transaction(async tx => {
+    const removed = await withBabyWrite(access.access, 'EDITOR', async tx => {
       await assertCurrentVersion(tx.healthRecord.findFirst({ where: { id, babyId }, select: { updatedAt: true } }), existingRecord.updatedAt)
       const deleted = await tx.healthRecord.deleteMany({
-        where: { id, babyId, ...(expectedStart && { type: 'SLEEP', sleepEndTime: null }) },
+        where: { id, babyId, ...condition },
       })
       if (deleted.count !== 1) throw new Error('RECORD_UPDATE_CONFLICT')
       await touchLinkedVisit(tx, babyId, existingRecord.visitKey, session.user.id)
@@ -422,6 +443,7 @@ export async function DELETE(
       }
     })
 
+    if (removed === null) return NextResponse.json({ error: '成员权限已变更' }, { status: 403, headers: noStoreHeaders })
     await emitHealthDeleted(session.user.id, existingRecord).catch(error => {
       logError('Failed to emit health deleted webhook', error)
     })
@@ -429,6 +451,7 @@ export async function DELETE(
     revalidatePath('/')
     revalidatePath('/stats')
     revalidatePath('/timeline')
+    revalidatePath('/growth')
     revalidatePath('/add')
 
     return NextResponse.json({ success: true }, { headers: noStoreHeaders })

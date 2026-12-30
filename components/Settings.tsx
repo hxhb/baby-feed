@@ -3,9 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { signOut } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
-import { getBeijingDateStr, getBeijingTodayStr } from '@/lib/beijing-date'
+import { getBeijingDateStr } from '@/lib/beijing-date'
 import { extractDateStr } from '@/lib/time'
+import { BabyForm, NicknameForm } from '@/lib/ui/ProfileForms'
 import { useCopyToast } from '@/components/CopyToast'
+import { notifyAccessFailure } from '@/components/record-composer/composer-context'
 import {
   Baby,
   PlusCircle,
@@ -26,15 +28,14 @@ import {
   Rss,
   Bell,
   LayoutGrid,
-  Loader2,
-  Mars,
-  Venus,
 } from 'lucide-react'
 import AdaptiveDialog from '@/components/AdaptiveDialog'
 import AccountDangerZone from '@/components/AccountDangerZone'
 import BabySharing from '@/components/BabySharing'
 import SystemVersion from '@/components/SystemVersion'
 import { clearPrivateClientState } from '@/lib/client-cache'
+import { currentBaby } from '@/lib/family'
+import { webFamily } from '@/lib/web-family-client'
 
 interface BabyInfo {
   id: string
@@ -71,25 +72,17 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
   const [openMenuBabyId, setOpenMenuBabyId] = useState<string | null>(null)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const [currentActiveBabyId, setCurrentActiveBabyId] = useState<string | null>(
-    initialActiveBabyId ?? (initialBabies.length > 0 ? initialBabies[0].id : null)
+    currentBaby(initialBabies, initialActiveBabyId, 'first')?.id ?? null
   )
   const { copyToClipboard } = useCopyToast()
   
   // 宝宝表单
-  const [babyName, setBabyName] = useState('')
-  const [birthDate, setBirthDate] = useState('')
-  const [gender, setGender] = useState<'MALE' | 'FEMALE'>('MALE')
   const [babySaving, setBabySaving] = useState(false)
-  const [babyError, setBabyError] = useState('')
   const [babyListError, setBabyListError] = useState('')
+  const [nameLoading, setNameLoading] = useState(false)
   const babyDialogRef = useRef<HTMLDivElement>(null)
   const babyDialogPreviousFocusRef = useRef<HTMLElement | null>(null)
 
-  // 用户名表单
-  const [newName, setNewName] = useState(userName)
-  const [nameLoading, setNameLoading] = useState(false)
-  const [nameSuccess, setNameSuccess] = useState(false)
-  const [nameError, setNameError] = useState('')
 
   // 密码表单
   const [currentPassword, setCurrentPassword] = useState('')
@@ -143,58 +136,33 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
 
   const fetchBabies = async () => {
     try {
-      const response = await fetch('/api/babies')
-      if (response.ok) {
-        const data = await response.json()
-        if (Array.isArray(data)) {
-          setBabies(data)
-        } else {
-          setBabies([])
-        }
-      }
+      const data = await webFamily.listBabies()
+      setBabies(data)
+      setCurrentActiveBabyId(previous => currentBaby(data, previous, 'first')?.id ?? null)
     } catch (error) {
       console.error('获取婴儿列表失败:', error)
+      setBabyListError('获取宝宝列表失败，请刷新重试')
     } finally {
       setLoading(false)
     }
   }
 
   // =============== 宝宝管理 ===============
-  const handleSaveBaby = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (babySaving) return
+  function refreshRecords() {
+    window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))
+    router.refresh()
+  }
 
-    const trimmedName = babyName.trim()
-    if (!trimmedName || !birthDate) {
-      setBabyError('请填写完整信息')
-      return
-    }
+  async function refreshFamily() {
+    await fetchBabies()
+    refreshRecords()
+  }
 
-    const isEditing = activeModal === 'editBaby'
-    if (isEditing && !editingBaby) return
-
-    setBabySaving(true)
-    setBabyError('')
-    try {
-      const response = await fetch(isEditing ? `/api/babies/${editingBaby?.id}` : '/api/babies', {
-        method: isEditing ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: trimmedName, birthDate, gender }),
-      })
-      const result = await response.json().catch(() => null)
-
-      if (!response.ok) throw new Error(result?.error || (isEditing ? '更新失败' : '添加失败'))
-
-      await fetchBabies()
-      window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))
-      router.refresh()
-      closeModal()
-    } catch (saveError) {
-      console.error(isEditing ? '更新失败:' : '添加失败:', saveError)
-      setBabyError(saveError instanceof Error ? saveError.message : '保存失败，请重试')
-    } finally {
-      setBabySaving(false)
-    }
+  async function activateBaby(id: string) {
+    await webFamily.selectBaby(id)
+    await fetchBabies()
+    setCurrentActiveBabyId(id)
+    refreshRecords()
   }
 
   const handleCopyBabyId = async (id: string) => {
@@ -206,41 +174,23 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
 
     setBabyListError('')
     try {
-      const response = await fetch(`/api/babies/${id}`, { method: 'DELETE' })
-      if (response.ok) {
-        // If the deleted baby was active, reset to first remaining baby
-        if (currentActiveBabyId === id) {
-          const remaining = babies.filter(b => b.id !== id)
-          const newActiveId = remaining.length > 0 ? remaining[0].id : null
-          setCurrentActiveBabyId(newActiveId)
-          if (newActiveId) {
-            fetch('/api/user/profile', {
-              method: 'PUT',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ activeBabyId: newActiveId })
-            }).catch(() => {})
-          }
-        }
-        fetchBabies()
-        window.dispatchEvent(new CustomEvent('baby-feed:access-revoked', { detail: { babyId: id, status: 404 } }))
-        window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))
-        router.refresh()
-      } else {
-        const data = await response.json().catch(() => null)
-        setBabyListError(data?.error || '删除宝宝失败')
+      await webFamily.deleteBaby(id)
+      notifyAccessFailure({ status: 404 }, id)
+      if (currentActiveBabyId === id) {
+        const next = babies.find(baby => baby.id !== id)
+        setCurrentActiveBabyId(next?.id ?? null)
+        if (next) await webFamily.selectBaby(next.id).catch(() => undefined)
       }
+      await fetchBabies()
+      refreshRecords()
     } catch (error) {
       console.error('删除失败:', error)
-      setBabyListError('删除宝宝失败，请重试')
+      setBabyListError(error instanceof Error ? error.message : '删除宝宝失败，请重试')
     }
   }
 
   const openEditBabyModal = (baby: BabyInfo) => {
     setEditingBaby(baby)
-    setBabyName(baby.name)
-    setBirthDate(extractDateStr(baby.birthDate))
-    setGender(baby.gender as 'MALE' | 'FEMALE')
-    setBabyError('')
     setActiveModal('editBaby')
   }
 
@@ -248,62 +198,22 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
     setOpenMenuBabyId(null)
     setBabyListError('')
     try {
-      const response = await fetch('/api/user/profile', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ activeBabyId: babyId })
-      })
-      if (response.ok) {
-        setCurrentActiveBabyId(babyId)
-        window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))
-        router.refresh()
-      } else {
-        const data = await response.json().catch(() => null)
-        setBabyListError(data?.error || '切换活动宝宝失败')
-      }
+      await webFamily.selectBaby(babyId)
+      setCurrentActiveBabyId(babyId)
+      refreshRecords()
     } catch (error) {
       console.error('设置活动宝宝失败:', error)
-      setBabyListError('切换活动宝宝失败，请重试')
+      setBabyListError(error instanceof Error ? error.message : '切换活动宝宝失败，请重试')
     }
   }
 
   // =============== 修改用户名 ===============
-  const handleUpdateName = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setNameError('')
-    setNameSuccess(false)
-
-    const trimmed = newName.trim()
-    if (!trimmed) {
-      setNameError('请输入用户名')
-      return
-    }
-    if (trimmed === displayName) {
-      setNameError('新用户名与当前一致')
-      return
-    }
-
+  const handleUpdateName = async (name: string) => {
     setNameLoading(true)
     try {
-      const response = await fetch('/api/user/profile', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: trimmed })
-      })
-
-      if (response.ok) {
-        const data = await response.json()
-        setDisplayName(data.name)
-        setNewName(data.name)
-        setNameSuccess(true)
-        window.location.reload()
-      } else {
-        const data = await response.json()
-        setNameError(data.error || '修改失败')
-      }
-    } catch (error) {
-      console.error('修改用户名失败:', error)
-      setNameError('修改失败，请重试')
+      const data = await webFamily.updateProfile({ name })
+      setDisplayName(data.name)
+      window.location.reload()
     } finally {
       setNameLoading(false)
     }
@@ -364,15 +274,6 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
   const closeModal = useCallback(() => {
     setActiveModal(null)
     setEditingBaby(null)
-    // 重置宝宝表单
-    setBabyName('')
-    setBirthDate('')
-    setGender('MALE')
-    setBabyError('')
-    // 重置用户名表单
-    setNewName(displayName)
-    setNameError('')
-    setNameSuccess(false)
     // 重置密码表单
     setCurrentPassword('')
     setNewPassword('')
@@ -381,7 +282,7 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
     setShowNewPassword(false)
     setPasswordError('')
     setPasswordSuccess(false)
-  }, [displayName])
+  }, [])
 
   const babyDialogOpen = activeModal === 'addBaby' || activeModal === 'editBaby'
 
@@ -435,9 +336,7 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
   useEffect(() => {
     if (activeModal !== 'editName' && activeModal !== 'changePassword') return
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      if (activeModal === 'editName' && nameLoading) return
-      if (activeModal === 'changePassword' && passwordLoading) return
+      if (event.key !== 'Escape' || nameLoading || passwordLoading) return
       event.preventDefault()
       closeModal()
     }
@@ -482,7 +381,6 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
                   <button
                     onClick={() => {
                       setAccountMenuOpen(false)
-                      setNewName(displayName)
                       setActiveModal('editName')
                     }}
                     className="flex w-full items-center gap-2 px-3 py-2 text-sm text-foreground-soft hover:bg-surface-muted transition"
@@ -594,10 +492,7 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
           <h2 className="text-lg font-bold text-foreground">宝宝管理</h2>
           <button
             onClick={() => {
-              setBabyName('')
-              setBirthDate('')
-              setGender('MALE')
-              setBabyError('')
+              setEditingBaby(null)
               setActiveModal('addBaby')
             }}
             className="mobile-touch-target inline-flex w-full items-center justify-center rounded-xl bg-orange-50 px-3 py-2 text-sm font-semibold text-brand-700 transition hover:bg-orange-100 sm:w-auto"
@@ -612,7 +507,6 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
             {babyListError}
           </div>
         )}
-
         {babies.length === 0 ? (
           <div className="text-center py-8 text-foreground-muted">
             <Baby size={48} className="mx-auto mb-2 text-foreground-subtle" />
@@ -709,7 +603,8 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
         )}
       </div>
 
-      <BabySharing babies={babies} onChanged={fetchBabies} />
+      <BabySharing babies={babies} activeId={currentActiveBabyId} choose={handleSetActiveBaby}
+        onChanged={refreshFamily} onJoined={activateBaby} name={displayName} />
 
       <AccountDangerZone />
 
@@ -748,174 +643,42 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
             </button>
           </header>
 
-          <form onSubmit={handleSaveBaby} className="flex min-h-0 flex-1 flex-col">
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-5 sm:px-5">
-              {babyError ? (
-                <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">
-                  {babyError}
-                </div>
-              ) : null}
-
-              <div>
-                <label htmlFor="baby-name" className="mb-2 block text-sm font-medium text-foreground-soft">宝宝姓名</label>
-                <input
-                  id="baby-name"
-                  type="text"
-                  value={babyName}
-                  onChange={(e) => { setBabyName(e.target.value); setBabyError('') }}
-                  required
-                  autoComplete="name"
-                  data-autofocus
-                  className="min-h-12 w-full rounded-lg border border-border-strong px-3.5 text-base outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 sm:text-sm"
-                  placeholder="请输入宝宝姓名"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="baby-birth-date" className="mb-2 block text-sm font-medium text-foreground-soft">出生日期</label>
-                <input
-                  id="baby-birth-date"
-                  type="date"
-                  value={birthDate}
-                  max={getBeijingTodayStr()}
-                  onChange={(e) => { setBirthDate(e.target.value); setBabyError('') }}
-                  required
-                  className="min-h-12 w-full min-w-0 rounded-lg border border-border-strong px-3.5 text-base outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 sm:text-sm"
-                />
-              </div>
-
-              <fieldset>
-                <legend className="mb-2 text-sm font-medium text-foreground-soft">性别</legend>
-                <div className="grid grid-cols-2 gap-2 rounded-lg bg-surface-sunken p-1" role="radiogroup" aria-label="宝宝性别">
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={gender === 'MALE'}
-                    onClick={() => setGender('MALE')}
-                    className={`flex min-h-11 items-center justify-center gap-2 rounded-md px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
-                      gender === 'MALE' ? 'bg-white text-brand-700 shadow-sm' : 'text-foreground-soft hover:text-foreground'
-                    }`}
-                  >
-                    <Mars size={17} />男宝
-                  </button>
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={gender === 'FEMALE'}
-                    onClick={() => setGender('FEMALE')}
-                    className={`flex min-h-11 items-center justify-center gap-2 rounded-md px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 ${
-                      gender === 'FEMALE' ? 'bg-white text-pink-700 shadow-sm' : 'text-foreground-soft hover:text-foreground'
-                    }`}
-                  >
-                    <Venus size={17} />女宝
-                  </button>
-                </div>
-              </fieldset>
-            </div>
-
-            <footer className="border-t border-border-strong px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] pt-3 sm:px-5 sm:pb-4">
-              <button
-                type="submit"
-                disabled={babySaving}
-                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
-              >
-                {babySaving ? <Loader2 size={17} className="animate-spin" /> : null}
-                {babySaving ? '保存中' : activeModal === 'editBaby' ? '保存修改' : '添加宝宝'}
-              </button>
-            </footer>
-          </form>
+          <BabyForm client={webFamily} initial={editingBaby ?? undefined} onBusy={setBabySaving}
+            onSaved={async id => {
+              if (editingBaby) await refreshFamily()
+              else await activateBaby(id)
+              closeModal()
+            }} />
         </AdaptiveDialog>
       )}
 
       {/* 修改用户名弹窗 */}
       {activeModal === 'editName' && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="settings-edit-name-title"
-          onMouseDown={(e) => { if (e.target === e.currentTarget && !nameLoading) closeModal() }}
-        >
-          <div
-            className="w-full max-w-md rounded-t-3xl bg-white p-5 pb-safe shadow-2xl sm:rounded-2xl sm:p-6"
-          >
+        <AdaptiveDialog labelledBy="settings-edit-name-title" maxWidthClassName="sm:max-w-md"
+          onDismiss={() => { if (!nameLoading) closeModal() }}>
+          <div className="overflow-y-auto p-5 pb-safe sm:p-6">
             <div className="mx-auto mb-4 h-1.5 w-12 rounded-full bg-surface-deep sm:hidden" />
             <div className="flex items-center justify-between mb-6">
               <h3 id="settings-edit-name-title" className="text-xl font-bold text-foreground">修改用户名</h3>
-              <button
-                type="button"
-                aria-label="关闭"
-                disabled={nameLoading}
-                onClick={closeModal}
-                className="mobile-touch-target inline-flex items-center justify-center rounded-full p-2 text-foreground-subtle transition hover:bg-surface-sunken hover:text-foreground-soft disabled:opacity-40"
-              >
+              <button type="button" aria-label="关闭" disabled={nameLoading} onClick={closeModal} className="mobile-touch-target inline-flex items-center justify-center rounded-full p-2 text-foreground-subtle transition hover:bg-surface-sunken hover:text-foreground-soft disabled:opacity-40">
                 <X size={20} />
               </button>
             </div>
 
-            {nameSuccess ? (
-              <div className="flex flex-col items-center py-8">
-                <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mb-4">
-                  <Check size={32} className="text-green-600" />
-                </div>
-                <p className="text-lg font-medium text-foreground">用户名修改成功</p>
-              </div>
-            ) : (
-              <form onSubmit={handleUpdateName} className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-foreground-soft mb-2">
-                    新用户名
-                  </label>
-                  <input
-                    type="text"
-                    value={newName}
-                    onChange={(e) => setNewName(e.target.value)}
-                    required
-                    maxLength={50}
-                    className="w-full px-4 py-3 border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none"
-                    placeholder="请输入新用户名"
-                  />
-                </div>
-
-                {nameError && (
-                  <p className="text-sm text-red-600 bg-red-50 p-3 rounded-lg">{nameError}</p>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={nameLoading}
-                  className="mobile-touch-target w-full py-3 px-4 gradient-primary shadow-elevated disabled:opacity-50 text-white font-medium rounded-xl transition"
-                >
-                  {nameLoading ? '保存中...' : '保存'}
-                </button>
-              </form>
-            )}
+            <NicknameForm name={displayName} save={handleUpdateName} />
           </div>
-        </div>
+        </AdaptiveDialog>
       )}
 
       {/* 修改密码弹窗 */}
       {activeModal === 'changePassword' && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="settings-change-password-title"
-          onMouseDown={(e) => { if (e.target === e.currentTarget && !passwordLoading) closeModal() }}
-        >
-          <div
-            className="w-full max-w-md rounded-t-3xl bg-white p-5 pb-safe shadow-2xl sm:rounded-2xl sm:p-6"
-          >
+        <AdaptiveDialog labelledBy="settings-change-password-title" maxWidthClassName="sm:max-w-md"
+          onDismiss={() => { if (!passwordLoading) closeModal() }}>
+          <div className="overflow-y-auto p-5 pb-safe sm:p-6">
             <div className="mx-auto mb-4 h-1.5 w-12 rounded-full bg-surface-deep sm:hidden" />
             <div className="flex items-center justify-between mb-6">
               <h3 id="settings-change-password-title" className="text-xl font-bold text-foreground">修改密码</h3>
-              <button
-                type="button"
-                aria-label="关闭"
-                disabled={passwordLoading}
-                onClick={closeModal}
-                className="mobile-touch-target inline-flex items-center justify-center rounded-full p-2 text-foreground-subtle transition hover:bg-surface-sunken hover:text-foreground-soft disabled:opacity-40"
-              >
+              <button type="button" aria-label="关闭" disabled={passwordLoading} onClick={closeModal} className="mobile-touch-target inline-flex items-center justify-center rounded-full p-2 text-foreground-subtle transition hover:bg-surface-sunken hover:text-foreground-soft disabled:opacity-40">
                 <X size={20} />
               </button>
             </div>
@@ -1005,7 +768,7 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
               </form>
             )}
           </div>
-        </div>
+        </AdaptiveDialog>
       )}
 
     </div>

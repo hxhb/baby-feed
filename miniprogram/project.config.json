@@ -1,0 +1,12 @@
+{
+  "miniprogramRoot": "dist/",
+  "appid": "touristappid",
+  "projectname": "baby-feed-miniprogram",
+  "compileType": "miniprogram",
+  "setting": {
+    "urlCheck": false,
+    "es6": false,
+    "postcss": false,
+    "minified": false
+  }
+}

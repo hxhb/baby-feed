@@ -272,8 +272,17 @@ test('取消计时不能删除已结束或被修改的睡眠', async () => {
     { method: 'DELETE', headers: { origin, 'x-test-member': owner } },
   ), { params: Promise.resolve({ id }) })
   assert.equal((await cancel('')).status, 400)
+  assert.equal((await cancel(`${start.toISOString()}&expectOpen=invalid`)).status, 400)
+  assert.equal((await cancel(`${start.toISOString()}&expectOpen=true&expectOpen=false`)).status, 400)
+  assert.equal((await cancel('2026-01-01T13:00:00.000Z&expectOpen=true')).status, 409)
   assert.equal((await cancel('2026-01-01T13:00:00.000Z')).status, 409)
-  await prisma.healthRecord.update({ where: { id }, data: { sleepEndTime: new Date('2026-01-01T22:00:00Z') } })
+  const close = () => {
+    const update = request(`health/${id}`, { sleepEndTime: '2026-01-01T22:00:00Z' }, editor)
+    update.nextUrl.searchParams.set('expectOpen', 'true')
+    return health.PUT(update, { params: Promise.resolve({ id }) })
+  }
+  assert.equal((await close()).status, 200)
+  assert.equal((await close()).status, 409)
   assert.equal((await cancel(start.toISOString())).status, 409)
   await prisma.healthRecord.update({ where: { id }, data: { sleepEndTime: null } })
   assert.equal((await cancel(start.toISOString())).status, 200)

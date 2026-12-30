@@ -357,16 +357,16 @@ fi
 
 # ══════════════════════════════════════════════════════════════
 section "[14/14] 未认证访问测试"
-echo "  (middleware 返回 307 redirect = 认证拦截正常)"
+echo "  (middleware 返回 401 JSON 表示认证拦截正常)"
 SAVE_AUTH="$USE_AUTH"; USE_AUTH=0
 
-test_api GET "/api/user/profile"      "未认证-用户信息（应307）"  "" "307"
-test_api GET "/api/babies"            "未认证-婴儿列表（应307）"  "" "307"
-test_api GET "/api/feeding"           "未认证-喂养记录（应307）"  "" "307"
-test_api GET "/api/health"            "未认证-健康记录（应307）"  "" "307"
-test_api GET "/api/memo"              "未认证-备忘录（应307）"    "" "307"
-test_api GET "/api/stats?babyId=test" "未认证-统计（应307）"      "" "307"
-test_api GET "/api/user/api-keys"     "未认证-API Key（应307）"   "" "307"
+test_api GET "/api/user/profile"      "未认证-用户信息"  "" "401"
+test_api GET "/api/babies"            "未认证-婴儿列表"  "" "401"
+test_api GET "/api/feeding"           "未认证-喂养记录"  "" "401"
+test_api GET "/api/health"            "未认证-健康记录"  "" "401"
+test_api GET "/api/memo"              "未认证-备忘录"    "" "401"
+test_api GET "/api/stats?babyId=test" "未认证-统计"      "" "401"
+test_api GET "/api/user/api-keys"     "未认证-API Key"   "" "401"
 
 USE_AUTH="$SAVE_AUTH"
 

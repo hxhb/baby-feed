@@ -7,6 +7,7 @@ import crypto from 'crypto'
 import { validateUrl } from './validation'
 import { vaccineReminderIsCurrent } from './reminder-auto-vaccine'
 import { inGrowthPilot } from './growth-rollout'
+import { requireBabyAccess } from './baby-access'
 
 interface DeliveryResult {
   success: boolean
@@ -79,7 +80,7 @@ export async function sendWebhookDelivery(
   }
 }
 
-async function eventIsCurrent(payloadText: string, userId: string): Promise<boolean> {
+async function eventIsCurrent(payloadText: string, userId: string, eventType: string): Promise<boolean> {
   try {
     const payload = JSON.parse(payloadText) as {
       userId?: string
@@ -96,13 +97,10 @@ async function eventIsCurrent(payloadText: string, userId: string): Promise<bool
         }
       }
     }
-    if (payload.userId !== userId) return false
-    if (/^(feeding|health|memo|reminder)\./.test(payload.type ?? '')) {
-      const babyId = payload.data?.babyId
-      if (!babyId || !await prisma.babyMember.findUnique({
-        where: { babyId_userId: { babyId, userId } }, select: { id: true },
-      })) return false
-    }
+    if (payload.userId !== userId || payload.type !== eventType) return false
+    if (eventType === 'user.deleted') return true
+    const babyId = payload.data?.babyId
+    if (!babyId || !(await requireBabyAccess(userId, babyId)).ok) return false
     if (payload.type !== 'reminder.fired') return true
 
     const data = payload.data
@@ -112,8 +110,7 @@ async function eventIsCurrent(payloadText: string, userId: string): Promise<bool
     if (!ruleId) return false
     if (data.triggerType === 'growth') {
       if (process.env.GROWTH_ALERTS_ENABLED === 'false') return false
-      const babyId = data.babyId
-      if (!babyId || !inGrowthPilot(babyId)) return false
+      if (!inGrowthPilot(babyId)) return false
       const { reminderReport } = await import('./growth-service')
       const { growthEvents } = await import('./growth-event')
       const now = new Date()
@@ -121,7 +118,7 @@ async function eventIsCurrent(payloadText: string, userId: string): Promise<bool
     }
 
     const rule = await prisma.reminderRule.findFirst({
-      where: { id: ruleId, userId },
+      where: { id: ruleId, babyId },
       select: {
         id: true,
         userId: true,
@@ -140,7 +137,7 @@ async function eventIsCurrent(payloadText: string, userId: string): Promise<bool
     })
     if (!rule?.enabled || rule.babyId !== data.babyId) return false
     if (rule.sourceKey?.startsWith('auto-vaccine:') && (
-      data.babyId !== rule.babyId || !context?.evaluatedAt || !context.configFingerprint ||
+      rule.userId !== userId || !context?.evaluatedAt || !context.configFingerprint ||
       !await vaccineReminderIsCurrent(prisma, rule, new Date())
     )) return false
     if (data.triggerType !== rule.triggerType) return false
@@ -235,7 +232,7 @@ export async function attemptWebhookDelivery(deliveryId: string): Promise<'proce
     if (
       ownershipMismatch
       || !delivery.endpoint.active
-      || !(await eventIsCurrent(delivery.event.payload, delivery.userId))
+      || !(await eventIsCurrent(delivery.event.payload, delivery.userId, delivery.event.type))
     ) {
       const cancelled = await prisma.webhookDelivery.updateMany({
         where: { id: delivery.id, userId: delivery.userId, status: 'PROCESSING', leaseToken },

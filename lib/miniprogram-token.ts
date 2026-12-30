@@ -9,6 +9,7 @@
 
 import crypto from 'crypto'
 import { prisma } from './prisma'
+import type { Prisma } from '@/app/generated/prisma/client'
 
 export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60
 export const REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60
@@ -70,7 +71,7 @@ function verify<T extends BaseTokenPayload>(token: string): T | null {
 
   try {
     const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as T
-    if (typeof payload.exp !== 'number' || payload.exp * 1000 < Date.now()) return null
+    if (typeof payload.exp !== 'number' || payload.exp * 1000 <= Date.now()) return null
     return payload
   } catch {
     return null
@@ -122,9 +123,10 @@ export interface IssuedTokens {
   expiresIn: number
 }
 
-export async function issueTokens(userId: string, passwordVersion: number): Promise<IssuedTokens> {
+export async function issueTokens(userId: string, passwordVersion: number, db: Prisma.TransactionClient = prisma): Promise<IssuedTokens> {
+  const accessToken = signAccessToken(userId, passwordVersion)
   const refreshToken = crypto.randomBytes(32).toString('hex')
-  await prisma.refreshToken.create({
+  await db.refreshToken.create({
     data: {
       userId,
       tokenHash: hashRefreshToken(refreshToken),
@@ -133,7 +135,7 @@ export async function issueTokens(userId: string, passwordVersion: number): Prom
   })
 
   return {
-    accessToken: signAccessToken(userId, passwordVersion),
+    accessToken,
     refreshToken,
     expiresIn: ACCESS_TOKEN_TTL_SECONDS,
   }
@@ -142,31 +144,24 @@ export async function issueTokens(userId: string, passwordVersion: number): Prom
 export async function rotateRefreshToken(rawToken: string): Promise<{ userId: string; passwordVersion: number; tokens: IssuedTokens } | null> {
   if (typeof rawToken !== 'string' || rawToken.length !== 64) return null
   const tokenHash = hashRefreshToken(rawToken)
-  const stored = await prisma.refreshToken.findUnique({
-    where: { tokenHash },
-    select: { id: true, userId: true, expiresAt: true, revokedAt: true },
-  })
-  if (!stored || stored.revokedAt || stored.expiresAt < new Date()) return null
+  return prisma.$transaction(async tx => {
+    const now = new Date()
+    const consumed = await tx.refreshToken.updateMany({
+      where: { tokenHash, revokedAt: null, expiresAt: { gt: now } },
+      data: { revokedAt: now, lastUsedAt: now },
+    })
+    if (consumed.count !== 1) return null
 
-  // Consume the token with a conditional write so two concurrent refreshes
-  // cannot both succeed; only the first rotation wins.
-  const consumed = await prisma.refreshToken.updateMany({
-    where: { id: stored.id, revokedAt: null },
-    data: { revokedAt: new Date(), lastUsedAt: new Date() },
+    const { user } = await tx.refreshToken.findUniqueOrThrow({
+      where: { tokenHash },
+      select: { user: { select: { id: true, passwordVersion: true } } },
+    })
+    return {
+      userId: user.id,
+      passwordVersion: user.passwordVersion,
+      tokens: await issueTokens(user.id, user.passwordVersion, tx),
+    }
   })
-  if (consumed.count !== 1) return null
-
-  const user = await prisma.user.findUnique({
-    where: { id: stored.userId },
-    select: { id: true, passwordVersion: true },
-  })
-  if (!user) return null
-
-  return {
-    userId: user.id,
-    passwordVersion: user.passwordVersion,
-    tokens: await issueTokens(user.id, user.passwordVersion),
-  }
 }
 
 export async function revokeRefreshToken(rawToken: string): Promise<void> {

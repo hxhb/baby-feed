@@ -7,8 +7,8 @@ import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
 import { noStoreHeaders } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
-import { requireBabyAccess } from '@/lib/baby-access'
-import { checkTextContent } from '@/lib/wechat-security'
+import { requireBabyAccess, withBabyWrite } from '@/lib/baby-access'
+import { checkUserTextContent } from '@/lib/wechat-security'
 import { emitMemoUpdated, emitMemoDeleted } from '@/lib/webhook-service'
 import { assertCurrentVersion, isWriteVersion, nextWriteVersion } from '@/lib/write-version'
 
@@ -135,7 +135,13 @@ export async function PUT(
     }
 
     // Build update data
-    const updateData: Record<string, unknown> = {}
+    const updateData: {
+      title?: string
+      content?: string | null
+      scheduledAt?: Date
+      completed?: boolean
+      completedAt?: Date | null
+    } = {}
 
     if (body.title !== undefined) {
       updateData.title = (body.title as string).trim()
@@ -156,14 +162,12 @@ export async function PUT(
       }
     }
 
-    const moderation = await checkTextContent(
-      [typeof updateData.title === 'string' ? updateData.title : '', typeof updateData.content === 'string' ? updateData.content : ''].join('\n'),
-    )
+    const moderation = await checkUserTextContent(session.user.id, [updateData.title, updateData.content], 2)
     if (!moderation.ok) {
       return NextResponse.json({ error: moderation.reason }, { status: 400, headers: noStoreHeaders })
     }
 
-    const record = await prisma.$transaction(async tx => {
+    const record = await withBabyWrite(access.access, 'EDITOR', async tx => {
       await assertCurrentVersion(tx.memo.findFirst({ where: { id, babyId }, select: { updatedAt: true } }), existingMemo.updatedAt)
       const claimed = await tx.memo.updateMany({
         where: { id, babyId },
@@ -178,6 +182,7 @@ export async function PUT(
       return updated
     })
 
+    if (!record) return NextResponse.json({ error: '成员权限已变更' }, { status: 403, headers: noStoreHeaders })
     await emitMemoUpdated(session.user.id, existingMemo, record, record.baby).catch(error => {
       logError('Failed to emit memo updated webhook', error)
     })
@@ -255,10 +260,11 @@ export async function DELETE(
       return NextResponse.json({ error: '备忘不存在' }, { status: 404, headers: noStoreHeaders })
     }
 
-    const deleted = await prisma.$transaction(async tx => {
+    const deleted = await withBabyWrite(access.access, 'EDITOR', async tx => {
       await assertCurrentVersion(tx.memo.findFirst({ where: { id, babyId }, select: { updatedAt: true } }), existingMemo.updatedAt)
       return tx.memo.deleteMany({ where: { id, babyId } })
     })
+    if (!deleted) return NextResponse.json({ error: '成员权限已变更' }, { status: 403, headers: noStoreHeaders })
     if (deleted.count !== 1) throw new Error('RECORD_UPDATE_CONFLICT')
 
     await emitMemoDeleted(session.user.id, existingMemo).catch(error => {

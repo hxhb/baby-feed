@@ -5,16 +5,17 @@ import { Pill } from 'lucide-react'
 import VaccineExplainer from './VaccineExplainer'
 import { guideCode } from '@/lib/vaccine-guide'
 import { productCodes, products } from '@/lib/vaccine-rules'
-import type { HealthFieldValues, HealthType, DiaperType, VaccineSuggestion } from '@/lib/health-records'
+import type { HealthFieldValues, HealthType, DiaperType } from '@/lib/health-records'
+import type { VaccineSuggestion } from '@/lib/vaccine-suggestions'
 import {
   buildRecentMedicationSuggestions,
   findPreviousMeasurementRecord,
   type MedicationSuggestion,
 } from '@/lib/health-record-history'
-import { formatBeijingDateTimeLabel, toBeijingDatetimeLocal, toBeijingISO } from '@/lib/time'
+import { formatBeijingDateTimeLabel, toBeijingISO } from '@/lib/time'
 import { getBeijingDateStr, getBeijingTimeStr } from '@/lib/beijing-date'
-import { MAX_SLEEP_MINUTES, sleepDurationError } from '@/lib/sleep-trend'
 import ToothEruptionFields from '@/components/ToothEruptionFields'
+import { SleepFields } from '@/lib/ui/RecordFields'
 import type { PrimaryToothCode } from '@/lib/tooth-eruptions'
 
 interface HealthFieldSetters {
@@ -63,72 +64,6 @@ interface HealthHistoryRecord {
   medicationDose?: string | null
 }
 
-export function getHealthFieldValidationMessage(type: HealthType, values: HealthFieldValues) {
-  if (type === 'WEIGHT' && !(parseFloat(values.weight) > 0)) {
-    return '请填写有效的体重'
-  }
-
-  if (type === 'HEIGHT' && !(parseFloat(values.height) > 0)) {
-    return '请填写有效的身高'
-  }
-
-  if (type === 'TEMPERATURE') {
-    const parsedTemperature = parseFloat(values.temperature)
-    if (!(parsedTemperature >= 35 && parsedTemperature <= 42)) {
-      return '请填写 35°C 到 42°C 之间的体温'
-    }
-  }
-
-  if (type === 'MEDICATION' && !values.medicationName.trim()) {
-    return '请填写药物名称'
-  }
-
-  if (type === 'VACCINE' && !values.vaccineName.trim()) {
-    return '请填写疫苗名称'
-  }
-
-  if (type === 'VACCINE') {
-    const parsedDoseNumber = Number.parseInt(values.vaccineDoseNumber, 10)
-    const parsedTotalDoses = Number.parseInt(values.vaccineTotalDoses, 10)
-
-    if (!(parsedDoseNumber >= 1)) {
-      return '请填写有效的当前针次'
-    }
-
-    if (!(parsedTotalDoses >= 1)) {
-      return '请填写有效的总针数'
-    }
-
-    if (parsedDoseNumber > parsedTotalDoses) {
-      return '当前针次不能大于总针数'
-    }
-  }
-
-  if (type === 'AD_VITAMIN' && !values.adGiven && !values.vitaminDGiven) {
-    return '请至少选择 AD 或维生素D'
-  }
-
-  if (type === 'CUSTOM' && !values.customName.trim()) {
-    return '请输入记录名称'
-  }
-
-  if (type === 'SLEEP' && !values.sleepStartTime) {
-    return '请填写入睡时间'
-  }
-
-  if (type === 'SLEEP' && values.sleepStartTime && values.sleepEndTime) {
-    const start = Date.parse(toBeijingISO(values.sleepStartTime))
-    const end = Date.parse(toBeijingISO(values.sleepEndTime))
-    return sleepDurationError(start, end)
-  }
-
-  if (type === 'TOOTH_ERUPTION' && values.toothCodes.length === 0) {
-    return '请至少选择一颗长出的牙齿'
-  }
-
-  return ''
-}
-
 function formatSuggestionTime(value: string) {
   const [, month, day] = getBeijingDateStr(value).split('-')
   return `${Number(month)}月${Number(day)}日 ${getBeijingTimeStr(value)}`
@@ -158,7 +93,6 @@ export default function HealthRecordFields({
   const [historyRecords, setHistoryRecords] = useState<HealthHistoryRecord[]>([])
   const [historyRecordsKey, setHistoryRecordsKey] = useState('')
   const [historyLoading, setHistoryLoading] = useState(false)
-  const [customDurationText, setCustomDurationText] = useState('')
   const historyType = type === 'WEIGHT' || type === 'HEIGHT' || type === 'MEDICATION' ? type : null
   const historyEnabled = !currentRecordId && !!babyId && !!historyType
   const historyRequestKey = historyEnabled ? `${babyId}:${historyType}` : ''
@@ -626,172 +560,11 @@ export default function HealthRecordFields({
   }
 
   if (type === 'SLEEP') {
-    const showSleepError = !!validationMessage
-
-    // Calculate current duration from start and end time (Beijing time)
-    const currentDurationMinutes = (() => {
-      if (!values.sleepStartTime || !values.sleepEndTime) return 0
-      const startMs = Date.parse(toBeijingISO(values.sleepStartTime))
-      const endMs = Date.parse(toBeijingISO(values.sleepEndTime))
-      return Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs
-        ? Math.round((endMs - startMs) / 60_000)
-        : 0
-    })()
-
-    const durationPresets = [
-      { label: '30分钟', minutes: 30 },
-      { label: '1小时', minutes: 60 },
-      { label: '1.5小时', minutes: 90 },
-      { label: '2小时', minutes: 120 },
-      { label: '3小时', minutes: 180 },
-      { label: '整晚', minutes: 600 },
-    ]
-
-    const handleDurationSelect = (minutes: number) => {
-      if (!values.sleepStartTime) return
-      const startMs = Date.parse(toBeijingISO(values.sleepStartTime))
-      if (!Number.isFinite(startMs)) return
-      const endStr = toBeijingDatetimeLocal(new Date(startMs + minutes * 60_000).toISOString())
-      setters.setSleepEndTime(endStr)
-    }
-
-    const handleCustomDuration = (value: string) => {
-      setCustomDurationText(value)
-      const trimmed = value.trim()
-      if (!trimmed) {
-        setters.setSleepEndTime('')
-        return
-      }
-      const minutes = parseInt(trimmed, 10)
-      if (Number.isFinite(minutes) && minutes > 0 && values.sleepStartTime) {
-        handleDurationSelect(minutes)
-      }
-    }
-
-    const formatDurationDisplay = (minutes: number) => {
-      if (minutes <= 0) return ''
-      const h = Math.floor(minutes / 60)
-      const m = minutes % 60
-      if (h === 0) return `${m}分钟`
-      if (m === 0) return `${h}小时`
-      return `${h}小时${m}分钟`
-    }
-
-    const displayedCustomMinutes = customDurationText !== ''
-      ? customDurationText
-      : (currentDurationMinutes > 0 && !durationPresets.some(p => p.minutes === currentDurationMinutes)
-          ? String(currentDurationMinutes)
-          : '')
-
-    return (
-      <div className="space-y-2.5">
-        <div className={mode === 'create' ? 'rounded-2xl bg-surface-muted p-3' : ''}>
-          <label className="mb-1.5 block text-sm font-medium text-foreground-soft">
-            入睡时间
-          </label>
-          <input
-            type="datetime-local"
-            value={values.sleepStartTime}
-            onChange={(e) => {
-              setCustomDurationText('')
-              setters.setSleepStartTime(e.target.value)
-            }}
-            aria-invalid={showSleepError}
-            className="w-full rounded-xl border border-border-strong px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand-500"
-          />
-          {showSleepError ? (
-            <p className="mt-1.5 text-sm text-red-600">{validationMessage}</p>
-          ) : null}
-        </div>
-
-        <div className={mode === 'create' ? 'rounded-2xl bg-surface-muted p-3' : ''}>
-          <div className="mb-1.5 flex items-center justify-between">
-            <label className="block text-sm font-medium text-foreground-soft">
-              睡眠时长（可选）
-            </label>
-            {currentDurationMinutes > 0 ? (
-              <span className="rounded-full bg-clay-100 px-2 py-0.5 text-xs font-medium text-clay-700">
-                {formatDurationDisplay(currentDurationMinutes)}
-              </span>
-            ) : null}
-          </div>
-          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
-            {durationPresets.map((preset) => (
-              <button
-                key={preset.minutes}
-                type="button"
-                disabled={!values.sleepStartTime}
-                onClick={() => {
-                  setCustomDurationText('')
-                  handleDurationSelect(preset.minutes)
-                }}
-                className={`mobile-touch-target rounded-xl border-2 px-2 py-2 text-center text-xs font-medium transition ${
-                  currentDurationMinutes === preset.minutes
-                    ? 'border-clay-500 bg-clay-50 text-clay-700'
-                    : values.sleepStartTime
-                      ? 'border-border-strong text-foreground-soft hover:border-border-strong'
-                      : 'cursor-not-allowed border-border-soft text-foreground-subtle'
-                }`}
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-          <div className="mt-2 flex items-center gap-2">
-            <input
-              type="number"
-              inputMode="numeric"
-              min="1"
-              max={MAX_SLEEP_MINUTES}
-              disabled={!values.sleepStartTime}
-              placeholder="自定义分钟数"
-              value={displayedCustomMinutes}
-              onChange={(e) => handleCustomDuration(e.target.value)}
-              onBlur={() => setCustomDurationText('')}
-              className="w-full rounded-xl border border-border-strong px-3 py-2 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand-500 disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-foreground-subtle"
-            />
-            <span className="shrink-0 text-xs text-foreground-muted">分钟</span>
-          </div>
-          {!values.sleepStartTime ? (
-            <p className="mt-1.5 text-xs text-foreground-subtle">请先填写入睡时间</p>
-          ) : null}
-        </div>
-
-        <div className={mode === 'create' ? 'rounded-2xl bg-surface-muted p-3' : ''}>
-          <label className="mb-1.5 block text-sm font-medium text-foreground-soft">
-            睡醒时间（可选）
-          </label>
-          <input
-            type="datetime-local"
-            value={values.sleepEndTime}
-            disabled={!values.sleepStartTime}
-            onChange={(e) => {
-              setCustomDurationText('')
-              setters.setSleepEndTime(e.target.value)
-            }}
-            className="w-full rounded-xl border border-border-strong px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand-500 disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-foreground-subtle"
-          />
-          {values.sleepStartTime && currentDurationMinutes > 0 ? (
-            <p className="mt-1.5 text-xs text-foreground-muted">
-              睡眠时长：{formatDurationDisplay(currentDurationMinutes)}
-            </p>
-          ) : null}
-        </div>
-
-        <div className={mode === 'create' ? 'rounded-2xl bg-surface-muted p-3' : ''}>
-          <label className="mb-1.5 block text-sm font-medium text-foreground-soft">
-            睡眠质量（可选）
-          </label>
-          <input
-            type="text"
-            value={values.sleepQuality}
-            onChange={(e) => setters.setSleepQuality(e.target.value)}
-            className="w-full rounded-xl border border-border-strong px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand-500"
-            placeholder="例如：安稳、易醒"
-          />
-        </div>
-      </div>
-    )
+    return <SleepFields values={values} error={validationMessage} update={patch => {
+      if (patch.sleepStartTime !== undefined) setters.setSleepStartTime(patch.sleepStartTime)
+      if (patch.sleepEndTime !== undefined) setters.setSleepEndTime(patch.sleepEndTime)
+      if (patch.sleepQuality !== undefined) setters.setSleepQuality(patch.sleepQuality)
+    }} />
   }
 
   if (type === 'CUSTOM') {

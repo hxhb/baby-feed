@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
 import {
   ArrowLeft,
@@ -13,43 +13,21 @@ import {
 import { useCopyToast } from '@/components/CopyToast'
 import {
   getQuickRecordMeta,
-  quickRecordGroupMeta,
-  recordTypeGroups,
   toneClasses,
 } from '@/components/record-composer/record-types'
-import {
-  DEFAULT_QUICK_RECORD_KEYS,
-  isQuickRecordKey,
-  normalizeQuickRecordKeys,
-  type QuickRecordKey,
-} from '@/lib/quick-records'
+import type { QuickRecordKey } from '@/lib/quick-records'
+
+import { requestJson } from '@/lib/web-family-client'
+import { moveKeyToIndex } from '@/lib/quick-record-client'
+import { shortcutSections, useShortcutSettings } from '@/lib/ui/QuickRecords'
 
 interface Props {
   onBack: () => void
 }
 
-function sameKeys(left: QuickRecordKey[], right: QuickRecordKey[]) {
-  return left.length === right.length && left.every((key, index) => key === right[index])
-}
-
-function moveKeyToIndex(keys: QuickRecordKey[], key: QuickRecordKey, targetIndex: number) {
-  const sourceIndex = keys.indexOf(key)
-  const boundedTargetIndex = Math.max(0, Math.min(targetIndex, keys.length - 1))
-  if (sourceIndex < 0 || sourceIndex === boundedTargetIndex) return keys
-
-  const next = [...keys]
-  const [moved] = next.splice(sourceIndex, 1)
-  next.splice(boundedTargetIndex, 0, moved)
-  return next
-}
-
 export default function QuickRecordSettings({ onBack }: Props) {
   const { showCopyToast } = useCopyToast()
-  const [keys, setKeys] = useState<QuickRecordKey[]>([...DEFAULT_QUICK_RECORD_KEYS])
-  const [savedKeys, setSavedKeys] = useState<QuickRecordKey[]>([...DEFAULT_QUICK_RECORD_KEYS])
-  const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
+  const { keys, setKeys, error, loading, saving, dirty, toggleKey, saveSettings, retry } = useShortcutSettings(requestJson)
   const [draggingKey, setDraggingKey] = useState<QuickRecordKey | null>(null)
   const [sortAnnouncement, setSortAnnouncement] = useState('')
   const draggingKeyRef = useRef<QuickRecordKey | null>(null)
@@ -57,28 +35,6 @@ export default function QuickRecordSettings({ onBack }: Props) {
   const pointerPositionRef = useRef({ y: 0 })
   const autoScrollFrameRef = useRef<number | null>(null)
 
-  useEffect(() => {
-    let active = true
-
-    async function loadSettings() {
-      try {
-        const response = await fetch('/api/user/quick-records')
-        const result = await response.json().catch(() => null)
-        if (!response.ok) throw new Error(result?.error || '获取快捷记录失败')
-        const loadedKeys = normalizeQuickRecordKeys(result?.keys)
-        if (!active) return
-        setKeys(loadedKeys)
-        setSavedKeys(loadedKeys)
-      } catch (loadError) {
-        if (active) setError(loadError instanceof Error ? loadError.message : '获取快捷记录失败')
-      } finally {
-        if (active) setLoading(false)
-      }
-    }
-
-    void loadSettings()
-    return () => { active = false }
-  }, [])
 
   useEffect(() => () => {
     draggingKeyRef.current = null
@@ -87,29 +43,7 @@ export default function QuickRecordSettings({ onBack }: Props) {
     }
   }, [])
 
-  const sections = useMemo(() => [
-    { label: '一级入口', items: quickRecordGroupMeta },
-    ...recordTypeGroups.map(group => ({
-      label: group.label,
-      items: group.types
-        .filter(item => isQuickRecordKey(item.type))
-        .map(item => getQuickRecordMeta(item.type as QuickRecordKey)),
-    })).filter(section => section.items.length > 0),
-  ], [])
-
-  const dirty = !sameKeys(keys, savedKeys)
-
-  const toggleKey = (key: QuickRecordKey) => {
-    setError('')
-    setKeys(current => {
-      if (!current.includes(key)) return [...current, key]
-      if (current.length === 1) {
-        setError('请至少保留一个快捷记录')
-        return current
-      }
-      return current.filter(item => item !== key)
-    })
-  }
+  const sections = shortcutSections.map(section => ({ ...section, items: section.items.map(item => getQuickRecordMeta(item.key)) }))
 
   const announcePosition = useCallback((key: QuickRecordKey, position: number) => {
     setSortAnnouncement(`已将${getQuickRecordMeta(key).label}移到第 ${position} 位`)
@@ -133,7 +67,7 @@ export default function QuickRecordSettings({ onBack }: Props) {
 
     setKeys(current => moveKeyToIndex(current, sourceKey, targetIndex))
     announcePosition(sourceKey, targetIndex + 1)
-  }, [announcePosition])
+  }, [announcePosition, setKeys])
 
   const stopAutoScroll = useCallback(() => {
     if (autoScrollFrameRef.current !== null) {
@@ -226,28 +160,8 @@ export default function QuickRecordSettings({ onBack }: Props) {
     announcePosition(key, Math.max(0, Math.min(targetIndex, keys.length - 1)) + 1)
   }
 
-  const saveSettings = async () => {
-    if (!dirty || saving) return
-    setSaving(true)
-    setError('')
-    try {
-      const response = await fetch('/api/user/quick-records', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ keys }),
-      })
-      const result = await response.json().catch(() => null)
-      if (!response.ok) throw new Error(result?.error || '保存快捷记录失败')
-      const updatedKeys = normalizeQuickRecordKeys(result?.keys)
-      setKeys(updatedKeys)
-      setSavedKeys(updatedKeys)
-      showCopyToast('快捷记录已保存')
-    } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : '保存快捷记录失败')
-    } finally {
-      setSaving(false)
-    }
-  }
+  if (!loading && !keys.length) return <button type="button" onClick={retry}>{error}，点击重试</button>
+
 
   if (loading) {
     return (
@@ -275,7 +189,7 @@ export default function QuickRecordSettings({ onBack }: Props) {
         </div>
         <button
           type="button"
-          onClick={() => void saveSettings()}
+          onClick={() => void saveSettings(() => showCopyToast('快捷记录已保存'))}
           disabled={!dirty || saving}
           className="mobile-touch-target inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-brand-600 px-3 text-sm font-semibold text-white transition hover:bg-brand-700 active:scale-95 disabled:cursor-not-allowed disabled:bg-surface-deep disabled:text-foreground-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
         >

@@ -1,7 +1,7 @@
 'use client'
 
 import QuickPillGroup from '@/components/QuickPillGroup'
-import { type BreastMode, type FeedingFieldValues, type FeedingType, getQuickFeedingAmounts } from '@/lib/feeding-records'
+import { type BreastMode, type FeedingFieldValues, type FeedingType, getQuickFeedingAmounts, QUICK_BREAST_DURATIONS } from '@/lib/feeding-records'
 
 interface FeedingFieldSetters {
   setType: (value: FeedingType) => void
@@ -21,8 +21,6 @@ interface Props {
   setters: FeedingFieldSetters
   mode?: 'create' | 'edit'
 }
-
-const QUICK_BREAST_DURATIONS = [5, 10, 15, 20]
 
 const breastDurationOptions = QUICK_BREAST_DURATIONS.map(min => ({
   label: String(min),

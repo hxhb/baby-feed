@@ -1,3 +1,5 @@
+import { currentBaby } from './family.ts'
+
 export interface TimelineLocation {
   babyId?: unknown
   date?: unknown
@@ -14,7 +16,7 @@ export function selectTimelineLocation(location: TimelineLocation, babies: { id:
   const requestedBaby = typeof location.babyId === 'string' && babies.some(baby => baby.id === location.babyId) ? location.babyId : null
   return {
     date: explicitDate ? location.date as string : today,
-    babyId: requestedBaby || (babies.some(baby => baby.id === activeBabyId) ? activeBabyId : babies[0]?.id ?? null),
+    babyId: requestedBaby ?? currentBaby(babies, activeBabyId, 'first')?.id ?? null,
     explicitDate,
   }
 }

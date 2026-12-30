@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { webFamily } from '@/lib/web-family-client'
 import { getBeijingNow, toBeijingISO } from '@/lib/time'
 import { invalidateRecordRelatedCaches } from '@/lib/cache-helpers'
 import RecordActionBar from '@/components/RecordActionBar'
@@ -37,10 +38,9 @@ export default function MemoForm(props: Props) {
   useEffect(() => {
     if (babies) return
     const controller = new AbortController()
-    fetch('/api/babies', { signal: controller.signal })
-      .then(response => response.ok ? response.json() : [])
+    webFamily.listBabies()
       .then(data => {
-        if (!controller.signal.aborted) setLoaded(Array.isArray(data) ? data : [])
+        if (!controller.signal.aborted) setLoaded(data)
       })
       .catch(() => { if (!controller.signal.aborted) setLoaded([]) })
     return () => controller.abort()
