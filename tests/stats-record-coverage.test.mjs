@@ -143,11 +143,13 @@ test('RSS 只比较有量日，纯亲喂没有 0 ml，辅食日不纳入夜奶�
   assert.doesNotMatch(renderCompactRssDay('2026-12-24', report), /<td>0 ml/)
 })
 
-test('洞察不按缺失数据预警或评判，趋势与洞察共用比较组件', () => {
+test('洞察不按缺失数据预警或评判，双周对比仅在洞察展示', () => {
   const source = readFileSync(new URL('../components/Stats.tsx', import.meta.url), 'utf8')
   assert.doesNotMatch(source, /consecutiveNoPoopDays|feedingRegularity|normalTempDays|abnormalTempDays|已连续.*未记录大便|天未服用|奶量总计/)
   assert.match(source, /所选区间暂无大小便记录/)
   assert.match(source, /不代表免疫覆盖/)
   assert.match(source, /记录不足，暂不比较/)
-  assert.equal(source.match(/<WeeklyComparison comparison=\{stats.comparison\}/g)?.length, 2)
+  const [beforeInsights, insights] = source.split("{activeSubpage === 'insights' && (")
+  assert.doesNotMatch(beforeInsights, /<WeeklyComparison\b/)
+  assert.equal(insights.match(/<WeeklyComparison\b/g)?.length, 1)
 })

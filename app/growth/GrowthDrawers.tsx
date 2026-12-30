@@ -149,12 +149,14 @@ export default function GrowthDrawers({ drawer, report, checkups, observations, 
   const [drilldown, setDrilldown] = useState<ItemDrawerTarget>()
   const bodyRef = useRef<HTMLDivElement>(null)
   const returnScroll = useRef(0)
+  const expandedMonth = useRef<number>()
   const restore = useRef(false)
   const pendingDrill = useRef(false)
   const sectionScrolled = useRef('')
   const activeDrawer = (drawer.kind === 'month' || drawer.kind === 'attention') && drilldown ? drilldown : drawer
   const drill = (target: ItemDrawerTarget) => {
     returnScroll.current = bodyRef.current?.scrollTop ?? 0
+    expandedMonth.current = drawer.kind === 'month' && bodyRef.current?.querySelector('#month-detail-changes details[open]') ? drawer.month : undefined
     pendingDrill.current = true
     setDrilldown(target)
   }
@@ -173,6 +175,10 @@ export default function GrowthDrawers({ drawer, report, checkups, observations, 
     }
     if (restore.current) {
       restore.current = false
+      if (drawer.kind === 'month' && expandedMonth.current === drawer.month) {
+        const observations = body.querySelector<HTMLDetailsElement>('#month-detail-changes details')
+        if (observations) observations.open = true
+      }
       body.scrollTop = returnScroll.current
       body.closest('[role="dialog"]')?.querySelector<HTMLElement>('[data-drawer-close]')?.focus({ preventScroll: true })
       return
@@ -193,7 +199,7 @@ export default function GrowthDrawers({ drawer, report, checkups, observations, 
     const node = nodes[activeDrawer.month]
     title = `${monthLabel(activeDrawer.month)} · ${guide?.guide?.title ?? node?.title ?? '月龄指南'}`
     headerExtra = <MonthGuideActions data={guide} states={states} save={save} />
-    if (node) content = <MonthGuideDetail key={node.month} {...{ node, today: report.today, babyId: report.babyId, data: guide, states, error: guideError, retry: retryGuide, drill, edit, save, compose }} premature={checkups?.profile.premature}
+    if (node) content = <MonthGuideDetail key={node.month} currentMonth={report.age?.months ?? -1} {...{ node, today: report.today, babyId: report.babyId, data: guide, states, error: guideError, retry: retryGuide, drill, edit, save, compose }} premature={checkups?.profile.premature}
       advance={() => { if (bodyRef.current) bodyRef.current.scrollTop = 0; openMonth(node.month + 1) }} />
   } else if (activeDrawer.kind === 'attention') {
     title = '近期安排与核对'

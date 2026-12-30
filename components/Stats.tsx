@@ -1101,7 +1101,6 @@ export default function StatsComponent({
                   </p>
                 </div>
 
-                {stats.comparison && <div className="mt-3"><WeeklyComparison comparison={stats.comparison} /></div>}
                 <div className="mt-4 grid gap-4 xl:grid-cols-2">
                   <div className="min-w-0 rounded-card border border-orange-100/90 bg-surface p-3.5 shadow-card xl:col-span-2">
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

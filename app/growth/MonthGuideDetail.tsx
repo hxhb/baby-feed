@@ -1,6 +1,7 @@
 'use client'
 
-import { BookOpen, Check, ChevronRight, HeartPulse, ListPlus, ShieldCheck, Sparkles, Star, Utensils, type LucideIcon } from 'lucide-react'
+import { BookOpen, Check, ChevronRight, HeartPulse, ListPlus, Plus, ShieldCheck, Sparkles, Star, Utensils, type LucideIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
 import type { GuideReport } from '@/lib/guide-service'
 import type { GuideState, ItemDrawerTarget, TimelineMonth } from '@/lib/growth-timeline'
 import { feedingRecordText, feedingObservation } from '@/lib/growth-insights'
@@ -20,11 +21,12 @@ export function MonthGuideActions({ data, states, save }: { data?: GuideReport; 
   </div>
 }
 
-function GuideSectionHeading({ icon: Icon, title, tone, memo }: {
-  icon: LucideIcon; title: string; tone: string; memo?: { label: string; open: () => void }
+function GuideSectionHeading({ icon: Icon, title, tone, memo, children }: {
+  icon: LucideIcon; title: string; tone: string; memo?: { label: string; open: () => void }; children?: ReactNode
 }) {
   return <div className="flex items-center justify-between gap-2">
     <h3 className="flex min-w-0 items-center gap-2 font-bold"><Icon size={18} className={`shrink-0 ${tone}`} />{title}</h3>
+    {children}
     {memo && <button type="button" aria-label={memo.label} title={memo.label} onClick={memo.open}
       className="-my-2 flex size-11 shrink-0 items-center justify-center rounded-lg text-foreground-muted hover:bg-surface-muted hover:text-sage-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
       <ListPlus size={19} aria-hidden="true" />
@@ -32,8 +34,8 @@ function GuideSectionHeading({ icon: Icon, title, tone, memo }: {
   </div>
 }
 
-export default function MonthGuideDetail({ node, today, babyId, data, states, error, retry, drill, advance, edit, save, compose, premature }: {
-  node: TimelineMonth; today: string; babyId: string; data?: GuideReport; states: GuideState[];
+export default function MonthGuideDetail({ node, currentMonth, today, babyId, data, states, error, retry, drill, advance, edit, save, compose, premature }: {
+  node: TimelineMonth; currentMonth: number; today: string; babyId: string; data?: GuideReport; states: GuideState[];
   error: boolean; retry: () => void; drill: (target: ItemDrawerTarget) => void; advance: () => void;
   edit: boolean; save: Save; compose: Compose; premature?: boolean
 }) {
@@ -43,7 +45,9 @@ export default function MonthGuideDetail({ node, today, babyId, data, states, er
   const deferred = state?.deferred
   const addMemo = (title: string, content: string) => compose('MEMO', { babyId, memoTitle: `${node.month} 月龄 · ${title}`, memoContent: content, editingRecordId: null })
   const updateDeferred = () => save({ guideKey: guide?.guideKey, field: 'deferred', value: !deferred }, '/api/age-guide')
-  const openMilestones = () => drill({ kind: 'milestone', month: node.month })
+  const reached = node.month <= currentMonth
+  const showObservations = reached && node.observationsKnown
+  const openMilestones = (skill?: string) => drill({ kind: 'milestone', month: node.month, skill })
   return <>
     {(!data || error) && <div className="rounded-xl bg-surface-muted p-3 text-xs text-foreground-muted">
       {error ? <button className={button} onClick={retry}>{data ? '指南更新失败，当前为上次资料' : '指南读取失败'} · 重试</button> : '正在整理完整月龄指南…'}
@@ -53,16 +57,33 @@ export default function MonthGuideDetail({ node, today, babyId, data, states, er
       <p>本月指南已暂缓展示。</p>
       <button className={button} onClick={updateDeferred}>恢复指南展示</button>
     </div>}
-    <section id="month-detail-changes" className={`${card} space-y-3`}>
-      <h3 className="flex items-center gap-2 font-bold"><Sparkles size={18} className="text-plum-600" />宝贝变化与发育瞬间</h3>
-      {guide && !deferred && <p>{guide.signs} 每个宝宝都有自己的节奏。</p>}
-      {node.milestones.map(entry => <button type="button" key={entry.id} onClick={() => drill({ kind: 'milestone', month: node.month, skill: entry.skill })} className="flex w-full items-start justify-between gap-2 rounded-xl bg-plum-50 p-3 text-left text-plum-800">
-        <span className="min-w-0"><strong>{entry.first ? '首次' : ''}{entry.title} · {entry.date}</strong><span className="mt-1 block break-words text-xs">{entry.description}</span></span>
-        <ChevronRight size={16} className="shrink-0" />
-      </button>)}
-      {!node.milestones.length && <p className="text-xs text-foreground-muted">{node.observationsKnown ? '暂无本月实际观察记录。' : '发育观察资料暂未读取，不能判断是否已有记录。'}</p>}
-      <button className={button} onClick={openMilestones}>{edit ? '+ 记录变化' : '查看全部观察'}</button>
-    </section>
+    {((guide && !deferred) || reached) && <section id="month-detail-changes" className="min-w-0 space-y-1.5 px-1 py-1">
+      <GuideSectionHeading icon={Sparkles} title="宝贝变化" tone="text-plum-600">
+        {showObservations && <button type="button" onClick={() => openMilestones()}
+          className="-my-2 inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-plum-700 hover:bg-plum-50 focus-visible:ring-2 focus-visible:ring-brand-500">
+          {edit ? <><Plus size={15} aria-hidden="true" />记录变化</> : '全部观察'}
+        </button>}
+      </GuideSectionHeading>
+      {guide && !deferred && <p className="text-sm leading-relaxed text-foreground-soft">{guide.signs}</p>}
+      {reached && !node.observationsKnown && <p className="text-xs text-foreground-muted">发育记录暂未读取</p>}
+      {showObservations && node.milestones.length > 0 && <details className="group">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg text-sm text-plum-700 focus-visible:ring-2 focus-visible:ring-brand-500 [&::-webkit-details-marker]:hidden">
+          <span className="shrink-0 font-medium">发育瞬间 · {node.milestones.length} 条</span>
+          <span className="min-w-0 flex-1 truncate text-xs text-foreground-muted group-open:invisible">{node.milestones[0].title}</span>
+          <ChevronRight size={16} aria-hidden="true" className="shrink-0 transition-transform group-open:rotate-90" />
+        </summary>
+        <div className="divide-y divide-border-soft border-t border-border-soft">
+          {node.milestones.map(entry => <button type="button" key={entry.id} onClick={() => openMilestones(entry.skill)}
+            className="flex min-h-11 w-full items-center justify-between gap-2 py-2 text-left">
+            <span className="min-w-0 break-words text-sm">
+              <strong>{entry.first ? '首次' : ''}{entry.title}</strong> <time className="text-xs text-foreground-muted">{entry.date}</time>
+              {entry.description && <span className="mt-1 block text-xs text-foreground-soft">{entry.description}</span>}
+            </span>
+            <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-foreground-muted" />
+          </button>)}
+        </div>
+      </details>}
+    </section>}
     {guide && !deferred && <>
       <section id="month-detail-play" className={`${card} space-y-3`}>
         <GuideSectionHeading icon={BookOpen} title="早教与亲子互动" tone="text-sage-700"

@@ -1,12 +1,38 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { createJiti } from 'jiti'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { vaccineAgenda } from '../lib/vaccine-agenda.ts'
 import { vaccineGuide, guideCode } from '../lib/vaccine-guide.ts'
 import { productCodes } from '../lib/vaccine-rules.ts'
 import { loadPlan } from '../lib/growth-service.ts'
 
 const memo = (id, title, scheduledAt, completed = false) => ({ id, title, scheduledAt, completed })
+
+test('月龄详情收起发育记录，区分未来、未读取和只读状态', () => {
+  const load = createJiti(import.meta.url, {
+    alias: { '@': process.cwd() }, jsx: { runtime: 'automatic' }, tryNative: false, fsCache: false,
+  })
+  const Detail = load('../app/growth/MonthGuideDetail.tsx').default
+  const render = (overrides, edit = true) => renderToStaticMarkup(createElement(Detail, {
+    node: { month: 6, observationsKnown: true, milestones: [], vaccines: [], records: [], memos: [], checkups: [], ...overrides },
+    currentMonth: 6, today: '2026-12-30', edit, states: [], data: { guide: { signs: '本月参考', references: [] } },
+  }))
+  const empty = render({})
+  assert.match(empty, /宝贝变化.*记录变化.*本月参考/s)
+  assert.doesNotMatch(empty, /发育瞬间|暂无本月实际观察/)
+  const future = render({ month: 7 })
+  assert.match(future, /本月参考/)
+  assert.doesNotMatch(future, /记录变化|全部观察|发育瞬间/)
+  const unavailable = render({ observationsKnown: false })
+  assert.match(unavailable, /发育记录暂未读取/)
+  assert.doesNotMatch(unavailable, /记录变化|全部观察/)
+  const history = render({ month: 5, milestones: [{ id: 'one', title: '翻身', date: '2026-11-30', description: '自主翻身' }] }, false)
+  assert.match(history, /全部观察.*<details[^>]*><summary[^>]*>.*发育瞬间 · 1 条.*<\/summary>.*自主翻身/s)
+  assert.doesNotMatch(history, /记录变化|<details[^>]* open/)
+})
 
 test('未关联的家庭安排按北京日期显示，同一待办只出现一次且不改变处理状态', () => {
   const input = [
