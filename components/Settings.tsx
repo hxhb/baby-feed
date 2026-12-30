@@ -131,8 +131,14 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
   }, [activeModal])
 
   const handleLogout = async () => {
-    await clearPrivateClientState()
-    await signOut({ callbackUrl: '/login' })
+    try {
+      await clearPrivateClientState()
+      await signOut({ redirect: false, callbackUrl: '/login' })
+    } catch {
+      console.error('退出登录失败')
+    } finally {
+      window.location.replace('/login')
+    }
   }
 
   const fetchBabies = async () => {
@@ -290,13 +296,7 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
         setDisplayName(data.name)
         setNewName(data.name)
         setNameSuccess(true)
-        // 2秒后关闭弹窗
-        setTimeout(() => {
-          setNameSuccess(false)
-          closeModal()
-          // 刷新 session 以更新全局用户名
-          router.refresh()
-        }, 1500)
+        window.location.reload()
       } else {
         const data = await response.json()
         setNameError(data.error || '修改失败')
@@ -342,10 +342,12 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
 
       if (response.ok) {
         setPasswordSuccess(true)
-        setTimeout(() => {
-          setPasswordSuccess(false)
-          closeModal()
-        }, 1500)
+        setCurrentPassword('')
+        setNewPassword('')
+        setConfirmPassword('')
+        await handleLogout()
+      } else if (response.status === 401 || response.status === 409) {
+        await handleLogout()
       } else {
         const data = await response.json()
         setPasswordError(data.error || '修改密码失败')
@@ -923,7 +925,7 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
                 <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mb-4">
                   <Check size={32} className="text-green-600" />
                 </div>
-                <p className="text-lg font-medium text-foreground">密码修改成功</p>
+                <p role="status" className="text-lg font-medium text-foreground">密码修改成功，请重新登录</p>
               </div>
             ) : (
               <form onSubmit={handleChangePassword} className="space-y-4">

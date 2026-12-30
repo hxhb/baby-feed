@@ -131,17 +131,18 @@ function Fact({ title, identity, date, pending, save, edit, report, visit = fals
   const entry = visit ? report.nodes.find(node => node.visitKey === identity)?.visit : result
   const readings = measurements.map(entry => {
     const row = report.readings.find(row => row.visitKey === identity && row.type === entry.type)
-    return { ...entry, value: row?.[entry.field], updatedAt: row?.updatedAt ?? null }
+    return { ...entry, value: row?.[entry.field], date: row ? getBeijingDateStr(row.recordedAt) : null, updatedAt: row?.updatedAt ?? null }
   })
   const readingVersions = Object.fromEntries(readings.map(row => [row.field, row.updatedAt])) as FactDraft['readingVersions']
   const latest: FactValues = {
-    date: date ?? report.today, pending: !!pending, resultValue: result?.resultValue ?? '', unit: result?.unit ?? '',
+    date: date ?? (visit && readings.find(row => row.date)?.date || report.today), pending: !!pending, resultValue: result?.resultValue ?? '', unit: result?.unit ?? '',
     ...Object.fromEntries(readings.map(({ field, value }) => [field, String(value ?? '')])),
   }
   const version = entry?.updatedAt ?? null
   const stale = !!draft && (draft.version !== version ||
     (visit && readings.some(row => draft.readingVersions[row.field] !== row.updatedAt)))
   const values = draft ? { ...draft.base, ...draft.changes } : latest
+  const movedReadings = visit ? readings.filter(row => row.date && row.date !== values.date) : []
   const clearedSavedMeasurements = Boolean(
     visit && draft && measurements.some(m => draft.base[m.field] && !(values[m.field] ?? '').trim())
   )
@@ -170,7 +171,7 @@ function Fact({ title, identity, date, pending, save, edit, report, visit = fals
     reset(changes)
   }
   async function record(remove = false) {
-    if (!draft || stale || conflict || saving) return
+    if (!draft || stale || conflict || saving || (!remove && clearedSavedMeasurements)) return
     const extra = visit ? {
       ...changedVisitReadings(draft.base, values),
       expectedReadingUpdatedAt: draft.readingVersions,
@@ -196,16 +197,19 @@ function Fact({ title, identity, date, pending, save, edit, report, visit = fals
       <div>{title}<p className="text-xs text-foreground-muted">{date ? `${date} · ${visit ? '已到访' : pending ? '结果待出' : '已检查'}` : '暂无记录'}</p></div>
       {edit && <button className={button} disabled={saving} aria-expanded={!!draft} onClick={() => draft ? setDraft(undefined) : reset()}>{draft ? '收起' : date ? '编辑' : visit ? '登记到访' : '登记检查'}</button>}
     </div>
-    {visit && <p>{readings.filter(entry => entry.value).map(entry => `${entry.label} ${entry.value} ${entry.unit}`).join('　')}</p>}
+    {visit && <p>{readings.filter(entry => entry.value).map(entry => `${entry.date !== date ? `${entry.date} ` : ''}${entry.label} ${entry.value} ${entry.unit}`).join('　')}</p>}
     {result?.resultValue && <p>结果 {result.resultValue} {result.unit}</p>}
     <LastEdit entry={entry} />
     {draft && edit && <form className="mt-2 flex flex-wrap items-center gap-2" onSubmit={event => { event.preventDefault(); void record() }}>
       <input aria-label={`${title}日期`} name="date" className={field} type="date" required min={report.birth} max={report.today}
         disabled={saving} value={values.date} onChange={event => update('date', event.target.value)} />
-      {visit && <p className="w-full text-xs text-foreground-muted">测量按到访日保存，留空保留原值。需要删除时请从时间轴处理。</p>}
+      {visit && <p className="w-full text-xs text-foreground-muted">测量按到访日保存。需要删除时请从时间轴处理。</p>}
+      {movedReadings.length > 0 && <label key={values.date} className="w-full text-xs text-amber-800">
+        <input type="checkbox" required /> 确认将已有的{movedReadings.map(row => row.label).join('、')}移至 {values.date}
+      </label>}
       {clearedSavedMeasurements && (
         <p role="status" className="w-full rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">
-          清空留空不会删除已存测量（保存后仍保留原值）；如需删除，请到时间轴操作。
+          请恢复已存测量或填写更正值；如需删除，请到时间轴操作。
         </p>
       )}
       {visit ? readings.map(entry => <label key={entry.field}>{entry.label}（{entry.unit}）
@@ -226,7 +230,7 @@ function Fact({ title, identity, date, pending, save, edit, report, visit = fals
         </> : <button type="button" className={button} onClick={() => window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))}>重新读取最新资料</button>}
       </div>}
       <div className="flex w-full flex-wrap gap-2 pt-1">
-        <button className={primaryButton} disabled={saving || stale || conflict}>保存</button>
+        <button className={primaryButton} disabled={saving || stale || conflict || clearedSavedMeasurements}>保存</button>
         {date && !confirm && <button type="button" className={dangerButton} disabled={saving || stale || conflict} onClick={() => setConfirm(true)}>撤销</button>}
       </div>
       {confirm && !stale && !conflict && <div className="w-full rounded-xl bg-surface-muted p-3 space-y-2">

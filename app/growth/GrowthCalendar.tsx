@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Bell, ChevronDown, ChevronRight, ChevronsUp, CircleAlert, FolderOpen } from 'lucide-react'
 import { useGrowth } from '@/components/GrowthSummary'
@@ -78,8 +78,10 @@ export default function GrowthCalendar({ babies, babyId, initial, start, legacyT
   const saving = useRef(false)
   const { openComposer } = useRecordComposer()
   const current = clampMonth(report?.age?.months ?? 0)
-  const open = useCallback((target: DrawerTarget) => { setNotice(null); setDrawer(target) }, [])
-  const close = useCallback(() => { setDrawer(undefined); setNotice(null) }, [])
+  const viewVersion = useRef(0)
+  useLayoutEffect(() => () => { viewVersion.current++ }, [babyId])
+  const open = useCallback((target: DrawerTarget) => { viewVersion.current++; setNotice(null); setDrawer(target) }, [])
+  const close = useCallback(() => { viewVersion.current++; setDrawer(undefined); setNotice(null) }, [])
   useEffect(() => {
     if (!notice || notice.tone !== 'success') return
     const timer = window.setTimeout(() => setNotice(null), 3000)
@@ -101,7 +103,10 @@ export default function GrowthCalendar({ babies, babyId, initial, start, legacyT
   }, [])
   const compose: Compose = (type, patch) => {
     close()
-    window.requestAnimationFrame(() => openComposer(type, { patch: { editingRecordId: null, eventTime: getBeijingNow(), notes: '', ...patch } }))
+    const version = viewVersion.current
+    window.requestAnimationFrame(() => {
+      if (version === viewVersion.current) openComposer(type, { patch: { editingRecordId: null, eventTime: getBeijingNow(), notes: '', ...patch } })
+    })
   }
   const dataReady = checkups.data !== undefined && observations.data !== undefined && (guide.current !== undefined || guide.currentError)
   useEffect(() => {
@@ -120,6 +125,7 @@ export default function GrowthCalendar({ babies, babyId, initial, start, legacyT
   useEffect(() => {
     const handleHistory = () => {
       const query = Object.fromEntries(new URLSearchParams(window.location.search))
+      if (query.babyId && query.babyId !== babyId) return
       if (window.location.pathname !== '/growth' && (window.location.pathname !== '/stats' || query.tab !== 'growth')) return
       const normalized = normalizeGrowthQuery(query)
       const link = resolveGrowthHash(nodes, window.location.hash)
@@ -131,16 +137,17 @@ export default function GrowthCalendar({ babies, babyId, initial, start, legacyT
     }
     window.addEventListener('popstate', handleHistory)
     return () => window.removeEventListener('popstate', handleHistory)
-  }, [nodes, current, focus, close])
+  }, [babyId, nodes, current, focus, close])
   const save: Save = async (body, path = '/api/growth', onConflict) => {
     if (saving.current) return false
+    const version = viewVersion.current
     saving.current = true
     setBusy(true)
     try {
       const response = await fetch(`${path}?babyId=${encodeURIComponent(babyId)}`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
       })
-      if (response.status === 409) {
+      if (response.status === 409 && version === viewVersion.current) {
         if (onConflict) onConflict()
         else retry()
       }
@@ -154,10 +161,11 @@ export default function GrowthCalendar({ babies, babyId, initial, start, legacyT
       invalidateRecordRelatedCaches(babyId)
       window.sessionStorage.setItem('record_saved_ts', String(Date.now()))
       window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))
+      if (version !== viewVersion.current) return false
       setNotice({ text: '已保存', tone: 'success' })
       return true
     } catch (exception) {
-      setNotice({ text: exception instanceof Error ? exception.message : '操作失败，请重试', tone: 'error' })
+      if (version === viewVersion.current) setNotice({ text: exception instanceof Error ? exception.message : '操作失败，请重试', tone: 'error' })
       return false
     } finally { saving.current = false; setBusy(false) }
   }

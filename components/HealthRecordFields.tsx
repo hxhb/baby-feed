@@ -13,7 +13,7 @@ import {
 } from '@/lib/health-record-history'
 import { formatBeijingDateTimeLabel, toBeijingDatetimeLocal, toBeijingISO } from '@/lib/time'
 import { getBeijingDateStr, getBeijingTimeStr } from '@/lib/beijing-date'
-import { MAX_SLEEP_MINUTES } from '@/lib/sleep-trend'
+import { MAX_SLEEP_MINUTES, sleepDurationError } from '@/lib/sleep-trend'
 import ToothEruptionFields from '@/components/ToothEruptionFields'
 import type { PrimaryToothCode } from '@/lib/tooth-eruptions'
 
@@ -119,12 +119,7 @@ export function getHealthFieldValidationMessage(type: HealthType, values: Health
   if (type === 'SLEEP' && values.sleepStartTime && values.sleepEndTime) {
     const start = Date.parse(toBeijingISO(values.sleepStartTime))
     const end = Date.parse(toBeijingISO(values.sleepEndTime))
-    if (end <= start) {
-      return '醒来时间必须晚于入睡时间'
-    }
-    if (Math.round((end - start) / 60_000) > MAX_SLEEP_MINUTES) {
-      return '单次睡眠不能超过 24 小时，请核对起止日期'
-    }
+    return sleepDurationError(start, end)
   }
 
   if (type === 'TOOTH_ERUPTION' && values.toothCodes.length === 0) {

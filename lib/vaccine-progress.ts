@@ -26,6 +26,7 @@ export interface VaccineProgressGroup {
   vaccineName: string
   latestManufacturer: string
   currentDoseNumber: number | null
+  filledDoseCount: number | null
   totalDoses: number | null
   latestRecordedAt: string
   latestDate: string
@@ -70,7 +71,7 @@ function normalizeRecord(record: VaccineProgressRecordLike): NormalizedVaccineRe
     vaccineTotalDoses: typeof record.vaccineTotalDoses === 'number' ? record.vaccineTotalDoses : null,
     recordedAt,
     recordedAtTime,
-    date: typeof record.date === 'string' && record.date.trim() ? record.date.trim() : getBeijingDateStr(recordedAt),
+    date: getBeijingDateStr(recordedAt),
     notes: typeof record.notes === 'string' && record.notes.trim() ? record.notes.trim() : null,
   }
 }
@@ -84,6 +85,7 @@ function hasValidProgress(record: NormalizedVaccineRecord) {
     && totalDoses != null
     && doseNumber >= 1
     && totalDoses >= 1
+    && totalDoses <= 20
     && doseNumber <= totalDoses
 }
 
@@ -119,18 +121,24 @@ export function buildVaccineProgressGroups(
     const latestRecord = sortedRecords[0]
     const latestProgressRecord = sortedRecords.find(hasValidProgress) || null
     const latestManufacturerRecord = sortedRecords.find(record => record.vaccineManufacturer) || null
-    const currentDoseNumber = latestProgressRecord?.vaccineDoseNumber ?? null
     const totalDoses = latestProgressRecord?.vaccineTotalDoses ?? null
-    const isCompleted = currentDoseNumber != null && totalDoses != null && currentDoseNumber >= totalDoses
-    const remainingDoses = currentDoseNumber != null && totalDoses != null
-      ? Math.max(totalDoses - currentDoseNumber, 0)
-      : null
+    const doses = new Set<number>()
+    for (const record of sortedRecords) {
+      if (hasValidProgress(record) && record.vaccineTotalDoses === totalDoses && record.vaccineDoseNumber != null) {
+        doses.add(record.vaccineDoseNumber)
+      }
+    }
+    const currentDoseNumber = doses.size ? Math.max(...doses) : null
+    const filledDoseCount = totalDoses == null ? null : doses.size
+    const remainingDoses = totalDoses == null ? null : totalDoses - doses.size
+    const isCompleted = remainingDoses === 0
 
     return {
       key,
       vaccineName: latestProgressRecord?.vaccineName || latestRecord.vaccineName,
       latestManufacturer: latestProgressRecord?.vaccineManufacturer || latestManufacturerRecord?.vaccineManufacturer || '',
       currentDoseNumber,
+      filledDoseCount,
       totalDoses,
       latestRecordedAt: latestProgressRecord?.recordedAt || latestRecord.recordedAt,
       latestDate: latestProgressRecord?.date || latestRecord.date,
@@ -138,8 +146,8 @@ export function buildVaccineProgressGroups(
         key: record.id || `${key}:${record.recordedAt}:${index}`,
         id: record.id,
         recordedAt: record.recordedAt,
-        doseNumber: record.vaccineDoseNumber,
-        totalDoses: record.vaccineTotalDoses,
+        doseNumber: hasValidProgress(record) ? record.vaccineDoseNumber : null,
+        totalDoses: hasValidProgress(record) ? record.vaccineTotalDoses : null,
         manufacturer: record.vaccineManufacturer,
         note: record.notes,
       })),

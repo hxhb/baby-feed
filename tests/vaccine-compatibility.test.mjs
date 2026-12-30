@@ -160,6 +160,17 @@ test('测温关闭、删除和重开按成员隔离；改期重排，投递前�
   const [changed] = await active('first')
   assert.equal(JSON.parse(changed.triggerConfig).repeatIntervalMinutes, 60)
   assert.equal(await vaccineReminderIsCurrent(db, changed, now), true)
+  const manual = await db.reminderRule.create({ data: {
+    userId: 'first', babyId: 'baby', name: '疫苗后测体温 · 手动',
+    enabled: true, triggerType: 'event_window', triggerConfig: JSON.stringify(legacy),
+    notifyTitle: '手动提醒', advanceMinutes: 0,
+  } })
+  await configure('first', false)
+  await sync([now])
+  assert.deepEqual(await active('first'), [manual])
+  await configure('first', true)
+  await sync([now])
+  assert.deepEqual(await db.reminderRule.findUnique({ where: { id: manual.id } }), manual)
   await db.$executeRaw`DELETE FROM BabyMember WHERE id = 'one'`
   assert.equal(await vaccineReminderIsCurrent(db, changed, now), false)
 })

@@ -73,7 +73,7 @@ export interface SavedRecord {
   kind: ComposerRecordKind
   babyId: string
   summary: string
-  isUpdate?: boolean
+  canUndo: boolean
 }
 
 export type ActiveRecordTimer =

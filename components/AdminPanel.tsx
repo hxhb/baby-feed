@@ -177,7 +177,7 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
       })
       if (response.ok) {
         const data = await response.json()
-        await copyToClipboard(data.url, '邀请链接已复制')
+        await handleCopyInviteUrl(data.code)
         fetchInviteCodes()
       } else {
         const data = await response.json()

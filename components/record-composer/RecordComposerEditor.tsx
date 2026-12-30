@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { canWrite, notifyAccessFailure } from './composer-context'
+import { canUndoCreation, canWrite, notifyAccessFailure } from './composer-context'
 import {
   AlertCircle,
   Check,
@@ -19,6 +19,7 @@ import {
 import FeedingRecordFields from '@/components/FeedingRecordFields'
 import HealthRecordFields, { getHealthFieldValidationMessage } from '@/components/HealthRecordFields'
 import { invalidateRecordRelatedCaches } from '@/lib/cache-helpers'
+import { storeMemoDraft } from '@/components/MemoDraft'
 import {
   buildFeedingRecordPayload,
   getFeedingValidationMessage,
@@ -34,7 +35,7 @@ import {
 } from '@/lib/health-records'
 import { plannedSuggestions } from '@/lib/vaccine-suggestions'
 import { abilities } from '@/lib/milestones'
-import { extractDateStr, formatBeijingTime, getBeijingNow, getBeijingToday, toBeijingISO } from '@/lib/time'
+import { extractDateStr, formatBeijingTime, getBeijingNow, getBeijingToday, toBeijingDatetimeLocal, toBeijingISO } from '@/lib/time'
 import {
   getRecordKind,
   getRecordTypeMeta,
@@ -51,6 +52,7 @@ interface Props {
   babies: BabyOption[]
   draft: ComposerDraft
   timer: ActiveRecordTimer | null
+  reviewingTimer: boolean
   timerNow: number
   onChange: (patch: DraftPatch, markDirty?: boolean) => void
   onSelectBaby: (babyId: string) => void
@@ -137,6 +139,7 @@ export default function RecordComposerEditor({
   babies,
   draft,
   timer,
+  reviewingTimer,
   timerNow,
   onChange,
   onSelectBaby,
@@ -167,6 +170,35 @@ export default function RecordComposerEditor({
   }, [])
   const meta = getRecordTypeMeta(type)
   const kind = getRecordKind(type)
+  const isClosingOngoingSleep = type === 'SLEEP' && Boolean(draft.editingRecordId)
+  const confirmingTimer = reviewingTimer || isClosingOngoingSleep
+  const [sleepSource, setSleepSource] = useState<{ id: string; start: string; updatedAt: string } | null>(null)
+  const [sleepReadError, setSleepReadError] = useState('')
+  const [originalStart] = useState(draft.sleepStartTime)
+
+  useEffect(() => {
+    const recordId = draft.editingRecordId
+    setSleepSource(null)
+    setSleepReadError('')
+    if (!isClosingOngoingSleep || !recordId) return
+    const controller = new AbortController()
+    const { signal } = controller
+    void fetch(`/api/health?babyId=${encodeURIComponent(draft.babyId)}&type=SLEEP&date=${getBeijingToday()}`, { signal, cache: 'no-store' })
+      .then(async response => {
+        if (signal.aborted || notifyAccessFailure(response, draft.babyId)) return
+        if (!response.ok) throw new Error()
+        const rows = await response.json()
+        if (signal.aborted) return
+        const source = rows.find((row: { id: string }) => row.id === recordId)
+        if (!source?.updatedAt || !source.sleepStartTime || source.sleepEndTime || toBeijingDatetimeLocal(source.sleepStartTime) !== originalStart) {
+          setSleepReadError('睡眠已变更，请关闭并核对最新记录。')
+          window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))
+          return
+        }
+        setSleepSource({ id: recordId, start: source.sleepStartTime, updatedAt: source.updatedAt })
+      }).catch(() => { if (!signal.aborted) setSleepReadError('读取入睡记录失败，请关闭后重试。') })
+    return () => controller.abort()
+  }, [draft.babyId, draft.editingRecordId, isClosingOngoingSleep, originalStart])
 
   useEffect(() => {
     setSubmitAttempted(false)
@@ -250,12 +282,13 @@ export default function RecordComposerEditor({
 
   const validationMessage = useMemo(() => {
     if (!draft.babyId) return '请先选择宝宝'
+    if (type === 'SLEEP' && confirmingTimer && !draft.sleepEndTime) return '请填写醒来时间'
     if (kind === 'milestones') return draft.skill && draft.eventTime ? '' : '请选择观察项目和日期'
     if (kind === 'feeding') return getFeedingValidationMessage(type as FeedingType, feedingValues)
     if (kind === 'health') return getHealthFieldValidationMessage(type as HealthType, healthValues)
     if (!draft.memoTitle.trim()) return '请输入备忘标题'
     return ''
-  }, [draft.babyId, draft.memoTitle, draft.skill, draft.eventTime, feedingValues, healthValues, kind, type])
+  }, [confirmingTimer, draft.babyId, draft.memoTitle, draft.skill, draft.eventTime, draft.sleepEndTime, feedingValues, healthValues, kind, type])
 
   const update = (patch: DraftPatch) => onChange(patch)
 
@@ -273,7 +306,8 @@ export default function RecordComposerEditor({
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (loading || !canWrite(babies.find(baby => baby.id === draft.babyId))) return
+    if (!showFormActions || loading || !canWrite(babies.find(baby => baby.id === draft.babyId))) return
+    if (isClosingOngoingSleep && sleepSource?.id !== draft.editingRecordId) return
     setSubmitAttempted(true)
 
     if (validationMessage) {
@@ -291,7 +325,6 @@ export default function RecordComposerEditor({
       let endpoint = '/api/feeding'
       let method: 'POST' | 'PUT' = 'POST'
       let body: Record<string, unknown>
-      const isClosingOngoingSleep = type === 'SLEEP' && Boolean(draft.editingRecordId)
 
       if (kind === 'feeding') {
         body = {
@@ -317,7 +350,9 @@ export default function RecordComposerEditor({
           ...(isClosingOngoingSleep
             ? {
                 ...(draft.notes.trim() ? { notes: draft.notes.trim() } : {}),
-                sleepStartTime: healthPayload.sleepStartTime,
+                expectedUpdatedAt: sleepSource?.updatedAt,
+                sleepStartTime: sleepSource && toBeijingDatetimeLocal(sleepSource.start) === draft.sleepStartTime
+                  ? sleepSource.start : healthPayload.sleepStartTime,
                 sleepEndTime: healthPayload.sleepEndTime,
                 ...(healthPayload.sleepQuality ? { sleepQuality: healthPayload.sleepQuality } : {}),
               }
@@ -345,25 +380,35 @@ export default function RecordComposerEditor({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       })
-      if (!mounted.current || notifyAccessFailure(response, draft.babyId, onWriteDenied)) return
+      if (!mounted.current) return
+      if (isClosingOngoingSleep && (response.status === 404 || response.status === 409)) {
+        setSleepSource(null)
+        setSleepReadError('睡眠已变更，请关闭并核对最新记录。')
+        invalidateRecordRelatedCaches(draft.babyId)
+        window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))
+        return
+      }
+      if (notifyAccessFailure(response, draft.babyId, onWriteDenied)) return
       const result = await response.json().catch(() => null) as { id?: string; error?: string } | null
       if (!mounted.current) return
       if (!response.ok) throw new Error(result?.error || '保存失败，请重试')
 
       invalidateRecordRelatedCaches(draft.babyId)
-      window.sessionStorage.setItem('record_saved_ts', String(Date.now()))
-      window.sessionStorage.removeItem('baby-feed:add-record-feeding-draft')
-      window.sessionStorage.removeItem('baby-feed:add-record-health-draft')
-      window.sessionStorage.removeItem('baby-feed:add-record-memo-draft')
-      window.sessionStorage.removeItem('baby-feed:add-record-shared-draft')
+      try {
+        window.sessionStorage.setItem('record_saved_ts', String(Date.now()))
+        if (kind === 'memo') storeMemoDraft(window.sessionStorage, draft.babyId)
+        if (kind === 'feeding' || kind === 'health') window.sessionStorage.removeItem(`baby-feed:add-record-${kind}-draft`)
+        window.sessionStorage.removeItem('baby-feed:add-record-shared-draft')
+      } catch {
+        console.warn('记录已保存，浏览器无法清理本地草稿')
+      }
 
-      const isReconciledUpdate = isClosingOngoingSleep || (method === 'POST' && response.status === 200)
       onSaved({
         id: result?.id || '',
         kind,
         babyId: draft.babyId,
         summary: isClosingOngoingSleep ? '已结束睡眠' : buildSummary(type, draft),
-        isUpdate: isReconciledUpdate,
+        canUndo: !isClosingOngoingSleep && canUndoCreation(kind, response.status, result?.id),
       })
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : '保存失败，请重试')
@@ -372,18 +417,17 @@ export default function RecordComposerEditor({
     }
   }
 
-  const isClosingOngoingSleep = type === 'SLEEP' && Boolean(draft.editingRecordId)
-  const activeBreastTimer = timer?.kind === 'breast' && timer.babyId === draft.babyId ? timer : null
-  const activeSleepTimer = !isClosingOngoingSleep && timer?.kind === 'sleep' && timer.babyId === draft.babyId ? timer : null
+  const activeBreastTimer = !confirmingTimer && timer?.kind === 'breast' && timer.babyId === draft.babyId ? timer : null
+  const activeSleepTimer = !confirmingTimer && timer?.kind === 'sleep' && timer.babyId === draft.babyId ? timer : null
   const timerIsRunningForThisType = (type === 'BREAST_MILK' && Boolean(activeBreastTimer)) || (type === 'SLEEP' && Boolean(activeSleepTimer))
-  const babyLocked = draft.dirty || isClosingOngoingSleep || timerIsRunningForThisType || loading || sleepTimerBusy
+  const babyLocked = draft.dirty || confirmingTimer || timerIsRunningForThisType || loading || sleepTimerBusy
   const breastTimerValues = activeBreastTimer ? getBreastTimerSeconds(activeBreastTimer, timerNow) : null
   const sleepElapsed = activeSleepTimer ? Math.floor((timerNow - activeSleepTimer.startedAt) / 1000) : 0
-  const isLiveTimerMode = (type === 'BREAST_MILK' || (type === 'SLEEP' && !isClosingOngoingSleep)) && timerMode === 'timer'
+  const isLiveTimerMode = !confirmingTimer && (type === 'BREAST_MILK' || type === 'SLEEP') && timerMode === 'timer'
   const showFormActions = !timerIsRunningForThisType && !isLiveTimerMode
 
   const renderTimerChoice = () => {
-    if ((type !== 'BREAST_MILK' && type !== 'SLEEP') || timerIsRunningForThisType || isClosingOngoingSleep) return null
+    if ((type !== 'BREAST_MILK' && type !== 'SLEEP') || timerIsRunningForThisType || confirmingTimer) return null
     const isBreast = type === 'BREAST_MILK'
     const choices = [
       {
@@ -527,7 +571,7 @@ export default function RecordComposerEditor({
 
   const renderFields = () => {
     if (kind === 'feeding') {
-      if (type === 'BREAST_MILK' && (activeBreastTimer || timerMode === 'timer')) return renderBreastTimer()
+      if (type === 'BREAST_MILK' && (activeBreastTimer || isLiveTimerMode)) return renderBreastTimer()
       return (
         <FeedingRecordFields
           type={type as FeedingType}
@@ -566,7 +610,7 @@ export default function RecordComposerEditor({
       </div>
     }
     if (kind === 'health') {
-      if (type === 'SLEEP' && (activeSleepTimer || timerMode === 'timer')) return renderSleepTimer()
+      if (type === 'SLEEP' && (activeSleepTimer || isLiveTimerMode)) return renderSleepTimer()
       return (
         <HealthRecordFields
           type={type as HealthType}
@@ -692,6 +736,7 @@ export default function RecordComposerEditor({
       {showFormActions ? (
         <div className="border-t border-border-strong bg-white px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] pt-3 sm:px-6 sm:pb-4">
           <div className="mx-auto max-w-xl">
+            {sleepReadError && <p role="alert" className="mb-2 text-sm text-red-700">{sleepReadError}</p>}
             {submitError ? (
               <div role="alert" className="mb-3 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">
                 <AlertCircle size={17} className="mt-0.5 shrink-0" />{submitError}
@@ -701,7 +746,7 @@ export default function RecordComposerEditor({
                 <AlertCircle size={17} className="mt-0.5 shrink-0" />{validationMessage}
               </div>
             ) : null}
-            <button type="submit" disabled={loading || babies.length === 0} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-button gradient-primary px-4 text-base font-semibold text-white shadow-elevated transition hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:shadow-none">
+            <button type="submit" disabled={loading || babies.length === 0 || (isClosingOngoingSleep && sleepSource?.id !== draft.editingRecordId)} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-button gradient-primary px-4 text-base font-semibold text-white shadow-elevated transition hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:shadow-none">
               {loading ? <><Loader2 size={18} className="animate-spin" />保存中...</> : <><Check size={18} />{isClosingOngoingSleep ? '确认醒来并保存' : `保存${meta.label}记录`}</>}
             </button>
           </div>

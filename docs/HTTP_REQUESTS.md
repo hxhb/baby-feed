@@ -879,7 +879,7 @@
 | `DIAPER` | `diaperStatus` | string | 否 | 尿布状态 |
 | `AD_VITAMIN` | `adGiven` | boolean | 否 | 是否给予 AD 维生素 |
 | `SLEEP` | `sleepStartTime` | string | 否 | 睡眠开始时间，ISO 8601 格式 |
-| `SLEEP` | `sleepEndTime` | string | 否 | 睡眠结束时间，ISO 8601 格式 |
+| `SLEEP` | `sleepEndTime` | string | 否 | ISO 8601；新增和更新时，醒来须晚于入睡且单次不超过 24 小时，否则返回 400；进行中可为 null |
 | `SLEEP` | `sleepQuality` | string | 否 | 睡眠质量 |
 | `TOOTH_ERUPTION` | `toothCodes` | string[] | 是 | 本次同时萌出的乳牙 FDI 编码，1-20 个且不可重复 |
 
@@ -937,6 +937,7 @@
 删除一条健康记录。
 
 - **URL**: `DELETE /api/health/:id?babyId=ID`
+- 取消入睡时追加 `expectedOngoingStart`（原 `sleepStartTime` 的 UTC ISO 毫秒串）。仅允许删除开始时间匹配且未结束的睡眠；状态或时间不符返回 409，格式错误或重复参数返回 400。不传仍为普通删除。
 - **认证**: 需要
 - **限流**: 20 次/15分钟
 - **CSRF**: 需要 Origin 校验

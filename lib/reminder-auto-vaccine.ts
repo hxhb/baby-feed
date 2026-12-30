@@ -49,10 +49,7 @@ function readDefaults(value: string | null) {
 }
 
 const managedRules = {
-  OR: [
-    { sourceKey: { startsWith: 'auto-vaccine:' } },
-    { sourceKey: null, triggerType: 'event_window', name: { startsWith: '疫苗后测体温' } },
-  ],
+  sourceKey: { startsWith: 'auto-vaccine:' },
 }
 const disabled = { enabled: false, nextCheckAt: null, lastFiredAt: null }
 
@@ -168,7 +165,6 @@ async function syncMemberVaccineReminders(db: VaccineReminderDb, userId: string,
       where: { babyId_sourceKey: { babyId, sourceKey: sharedKey } },
     })
     const sourceKey = shared && shared.userId !== userId ? personalKey : sharedKey
-    const { start, end } = getBeijingDayRange(date)
     const values = await vaccineRuleValues(db, userId, babyId, date, defaults, now)
     const personal = await db.reminderRule.findFirst({
       where: { userId, babyId, sourceKey: personalKey },
@@ -177,13 +173,7 @@ async function syncMemberVaccineReminders(db: VaccineReminderDb, userId: string,
     if (personal && managed?.id !== personal.id && personal.enabled) {
       await db.reminderRule.updateMany({ where: { id: personal.id, babyId, userId }, data: disabled })
     }
-    const legacyWhere = { userId, babyId, sourceKey: null, triggerType: 'event_window',
-      name: { startsWith: '疫苗后测体温' }, createdAt: { gte: start, lte: end } }
-    const legacy = managed ? null : await db.reminderRule.findFirst({
-      where: legacyWhere,
-      orderBy: { createdAt: 'asc' },
-    })
-    const existing = managed ?? legacy
+    const existing = managed
     const unchanged = existing?.enabled && existing.triggerConfig === values?.triggerConfig
     const data = values ? {
       ...values, sourceKey,
@@ -202,14 +192,12 @@ async function syncMemberVaccineReminders(db: VaccineReminderDb, userId: string,
         if (sourceKey === sharedKey && error && typeof error === 'object' && 'code' in error && error.code === 'P2002') {
           await db.reminderRule.create({ data: { ...data, sourceKey: personalKey } })
           current.push({ babyId, sourceKey: personalKey })
-          await db.reminderRule.updateMany({ where: legacyWhere, data: disabled })
           continue
         }
         throw error
       }
     }
     if (data) current.push({ babyId, sourceKey })
-    await db.reminderRule.updateMany({ where: legacyWhere, data: disabled })
   }
   return current
 }

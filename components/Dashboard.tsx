@@ -16,7 +16,7 @@ import Link from 'next/link'
 import GrowthSummary from './GrowthSummary'
 import BabyAccessBoundary from './BabyAccessBoundary'
 import { notifyAccessFailure } from './record-composer/composer-context'
-import { DAY_MS, getBeijingDateStartMs } from '@/lib/beijing-date'
+import { DAY_MS, getBeijingDateStartMs, shiftBeijingDate } from '@/lib/beijing-date'
 import { statsHref } from '@/lib/stats-navigation'
 import {
   Baby as BabyIcon,
@@ -259,6 +259,7 @@ function BabyDashboard({
   )
   const [loading, setLoading] = useState(initialBabies.length === 0)
   const [nowMs, setNowMs] = useState<number | null>(null)
+  const [previousFeed, setPreviousFeed] = useState<{ date: string; time: string } | null>(null)
   const resolvedSelectedBabyId = selectedBabyId ?? null
   const hasInitialTodayData = hasServerTodaySnapshot
   const todayDateStr = getBeijingToday()
@@ -390,6 +391,23 @@ function BabyDashboard({
     return () => controller.abort()
   }, [resolvedSelectedBabyId, revision, hasInitialTodayData, todayDateStr])
 
+  const needsPreviousFeed = stats !== null && !stats.lastFeedingTime
+  useEffect(() => {
+    if (!needsPreviousFeed || !resolvedSelectedBabyId) return
+    const controller = new AbortController()
+    const { signal } = controller
+    const date = shiftBeijingDate(todayDateStr, -1)
+    void fetch(`/api/feeding?babyId=${encodeURIComponent(resolvedSelectedBabyId)}&date=${date}`, { signal, cache: 'no-store' })
+      .then(async response => {
+        if (signal.aborted || notifyAccessFailure(response, resolvedSelectedBabyId) || !response.ok) throw new Error()
+        const records = await response.json()
+        if (signal.aborted || !Array.isArray(records)) return
+        const time = summarizeDayMetrics(records, [], date).lastMilkFeedingTime
+        setPreviousFeed(time ? { date, time } : null)
+      }).catch(() => { if (!signal.aborted) setPreviousFeed(null) })
+    return () => controller.abort()
+  }, [needsPreviousFeed, resolvedSelectedBabyId, todayDateStr, revision])
+
   const sortedTodayRecords = useMemo(() => {
     const todayStr = getBeijingToday()
     return [...todayRecords, ...todayHealthRecords]
@@ -437,8 +455,9 @@ function BabyDashboard({
     ? Math.max(1, Math.floor((nowMs - new Date(stats.ongoingSleep.startTime).getTime()) / 60_000))
     : null
 
-  const lastFeedElapsedMinutes = stats?.lastFeedingTime && nowMs
-    ? Math.max(0, Math.floor((nowMs - new Date(stats.lastFeedingTime).getTime()) / 60_000))
+  const lastFeed = stats?.lastFeedingTime ?? (previousFeed?.date === shiftBeijingDate(todayDateStr, -1) ? previousFeed.time : null)
+  const lastFeedElapsedMinutes = lastFeed && nowMs
+    ? Math.max(0, Math.floor((nowMs - new Date(lastFeed).getTime()) / 60_000))
     : null
 
   return (
@@ -487,7 +506,7 @@ function BabyDashboard({
             </div>
           )}
 
-          {(stats?.ongoingSleep || stats?.lastFeedingTime) && (
+          {stats && (stats.ongoingSleep || lastFeed) && (
             <div className="mt-3 flex flex-wrap items-center gap-1.5">
               {stats.ongoingSleep && resolvedSelectedBabyId && (
                 <span className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-0.5 rounded-full bg-plum-50 border border-plum-200/70 text-plum-700 text-xs font-medium">
@@ -509,10 +528,10 @@ function BabyDashboard({
                   </button>}
                 </span>
               )}
-              {stats.lastFeedingTime && (
+              {lastFeed && (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50/90 border border-rose-200/70 text-rose-700 text-xs font-medium">
                   <Clock size={12} className="text-rose-500 shrink-0" />
-                  上次喂奶 {formatBeijingTime(stats.lastFeedingTime)}
+                  上次喂奶 {stats.lastFeedingTime ? '' : '昨天 '}{formatBeijingTime(lastFeed)}
                   {lastFeedElapsedMinutes !== null && (
                     lastFeedElapsedMinutes < 1
                       ? ' · 刚刚'

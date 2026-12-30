@@ -70,7 +70,7 @@ export default function LoginClient({ allowRegistration, callbackUrl }: LoginCli
           setError(`登录失败: ${result.error}`)
         }
       } else if (result?.ok) {
-        router.push(returnPath)
+        router.replace(returnPath)
         router.refresh()
       } else {
         setError('登录异常，请重试')

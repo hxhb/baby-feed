@@ -51,6 +51,7 @@ export function buildVaccineSuggestions(
       group.currentDoseNumber == null ||
       group.totalDoses == null ||
       group.totalDoses <= 1 ||
+      group.currentDoseNumber !== group.filledDoseCount ||
       group.isCompleted
     ) {
       return []

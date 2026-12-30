@@ -353,9 +353,10 @@ export async function DELETE(
       })
     }
 
-    const originCheck = validateSameOrigin(request)
-    if (!originCheck.valid) {
-      return NextResponse.json({ error: originCheck.error }, { status: 403, headers: noStoreHeaders })
+    const expectedStarts = request.nextUrl.searchParams.getAll('expectedOngoingStart')
+    const expectedStart = expectedStarts[0]
+    if (expectedStarts.length > 1 || (expectedStart !== undefined && !isWriteVersion(expectedStart))) {
+      return NextResponse.json({ error: '入睡时间参数无效' }, { status: 400, headers: noStoreHeaders })
     }
 
     const idCheck = validateId(id, '记录ID')
@@ -375,6 +376,10 @@ export async function DELETE(
     if (!access.ok) {
       return NextResponse.json({ error: access.error }, { status: access.status, headers: noStoreHeaders })
     }
+    const originCheck = validateSameOrigin(request)
+    if (!originCheck.valid) {
+      return NextResponse.json({ error: originCheck.error }, { status: 403, headers: noStoreHeaders })
+    }
 
     const existingRecord = await prisma.healthRecord.findFirst({
       where: {
@@ -388,10 +393,15 @@ export async function DELETE(
       return NextResponse.json({ error: '记录不存在' }, { status: 404, headers: noStoreHeaders })
     }
 
+    if (expectedStart && (existingRecord.type !== 'SLEEP' || existingRecord.sleepEndTime ||
+      existingRecord.sleepStartTime?.toISOString() !== expectedStart)) {
+      return NextResponse.json({ error: '睡眠已结束或入睡时间已变更，未删除记录' }, { status: 409, headers: noStoreHeaders })
+    }
+
     await prisma.$transaction(async tx => {
       await assertCurrentVersion(tx.healthRecord.findFirst({ where: { id, babyId }, select: { updatedAt: true } }), existingRecord.updatedAt)
       const deleted = await tx.healthRecord.deleteMany({
-        where: { id, babyId },
+        where: { id, babyId, ...(expectedStart && { type: 'SLEEP', sleepEndTime: null }) },
       })
       if (deleted.count !== 1) throw new Error('RECORD_UPDATE_CONFLICT')
       await touchLinkedVisit(tx, babyId, existingRecord.visitKey, session.user.id)

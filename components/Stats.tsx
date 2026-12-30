@@ -509,11 +509,15 @@ export default function StatsComponent({
   }
 
   const [babies, setBabies] = useState<Baby[]>(initialBabies)
-  const [stats, setStats] = useState<StatsData | null>(initialStats)
   const [loading, setLoading] = useState(initialBabies.length === 0)
   const [statsRefreshing, setStatsRefreshing] = useState(false)
   const [statsError, setStatsError] = useState('')
   const [rangeSelection, setRangeSelection] = useState<StatsRangeSelection>({ kind: 'preset', days: 7 })
+  const rangeQuery = rangeSelection.kind === 'preset'
+    ? `days=${rangeSelection.days}`
+    : `startDate=${rangeSelection.startDate}&endDate=${rangeSelection.endDate}`
+  const [result, setResult] = useState({ rangeQuery, data: initialStats })
+  const stats = result.rangeQuery === rangeQuery && result.data?.baby.id === selectedBabyId ? result.data : null
   const [customRange, setCustomRange] = useState(() => {
     const endDate = getBeijingToday()
     return { startDate: shiftBeijingDate(endDate, -6), endDate }
@@ -564,15 +568,17 @@ export default function StatsComponent({
     }
   }, [])
 
-  const fetchBabies = useCallback(async () => {
+  const fetchBabies = useCallback(async (signal: AbortSignal) => {
     try {
-      const response = await fetch('/api/babies')
+      const response = await fetch('/api/babies', { signal })
+      if (signal.aborted) return
       if (!response.ok) {
         console.error('获取婴儿列表失败')
         setBabies([])
         return
       }
       const data = await response.json()
+      if (signal.aborted) return
       if (Array.isArray(data)) {
         setBabies(data)
         if (data.length > 0 && !selectedBabyId) {
@@ -582,17 +588,18 @@ export default function StatsComponent({
         setBabies([])
       }
     } catch (error) {
+      if (signal.aborted) return
       console.error('获取婴儿列表失败:', error)
       setBabies([])
     } finally {
-      setLoading(false)
+      if (!signal.aborted) setLoading(false)
     }
   }, [selectedBabyId, onSelectBaby])
 
   const fetchStats = useCallback(async () => {
     const requestId = ++statsRequestIdRef.current
     if (!selectedBabyId) {
-      setStats(null)
+      setResult({ rangeQuery, data: null })
       setStatsError('')
       setStatsRefreshing(false)
       return
@@ -600,7 +607,7 @@ export default function StatsComponent({
 
     if (hasInitialStats && !initialStatsUsedRef.current) {
       initialStatsUsedRef.current = true
-      setStats(initialStats)
+      setResult({ rangeQuery, data: initialStats })
       setStatsError('')
       setStatsRefreshing(false)
       return
@@ -608,29 +615,26 @@ export default function StatsComponent({
 
     setStatsRefreshing(true)
     setStatsError('')
-    setStats(previous => previous?.baby.id === selectedBabyId ? previous : null)
     try {
-      const rangeQuery = rangeSelection.kind === 'preset'
-        ? `days=${rangeSelection.days}`
-        : `startDate=${rangeSelection.startDate}&endDate=${rangeSelection.endDate}`
       const cacheKey = `stats:${selectedBabyId}:${rangeQuery}`
       const data = await dedupeRequest<StatsData>(cacheKey, async () => {
-        const response = await fetch(`/api/stats?babyId=${selectedBabyId}&${rangeQuery}`)
+        const response = await fetch(`/api/stats?babyId=${encodeURIComponent(selectedBabyId)}&${rangeQuery}`)
         notifyAccessFailure(response, selectedBabyId)
         if (!response.ok) {
           const payload = await response.json().catch(() => null) as { error?: unknown } | null
           throw new Error(typeof payload?.error === 'string' ? payload.error : '获取统计数据失败')
         }
-        return response.json() as Promise<StatsData>
+        const report: StatsData = await response.json()
+        if (report?.baby?.id !== selectedBabyId) throw new Error('统计数据与当前宝宝不匹配')
+        return report
       })
       if (statsRequestIdRef.current === requestId) {
-        setStats(data)
+        setResult({ rangeQuery, data })
       }
     } catch (error) {
       console.error('获取统计数据失败:', error)
       if (statsRequestIdRef.current === requestId) {
         const message = error instanceof Error ? error.message : '获取统计数据失败'
-        setStats(previous => previous?.baby.id === selectedBabyId ? previous : null)
         setStatsError(/重试|稍后再试/.test(message) ? message : `${message}，请重试`)
       }
     } finally {
@@ -638,7 +642,7 @@ export default function StatsComponent({
         setStatsRefreshing(false)
       }
     }
-  }, [selectedBabyId, rangeSelection, hasInitialStats, initialStats])
+  }, [selectedBabyId, rangeQuery, hasInitialStats, initialStats])
 
   useEffect(() => {
     if (initialBabies.length > 0) {
@@ -650,7 +654,9 @@ export default function StatsComponent({
       return
     }
 
-    fetchBabies()
+    const controller = new AbortController()
+    void fetchBabies(controller.signal)
+    return () => controller.abort()
   }, [fetchBabies, initialBabies, onSelectBaby, selectedBabyId])
 
   useEffect(() => {
@@ -660,7 +666,10 @@ export default function StatsComponent({
       void fetchStats()
     }
     window.addEventListener('baby-feed:records-updated', refresh)
-    return () => window.removeEventListener('baby-feed:records-updated', refresh)
+    return () => {
+      statsRequestIdRef.current += 1
+      window.removeEventListener('baby-feed:records-updated', refresh)
+    }
   }, [fetchStats, selectedBabyId])
 
   useEffect(() => {
@@ -952,7 +961,7 @@ export default function StatsComponent({
   const vaccineProgressSummary = buildVaccineProgressGroups(stats?.vaccineRecords || [])
     .map(item => ({
       ...item,
-      latestDoseNumber: item.currentDoseNumber,
+      latestDoseNumber: item.filledDoseCount,
     }))
     .sort((a, b) => Number(a.isCompleted) - Number(b.isCompleted))
   const pendingVaccines = vaccineProgressSummary.filter(item => !item.isCompleted)
@@ -989,7 +998,7 @@ export default function StatsComponent({
                   </span>
                 </div>
                 <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-foreground-muted">
-                  <span className="font-medium text-sage-600">{formatVaccineProgress(item.latestDoseNumber, item.totalDoses) || '未标注'}</span>
+                  <span className="font-medium text-sage-600">{item.totalDoses ? `已填 ${item.filledDoseCount}/${item.totalDoses} 针` : '未标注'}</span>
                   <span>·</span>
                   <span>{item.latestDate}</span>
                 </div>
@@ -1056,6 +1065,7 @@ export default function StatsComponent({
         </label>}
       </StatsToolbar>
 
+      {!stats && !statsError && statsRefreshing && <p role="status" className="py-8 text-center text-sm text-foreground-muted">正在加载统计数据…</p>}
       {statsError && stats ? (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
           <div className="flex min-w-0 items-center gap-2">
@@ -1589,7 +1599,7 @@ export default function StatsComponent({
                                   </span>
                                 </div>
                                 <div className="mt-0.5 flex items-center gap-1 text-[11px] text-foreground-muted">
-                                  <span className="font-medium text-sage-600">{formatVaccineProgress(item.latestDoseNumber, item.totalDoses) || '未标注'}</span>
+                                  <span className="font-medium text-sage-600">{item.totalDoses ? `已填 ${item.filledDoseCount}/${item.totalDoses} 针` : '未标注'}</span>
                                   <span>·</span>
                                   <span>{item.latestDate}</span>
                                 </div>
@@ -1654,7 +1664,7 @@ export default function StatsComponent({
                                       </span>
                                     </div>
                                     <div className="mt-0.5 flex items-center gap-1 text-[11px] text-foreground-muted">
-                                      <span className="font-medium text-sage-600">{formatVaccineProgress(item.latestDoseNumber, item.totalDoses) || '未标注'}</span>
+                                      <span className="font-medium text-sage-600">已填 {item.filledDoseCount}/{item.totalDoses} 针</span>
                                       <span>·</span>
                                       <span>{item.latestDate}</span>
                                     </div>

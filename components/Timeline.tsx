@@ -137,7 +137,7 @@ function getSleepRecordDisplayTime(record: HealthRecord, viewingDateStr: string)
   if (getBeijingDateStr(record.sleepStartTime) === viewingDateStr) {
     return record.sleepStartTime
   }
-  return record.sleepEndTime ?? record.recordedAt
+  return record.sleepEndTime ?? record.sleepStartTime
 }
 
 function belongsToDay(record: TimelineRecord, babyId: string, dateStr: string) {
@@ -755,6 +755,7 @@ export default function TimelineComponent({
   }, [records])
 
   const groupedRecords = useMemo(() => {
+    const overnight: TimelineRecord[] = []
     const evening: TimelineRecord[] = []
     const afternoon: TimelineRecord[] = []
     const morning: TimelineRecord[] = []
@@ -767,6 +768,10 @@ export default function TimelineComponent({
       } else {
         const healthRecord = record as HealthRecord
         time = getSleepRecordDisplayTime(healthRecord, currentDateStr)
+        if (healthRecord.type === 'SLEEP' && !healthRecord.sleepEndTime && getBeijingDateStr(time) < currentDateStr) {
+          overnight.push(record)
+          return
+        }
       }
       const hour = getBeijingHour(time)
       if (hour >= 18) {
@@ -780,7 +785,7 @@ export default function TimelineComponent({
       }
     })
 
-    return { evening, afternoon, morning, earlyMorning }
+    return { overnight, evening, afternoon, morning, earlyMorning }
   }, [filteredRecords, currentDateStr])
 
   const { timelineSummary, sleep } = useMemo(() => {
@@ -823,7 +828,7 @@ export default function TimelineComponent({
     )
   }
 
-  const { evening, afternoon, morning, earlyMorning } = groupedRecords
+  const { overnight, evening, afternoon, morning, earlyMorning } = groupedRecords
   const previousValidDate = findAdjacentValidDate(validDates, currentDateStr, 'prev')
   const nextValidDate = findAdjacentValidDate(validDates, currentDateStr, 'next')
   const categoryTabs: { key: TimelineCategory; label: string }[] = [
@@ -1039,7 +1044,7 @@ export default function TimelineComponent({
                   : <span className="text-sm font-medium text-stone-400">—</span>}
             </p>
             <p className="text-[10px] text-stone-500 leading-tight mt-0.5">
-              {timelineSummary.totalFormulaAmount > 0 ? '已记录 · ' : ''}喂养 {timelineSummary.formulaCount}次
+              {timelineSummary.formulaCount > 0 ? `配方奶 ${timelineSummary.formulaCount}次` : '暂无配方奶记录'}
             </p>
           </div>
           <div className="rounded-element bg-plum-50/50 border border-plum-100/80 px-2.5 py-2">
@@ -1138,6 +1143,7 @@ export default function TimelineComponent({
           ) : (
             <div>
               {([
+                ['跨日睡眠', '前一日入睡', overnight],
                 ['晚上', '18:00-23:59', evening],
                 ['下午', '12:00-17:59', afternoon],
                 ['上午', '06:00-11:59', morning],

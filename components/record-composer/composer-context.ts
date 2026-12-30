@@ -26,6 +26,22 @@ export function mergeDraft(base: ComposerDraft, patch: DraftPatch, dirty: boolea
   return { ...base, ...patch, babyId: base.babyId, dirty: dirty || base.dirty }
 }
 
+export function editDraft(drafts: Drafts, key: string, patch: DraftPatch, dirty: boolean) {
+  const base = drafts[key]
+  if (!base) return drafts
+  return { ...drafts, [key]: mergeDraft(base, { ...patch, editingRecordId: base.editingRecordId }, dirty) }
+}
+
+export function canUndoCreation(kind: string, status: number, id?: string) {
+  return Boolean(id) && (kind === 'milestones' ? status === 200 : status === 201)
+}
+
+export function clearSavedTimer(current: ActiveRecordTimer | null, reviewed: ActiveRecordTimer | null, babyId: string, id: string) {
+  if (!current || current.babyId !== babyId) return current
+  if (current.kind === 'sleep' && current.recordId) return current.recordId === id ? null : current
+  return current === reviewed ? null : current
+}
+
 export function withoutBaby(drafts: Drafts, babyId: string) {
   return Object.fromEntries(Object.entries(drafts).filter(([, draft]) => draft.babyId !== babyId))
 }

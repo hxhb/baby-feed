@@ -2,6 +2,30 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { buildVaccineProgressGroups } from '../lib/vaccine-progress.ts'
+import { buildVaccineSuggestions } from '../lib/vaccine-suggestions.ts'
+
+test('重复和倒序补录不填补缺失针次，也不建议超出总针数的下一针', () => {
+  const records = [3, 3, 1].map((dose, index) => ({
+    vaccineName: 'A', vaccineDoseNumber: dose, vaccineTotalDoses: 3, recordedAt: `2026-01-0${index + 1}`,
+  }))
+  const [group] = buildVaccineProgressGroups(records)
+  assert.equal(group.filledDoseCount, 2)
+  assert.equal(group.remainingDoses, 1)
+  assert.equal(group.isCompleted, false)
+  assert.deepEqual(buildVaccineSuggestions(records), [])
+})
+
+test('invalid legacy doses cannot complete a product or override the Beijing date', () => {
+  const [group] = buildVaccineProgressGroups([
+    { vaccineName: 'A', recordedAt: '2026-01-01T16:00:00Z', date: '2026-01-01', vaccineDoseNumber: 2, vaccineTotalDoses: 20 },
+    { vaccineName: 'A', recordedAt: '2026-01-03', vaccineDoseNumber: 21, vaccineTotalDoses: 21 },
+  ])
+  assert.equal(group.latestDate, '2026-01-02')
+  assert.equal(group.remainingDoses, 19)
+  assert.equal(group.isCompleted, false)
+  assert.equal(group.doseEntries[1].doseNumber, null)
+  assert.equal(group.doseEntries[1].totalDoses, null)
+})
 
 test('vaccine progress groups same-name doses across manufacturers', () => {
   const groups = buildVaccineProgressGroups([
@@ -68,7 +92,7 @@ test('latest valid vaccine progress wins regardless of input order or an invalid
 
   assert.equal(groups[0]?.currentDoseNumber, 3)
   assert.equal(groups[0]?.totalDoses, 4)
-  assert.equal(groups[0]?.remainingDoses, 1)
+  assert.equal(groups[0]?.remainingDoses, 2)
   assert.equal(groups[0]?.isCompleted, false)
 })
 

@@ -7,9 +7,13 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import ts from 'typescript'
 import { babyNavigationHref } from '../lib/stats-navigation.ts'
+import * as composerContext from '../components/record-composer/composer-context.ts'
 import {
+  canUndoCreation,
   canWrite,
+  clearSavedTimer,
   draftKey,
+  editDraft,
   mergeDraft,
   notifyAccessFailure,
   resolveTarget,
@@ -61,6 +65,32 @@ test('同步 B 的睡眠不能覆盖或清除 A 的计时', () => {
   assert.equal(syncSleepTimer(null, 'B', ongoing).babyId, 'B')
 })
 
+test('修改预填字段保留宝宝、睡眠原记录和其余字段，撤权后不重建草稿', () => {
+  const key = draftKey('parent', 'A', 'SLEEP')
+  const original = { babyId: 'A', editingRecordId: 'sleep-A', sleepStartTime: '2026-12-26T01:00', dirty: false }
+  let drafts = editDraft({ [key]: original }, key, { sleepEndTime: '2026-12-26T07:00' }, true)
+  drafts = editDraft(drafts, key, { babyId: 'B', editingRecordId: null, notes: '醒来' }, true)
+  assert.deepEqual(drafts[key], { ...original, dirty: true, sleepEndTime: '2026-12-26T07:00', notes: '醒来' })
+  assert.deepEqual(editDraft({}, key, { notes: '已撤权' }, true), {})
+})
+
+test('只允许撤销明确新建且有 ID 的记录，不删除自动合并的原睡眠', () => {
+  assert.equal(canUndoCreation('health', 200, 'old'), false)
+  assert.equal(canUndoCreation('health', 201, 'new'), true)
+  assert.equal(canUndoCreation('feeding', 201, ''), false)
+  assert.equal(canUndoCreation('milestones', 200, 'new'), true)
+})
+
+test('保存只结束对应计时，保留已替换的睡眠或亲喂计时', () => {
+  const breast = { kind: 'breast', babyId: 'A', startedAt: 1000 }
+  const sleep = { kind: 'sleep', babyId: 'A', startedAt: 1000, recordId: 'sleep-A' }
+  assert.equal(clearSavedTimer(breast, breast, 'A', 'milk'), null)
+  assert.equal(clearSavedTimer(breast, { ...breast }, 'A', 'milk'), breast)
+  assert.equal(clearSavedTimer(sleep, null, 'A', 'sleep-A'), null)
+  assert.equal(clearSavedTimer(sleep, null, 'B', 'sleep-A'), sleep)
+  assert.equal(clearSavedTimer(sleep, null, 'A', 'old'), sleep)
+})
+
 test('读取失败携带状态码，写入 403 仅撤销编辑权限，临时错误不清理', () => {
   const events = []
   const denied = []
@@ -91,6 +121,32 @@ function loadComponent(name, imports = {}) {
   runInNewContext(outputText, { require: load, exports })
   return exports
 }
+
+test('亲喂完成可在保留后台计时的同时核对时长并保存', () => {
+  const { default: Editor } = loadComponent('record-composer/RecordComposerEditor', {
+    './composer-context': composerContext,
+    './record-types': { getRecordTypeMeta: () => ({ label: '亲喂' }), getRecordKind: () => 'feeding' },
+    '@/components/FeedingRecordFields': { default: () => '核对时长' },
+    '@/components/HealthRecordFields': {},
+    '@/components/MemoDraft': {},
+    '@/lib/cache-helpers': {},
+    '@/lib/feeding-records': { getFeedingValidationMessage: () => '' },
+    '@/lib/health-records': {},
+    '@/lib/vaccine-suggestions': {},
+    '@/lib/milestones': {},
+    '@/lib/time': {},
+  })
+  const render = reviewingTimer => renderToStaticMarkup(React.createElement(Editor, {
+    type: 'BREAST_MILK', babies: [{ id: 'A', role: 'OWNER' }],
+    draft: { babyId: 'A', leftBreastDuration: '1', notes: '' },
+    timer: { kind: 'breast', babyId: 'A', side: 'left', startedAt: 1000, leftSeconds: 0, rightSeconds: 0 },
+    timerNow: 61000, reviewingTimer,
+  }))
+  assert.match(render(false), /正在计时/)
+  assert.doesNotMatch(render(false), /保存亲喂记录/)
+  assert.match(render(true), /核对时长.*保存亲喂记录/)
+  assert.doesNotMatch(render(true), /正在计时/)
+})
 
 test('在 A 页刷新成员列表时清理 B；后退到 B 的预载页面不会恢复旧资料', () => {
   const context = loadComponent('PageBabyContext')

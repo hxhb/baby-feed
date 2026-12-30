@@ -37,6 +37,13 @@ const WINDOW_MAX_OFFSET = 18 * 60
 const WINDOW_TICK_STEP = 3 * 60
 /** 一条睡眠最长 24 小时：无论是未结束还是漏点结束，超过都不可能是真实睡眠。 */
 export const MAX_SLEEP_MINUTES = 24 * 60
+
+export function sleepDurationError(startMs: number, endMs: number): string {
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return '请填写有效的入睡和醒来时间'
+  if (endMs <= startMs) return '醒来时间必须晚于入睡时间'
+  if (endMs - startMs > MAX_SLEEP_MINUTES * MINUTE_MS) return '单次睡眠不能超过 24 小时，请核对起止日期'
+  return ''
+}
 /** 补录已完成睡眠时，向前匹配同一觉未结束记录的起睡容差（60 分钟）。 */
 const OPEN_SLEEP_RECONCILE_TOLERANCE_MS = 60 * 60 * 1000
 /** 重复点击「开始睡眠」时的幂等去重窗口（30 分钟）。 */

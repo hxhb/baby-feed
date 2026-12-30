@@ -139,7 +139,6 @@ async function eventIsCurrent(payloadText: string, userId: string): Promise<bool
       },
     })
     if (!rule?.enabled || rule.babyId !== data.babyId) return false
-    if (!rule.sourceKey && rule.triggerType === 'event_window' && rule.name.startsWith('疫苗后测体温')) return false
     if (rule.sourceKey?.startsWith('auto-vaccine:') && (
       data.babyId !== rule.babyId || !context?.evaluatedAt || !context.configFingerprint ||
       !await vaccineReminderIsCurrent(prisma, rule, new Date())

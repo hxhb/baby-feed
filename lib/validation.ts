@@ -9,6 +9,7 @@ import { getPrimaryToothCodesValidationError } from '@/lib/tooth-eruptions'
 import { validateRequestOrigin } from '@/lib/request-origin'
 import { validateUrl } from '@/lib/url-validation'
 import { productCodes } from './vaccine-rules'
+import { sleepDurationError } from './sleep-trend'
 
 export { FEEDING_TYPES, HEALTH_TYPES, validateUrl }
 export type { FeedingType, HealthType }
@@ -295,7 +296,6 @@ export function validateHealthInput(body: Record<string, unknown>) {
     validateString(body.customName, '自定义记录名称', 100),
     validateDateString(body.sleepStartTime, '入睡时间'),
     validateDateString(body.sleepEndTime, '醒来时间'),
-    validateDateOrder(body.sleepStartTime, body.sleepEndTime, '入睡时间', '醒来时间'),
     validateString(body.sleepQuality, '睡眠质量', 200),
     validatePrimaryToothCodes(body.toothCodes),
     validateDateString(body.recordedAt, '记录时间'),
@@ -376,6 +376,10 @@ function validateHealthBusinessRules(body: Record<string, unknown>): ValidationR
 
   if (type === 'SLEEP' && !isProvided(body.sleepStartTime)) {
     return { valid: false, error: '睡眠记录需要填写入睡时间' }
+  }
+  if (typeof body.sleepStartTime === 'string' && typeof body.sleepEndTime === 'string' && body.sleepEndTime) {
+    const error = sleepDurationError(Date.parse(body.sleepStartTime), Date.parse(body.sleepEndTime))
+    if (error) return { valid: false, error }
   }
 
   if (type === 'CUSTOM' && (typeof body.customName !== 'string' || !body.customName.trim())) {

@@ -35,6 +35,18 @@ after(async () => {
 const checkups = await import('../app/api/checkups/route.ts')
 const milestones = await import('../app/api/milestones/route.ts')
 const health = await import('../app/api/health/[id]/route.ts')
+const { validateHealthInput } = await import('../lib/validation.ts')
+
+test('睡眠写入允许未结束或恰好一天，拒绝零时长、倒序和超过一天', () => {
+  const validate = sleepEndTime => validateHealthInput({
+    type: 'SLEEP', sleepStartTime: '2026-12-01T22:00:00+08:00', sleepEndTime,
+  }).valid
+  assert.equal(validate(null), true)
+  assert.equal(validate('2026-12-02T14:00:00Z'), true)
+  assert.equal(validate('2026-12-02T14:00:00.001Z'), false)
+  assert.equal(validate('2026-12-01T14:00:00Z'), false)
+  assert.equal(validate('2026-12-01T13:00:00Z'), false)
+})
 const babyId = 'cbabytest0000000000000000'
 const owner = 'owner-test'
 const editor = 'editor-test'
@@ -248,4 +260,22 @@ test('旧疫苗的 SQLite 版本允许等价时间格式，核实后旧版本不
     assert.equal(row.vaccineProduct, 'HepB')
     assert.equal(row.recordedAt.toISOString(), timestamp)
   }
+})
+
+test('取消计时不能删除已结束或被修改的睡眠', async () => {
+  const start = new Date('2026-01-01T14:00:00.000Z')
+  const { id } = await prisma.healthRecord.create({ data: {
+    type: 'SLEEP', babyId, sleepStartTime: start, recordedAt: start, createdBy: owner,
+  } })
+  const cancel = expected => health.DELETE(new NextRequest(
+    `${origin}/api/health/${id}?babyId=${babyId}&expectedOngoingStart=${expected}`,
+    { method: 'DELETE', headers: { origin, 'x-test-member': owner } },
+  ), { params: Promise.resolve({ id }) })
+  assert.equal((await cancel('')).status, 400)
+  assert.equal((await cancel('2026-01-01T13:00:00.000Z')).status, 409)
+  await prisma.healthRecord.update({ where: { id }, data: { sleepEndTime: new Date('2026-01-01T22:00:00Z') } })
+  assert.equal((await cancel(start.toISOString())).status, 409)
+  await prisma.healthRecord.update({ where: { id }, data: { sleepEndTime: null } })
+  assert.equal((await cancel(start.toISOString())).status, 200)
+  assert.equal(await prisma.healthRecord.findUnique({ where: { id } }), null)
 })

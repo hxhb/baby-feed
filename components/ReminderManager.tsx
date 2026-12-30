@@ -24,6 +24,7 @@ type TriggerType = 'interval' | 'cron' | 'event_window' | 'health_interval'
 
 interface ReminderRule {
   id: string
+  sourceKey: string | null
   babyId: string
   babyName: string
   name: string
@@ -75,6 +76,10 @@ const HEALTH_TYPES = [
 
 // ─── Helper Functions ───────────────────────────────────────────────────────
 
+function vaccineNoteFromName(name: string) {
+  return name.match(/^疫苗后测体温 · (.+)/)?.[1] ?? ''
+}
+
 function getTypeIcon(type: TriggerType, triggerConfig?: Record<string, unknown>): string {
   switch (type) {
     case 'interval':
@@ -104,14 +109,8 @@ function getRuleSummary(rule: ReminderRule): string {
     const mins = config.intervalMinutes || 0
     if (config.sourceType === 'health') {
       const days = Math.floor(mins / (24 * 60))
-      const hours = Math.round((mins % (24 * 60)) / 60)
-      if (days > 0 && hours > 0) {
-        parts.push(`每${days}天${hours}小时`)
-      } else if (days > 0) {
-        parts.push(`每${days}天`)
-      } else {
-        parts.push(`每${hours}小时`)
-      }
+      const hours = Math.floor((mins % (24 * 60)) / 60)
+      parts.push(`每${days ? `${days}天` : ''}${hours ? `${hours}小时` : ''}${mins % 60 ? `${mins % 60}分钟` : ''}`)
       // Show health types
       if (config.filterCondition?.type?.length) {
         const labels = config.filterCondition.type
@@ -134,19 +133,23 @@ function getRuleSummary(rule: ReminderRule): string {
   } else if (rule.triggerType === 'cron') {
     const config = rule.triggerConfig as { cronExpr?: string }
     if (config.cronExpr) {
-      const [min, hour] = config.cronExpr.split(' ')
-      parts.push(`每天 ${hour}:${min.padStart(2, '0')}`)
+      const expression = config.cronExpr.trim().replace(/\s+/g, ' ')
+      const [minute, hour] = expression.split(' ')
+      parts.push(/^\d+ \d+ \* \* \*$/.test(expression)
+        ? `每天 ${hour.padStart(2, '0')}:${minute.padStart(2, '0')}`
+        : `定时 ${expression}`)
     }
   } else if (rule.triggerType === 'event_window') {
     const config = rule.triggerConfig as { windowHours?: number; repeatIntervalMinutes?: number }
-    const days = Math.round((config.windowHours || 0) / 24)
-    const repeatH = Math.round((config.repeatIntervalMinutes || 0) / 60)
-    parts.push(`${days}天内每${repeatH}小时`)
+    const hours = config.windowHours ?? 0
+    const minutes = config.repeatIntervalMinutes ?? 0
+    const windowText = hours % 24 ? `${hours}小时` : `${hours / 24}天`
+    const repeatText = minutes % 60 ? `${minutes}分钟` : `${minutes / 60}小时`
+    parts.push(`${windowText}内每${repeatText}`)
   }
 
   if (rule.activeSchedule?.windows?.[0]) {
-    const w = rule.activeSchedule.windows[0]
-    parts.push(`${w.start}-${w.end}`)
+    parts.push(rule.activeSchedule.windows.map(({ start, end }) => `${start}-${end}${start > end ? '（跨天）' : ''}`).join('、'))
   }
 
   return parts.join(' · ')
@@ -476,7 +479,7 @@ export default function ReminderManager({ onBack }: Props) {
         triggerConfig: { cronExpr: `${cronMinute} ${cronHour} ${cronSuffix || '* * *'}` },
         activeSchedule: editingRule?.activeSchedule ?? null,
         advanceMinutes: editingRule?.advanceMinutes ?? 0,
-        notifyTitle: editingRule && editingRule.notifyTitle !== editingRule.name && !cronContent.trim()
+        notifyTitle: editingRule && editingRule.notifyTitle !== editingRule.name
           ? editingRule.notifyTitle
           : resolvedName,
         notifyBody: editingRule ? editingRule.notifyBody : null,
@@ -490,7 +493,10 @@ export default function ReminderManager({ onBack }: Props) {
         setFormError('活跃时段起止时间不能为空且不能相同')
         return
       }
-      const anchorISO = `${anchorDate}T${anchorTime}:00+08:00`
+      const originalAnchor = editingRule?.triggerConfig.anchorTime
+      const anchorISO = typeof originalAnchor === 'string' && getBeijingDateStr(originalAnchor) === anchorDate && getBeijingTimeStr(originalAnchor) === anchorTime
+        ? originalAnchor : `${anchorDate}T${anchorTime}:00+08:00`
+      const unchangedNote = editingRule && vaccineNote.trim() === vaccineNoteFromName(editingRule.name)
       const noteName = vaccineNote.trim() ? `疫苗后测体温 · ${vaccineNote.trim()}` : '疫苗后测体温'
       const noteBody = vaccineNote.trim()
         ? `疫苗接种后体温监测 · ${vaccineNote.trim()}`
@@ -505,7 +511,7 @@ export default function ReminderManager({ onBack }: Props) {
         : null
       body = {
         ...body,
-        name: noteName,
+        name: unchangedNote ? editingRule.name : noteName,
         triggerType: 'event_window',
         triggerConfig: {
           anchorTime: anchorISO,
@@ -515,7 +521,7 @@ export default function ReminderManager({ onBack }: Props) {
         activeSchedule: preservedSchedule,
         advanceMinutes: editingRule?.advanceMinutes ?? 0,
         notifyTitle: editingRule?.notifyTitle || '该给{{babyName}}测体温了',
-        notifyBody: noteBody,
+        notifyBody: unchangedNote ? editingRule.notifyBody : noteBody,
       }
     } else if (formType === 'health_interval') {
       if (healthTypes.length === 0) {
@@ -537,6 +543,8 @@ export default function ReminderManager({ onBack }: Props) {
       const itemsText = healthLabels.length > 0 ? healthLabels.join('、') : '健康指标'
       const baseBody = `定期提醒：${itemsText}`
       const userNote = healthContent.trim()
+      const customBody = editingRule && !editingRule.notifyBody?.startsWith('定期提醒：')
+      const customTitle = editingRule && !editingRule.notifyTitle.startsWith('该关注一下{{babyName}}的')
       const preservedSchedule = healthScheduleEnabled
         ? {
             windows: [
@@ -556,8 +564,8 @@ export default function ReminderManager({ onBack }: Props) {
         },
         activeSchedule: preservedSchedule,
         advanceMinutes: editingRule?.advanceMinutes ?? 0,
-        notifyTitle: `该关注一下{{babyName}}的${itemsText}了`,
-        notifyBody: userNote ? `${baseBody}\n${userNote}` : baseBody,
+        notifyTitle: customTitle ? editingRule.notifyTitle : `该关注一下{{babyName}}的${itemsText}了`,
+        notifyBody: customBody ? (userNote || null) : userNote ? `${baseBody}\n${userNote}` : baseBody,
       }
     }
 
@@ -630,11 +638,18 @@ export default function ReminderManager({ onBack }: Props) {
 
   const handleEdit = (rule: ReminderRule) => {
     setMenuOpen(null)
+    const config = rule.triggerConfig
+    if ((rule.triggerType === 'cron' && !/^\d+\s+\d+\s+/.test(String(config.cronExpr).trim())) ||
+      (rule.triggerType === 'event_window' && (Number(config.windowHours) % 24 !== 0 || Number(config.repeatIntervalMinutes) % 60 !== 0)) ||
+      (rule.triggerType === 'interval' && config.sourceType === 'health' && Number(config.intervalMinutes) % 60 !== 0)) {
+      setPageError('此规则使用了表单不支持的时间间隔，请通过原创建方式修改，以免改变提醒周期。')
+      return
+    }
+    setPageError('')
     setFormError('')
     setEditingRule(rule)
 
     // Determine effective form type
-    const config = rule.triggerConfig as Record<string, unknown>
     if (rule.triggerType === 'interval' && config.sourceType === 'health') {
       setFormType('health_interval')
     } else {
@@ -653,7 +668,7 @@ export default function ReminderManager({ onBack }: Props) {
         setHealthTypes(filter?.type?.length ? filter.type : ['WEIGHT', 'HEIGHT'])
         const body = rule.notifyBody || ''
         const newlineIdx = body.indexOf('\n')
-        setHealthContent(newlineIdx >= 0 ? body.slice(newlineIdx + 1) : '')
+        setHealthContent(body.startsWith('定期提醒：') ? (newlineIdx >= 0 ? body.slice(newlineIdx + 1) : '') : body)
         const firstWin = rule.activeSchedule?.windows?.[0]
         setHealthScheduleEnabled(Boolean(firstWin))
         setHealthScheduleStart(firstWin?.start ?? '06:00')
@@ -689,8 +704,7 @@ export default function ReminderManager({ onBack }: Props) {
       }
       setWindowDays(Math.round(((config.windowHours as number) || 72) / 24))
       setRepeatHours(Math.round(((config.repeatIntervalMinutes as number) || 300) / 60))
-      const noteMatch = rule.name.match(/疫苗后测体温 · (.+)/)
-      setVaccineNote(noteMatch ? noteMatch[1] : '')
+      setVaccineNote(vaccineNoteFromName(rule.name))
       const firstWin = rule.activeSchedule?.windows?.[0]
       setEwScheduleEnabled(Boolean(firstWin))
       setEwScheduleStart(firstWin?.start ?? '09:00')
@@ -880,7 +894,9 @@ export default function ReminderManager({ onBack }: Props) {
                       )}
                     </div>
                     <div className="flex items-center gap-2 flex-shrink-0">
-                      {isRuleWritable(rule.babyId) ? (
+                      {rule.sourceKey?.startsWith('auto-vaccine:') ? (
+                        <span className="text-xs text-foreground-muted">随疫苗自动提醒设置管理</span>
+                      ) : isRuleWritable(rule.babyId) ? (
                         <>
                           {/* Toggle switch */}
                           <button

@@ -2,6 +2,7 @@
 
 import { useState, useCallback, createContext, useContext, type ReactNode } from 'react'
 import { Check } from 'lucide-react'
+import { tryCopyText } from './copy-text'
 
 interface Toast {
   id: number
@@ -35,8 +36,11 @@ export function CopyToastProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const copyToClipboard = useCallback(async (text: string, message?: string) => {
-    await navigator.clipboard.writeText(text)
-    showCopyToast(message)
+    if (await tryCopyText(text)) {
+      showCopyToast(message)
+    } else {
+      window.prompt('自动复制失败，请手动复制以下内容：', text)
+    }
   }, [showCopyToast])
 
   return (

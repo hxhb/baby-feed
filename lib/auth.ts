@@ -160,12 +160,6 @@ export const authOptions: AuthOptions = {
   debug: process.env.NODE_ENV !== 'production' && process.env.NEXTAUTH_DEBUG === 'true',
 }
 
-interface UserCacheEntry {
-  exists: boolean
-  passwordVersion: number
-  role: string
-}
-
 /**
  * Mini Program clients cannot hold NextAuth cookies, so they send a short-lived
  * HMAC-signed access token instead. Validation reuses the same user checks as
@@ -199,17 +193,11 @@ async function authByMiniProgramToken(request: NextRequest): Promise<Session | n
   }
 }
 
-async function validateUser(userId: string): Promise<UserCacheEntry | null> {
-  const user = await prisma.user.findUnique({
+async function validateUser(userId: string) {
+  return prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, passwordVersion: true, role: true }
+    select: { name: true, passwordVersion: true, role: true }
   })
-
-  return {
-    exists: !!user,
-    passwordVersion: user?.passwordVersion ?? 0,
-    role: user?.role ?? 'USER',
-  }
 }
 
 // Kept for call-site compatibility. Validation is intentionally uncached so
@@ -238,7 +226,7 @@ export async function auth(request: NextRequest): Promise<Session | null> {
 
       // Fix 3: 验证用户存在性 + 密码版本（防止被删除或密码变更后 JWT 仍有效）
       const userEntry = await validateUser(userId)
-      if (!userEntry || !userEntry.exists) {
+      if (!userEntry) {
         return null
       }
 
@@ -252,7 +240,7 @@ export async function auth(request: NextRequest): Promise<Session | null> {
         user: {
           id: token.id as string,
           email: token.email as string,
-          name: token.name as string,
+          name: userEntry.name,
           role: userEntry.role
         },
         expires: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
